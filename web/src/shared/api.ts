@@ -129,21 +129,7 @@ export interface FileContent {
   size: number;
 }
 
-export interface GitState {
-  merging: boolean;
-  rebasing: boolean;
-  conflicts: string[];
-  ahead: number;
-  behind: number;
-}
 
-export interface GitBlameLine {
-  line: number;
-  commit: string;
-  author: string;
-  authorTime: string;
-  summary: string;
-}
 
 export interface SearchMatch {
   path: string;
@@ -152,20 +138,9 @@ export interface SearchMatch {
   preview: string;
 }
 
-export interface GitHistoryEntry {
-  hash: string;
-  author: string;
-  date: string;
-  subject: string;
-}
 
 
 
-export interface GitConnection {
-  provider: string;
-  username: string;
-  connected: boolean;
-}
 
 export interface AIConfig {
   label: string;
@@ -868,11 +843,11 @@ export const api = {
     return response.repos;
   },
 
-  /** Creates a new folder under a workspace root, optionally as a Git repo. */
-  async createRepo(parent: string, name: string, initGit = true): Promise<Repository> {
+  /** Creates a new folder under a workspace root. */
+  async createRepo(parent: string, name: string): Promise<Repository> {
     return request<Repository>("/repos", {
       method: "POST",
-      ...json({ parent, name, initGit }),
+      ...json({ parent, name }),
     });
   },
 
@@ -962,12 +937,6 @@ export const api = {
     return `${apiBase}${API_BASE}/projects/${encodeURIComponent(projectId)}/raw?path=${encodeURIComponent(path)}`;
   },
 
-  async gitHistory(projectId: string, path: string): Promise<GitHistoryEntry[]> {
-    const response = await request<{ history: GitHistoryEntry[] }>(
-      `/projects/${encodeURIComponent(projectId)}/git/history?path=${encodeURIComponent(path)}`,
-    );
-    return response.history;
-  },
 
   async search(projectId: string, query: string): Promise<SearchMatch[]> {
     return request<SearchMatch[]>(`/projects/${encodeURIComponent(projectId)}/search`, {
@@ -976,116 +945,21 @@ export const api = {
     });
   },
 
-  async gitBranches(projectId: string): Promise<{ current: string; branches: string[] }> {
-    return request(`/projects/${encodeURIComponent(projectId)}/git/branches`);
-  },
 
-  async gitCheckout(projectId: string, name: string): Promise<void> {
-    await request(`/projects/${encodeURIComponent(projectId)}/git/checkout`, {
-      method: "POST",
-      ...json({ name }),
-    });
-  },
 
-  async gitState(projectId: string): Promise<GitState> {
-    return request<GitState>(`/projects/${encodeURIComponent(projectId)}/git/state`);
-  },
 
-  async gitMergeContinue(projectId: string): Promise<string> {
-    const response = await request<{ output: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/merge/continue`,
-      { method: "POST" },
-    );
-    return response.output;
-  },
 
-  async gitMergeAbort(projectId: string): Promise<string> {
-    const response = await request<{ output: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/merge/abort`,
-      { method: "POST" },
-    );
-    return response.output;
-  },
 
-  async gitStatus(projectId: string): Promise<string> {
-    const response = await request<{ status: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/status`,
-    );
-    return response.status;
-  },
 
-  async gitFileVersions(projectId: string, path: string, staged: boolean): Promise<{ original: string; modified: string }> {
-    return request<{ original: string; modified: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/file?path=${encodeURIComponent(path)}&staged=${staged ? "true" : "false"}`,
-    );
-  },
 
-  async gitDiff(projectId: string, path: string, staged: boolean): Promise<string> {
-    const response = await request<{ diff: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/diff?path=${encodeURIComponent(path)}&staged=${staged ? "true" : "false"}`,
-    );
-    return response.diff;
-  },
 
-  async gitBlame(projectId: string, path: string): Promise<GitBlameLine[]> {
-    const response = await request<{ lines: GitBlameLine[] }>(
-      `/projects/${encodeURIComponent(projectId)}/git/blame?path=${encodeURIComponent(path)}`,
-    );
-    return response.lines;
-  },
 
-  async gitStage(projectId: string, paths: string[]): Promise<void> {
-    await request(`/projects/${encodeURIComponent(projectId)}/git/stage`, {
-      method: "POST",
-      ...json({ paths }),
-    });
-  },
 
-  async gitUnstage(projectId: string, paths: string[]): Promise<void> {
-    await request(`/projects/${encodeURIComponent(projectId)}/git/unstage`, {
-      method: "POST",
-      ...json({ paths }),
-    });
-  },
 
-  async gitDeleteOtherBranches(projectId: string): Promise<number> {
-    const response = await request<{ deleted: number }>(
-      `/projects/${encodeURIComponent(projectId)}/git/branches`,
-      { method: "DELETE" },
-    );
-    return response.deleted;
-  },
 
-  async gitCreateBranch(projectId: string, name: string): Promise<string> {
-    const response = await request<{ name: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/branch`,
-      { method: "POST", ...json({ name }) },
-    );
-    return response.name;
-  },
 
-  async gitDiscard(projectId: string, paths: string[], staged: boolean): Promise<void> {
-    await request(`/projects/${encodeURIComponent(projectId)}/git/discard`, {
-      method: "POST",
-      ...json({ paths, staged }),
-    });
-  },
 
-  async gitPush(projectId: string): Promise<string> {
-    const response = await request<{ output: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/push`,
-      { method: "POST" },
-    );
-    return response.output;
-  },
 
-  async gitCommit(projectId: string, message: string): Promise<string> {
-    const response = await request<{ output: string }>(
-      `/projects/${encodeURIComponent(projectId)}/git/commit`,
-      { method: "POST", ...json({ message }) },
-    );
-    return response.output;
-  },
 
   async layout(projectId: string): Promise<WorkspaceLayout> {
     return request<WorkspaceLayout>(`/projects/${encodeURIComponent(projectId)}/workspace`);
@@ -1273,24 +1147,12 @@ export const api = {
     return request<AIConfig>("/ai/config");
   },
 
-  async gitConnections(): Promise<{ connections: GitConnection[] }> {
-    return request<{ connections: GitConnection[] }>("/git/connections");
-  },
 
   async startAtlassianOAuth(): Promise<{ url: string }> {
     return request<{ url: string }>("/mcp/atlassian/start");
   },
 
-  async saveGitConnection(provider: string, input: { username: string; token: string }): Promise<GitConnection> {
-    return request<GitConnection>(`/git/connections/${encodeURIComponent(provider)}`, {
-      method: "PUT",
-      ...json(input),
-    });
-  },
 
-  async deleteGitConnection(provider: string): Promise<void> {
-    await request(`/git/connections/${encodeURIComponent(provider)}`, { method: "DELETE" });
-  },
 
   async aiModels(engine?: string): Promise<{ models: AIModel[] }> {
     // The selected harness is the source: its login lists the models.

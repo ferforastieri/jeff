@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "@jeff/icons";
-import { api, type Project, type SchemaTable } from "../../../shared/api";
+import type { Project, SchemaTable } from "../../../shared/api";
 import { useApp } from "../../../app/store";
 import { basename, quoteIdentifier } from "../../../shared/lib";
 import FilesScreen from "../../../app/layouts/mobile/screens/FilesScreen";
-import GitScreen from "../../../app/layouts/mobile/screens/GitScreen";
 import DatabasesScreen from "../../../app/layouts/mobile/screens/DatabasesScreen";
 import TerminalPanel from "../../terminal/components/TerminalPanel";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
-import MobileBranchSheet from "../../../app/layouts/mobile/MobileBranchSheet";
 import EditorPanel from "../../editor/components/EditorPanel";
 import DbPanelTab from "../../databases/components/DbPanelTab";
-import DiffPanelTab from "../../editor/components/DiffPanelTab";
 import BotStudioTab from "../../conversations/components/BotStudioTab";
 import QuickOpen from "../../explorer/components/QuickOpen";
 import type { ChannelDevTool } from "../channelDev";
@@ -28,7 +25,6 @@ interface Props {
 
 const TITLES: Record<ChannelDevTool, string> = {
   files: "Explorer",
-  scm: "Source Control",
   db: "Databases",
   terminal: "Terminal",
 };
@@ -39,8 +35,6 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
   const openTab = useApp((state) => state.openTab);
   const closeTab = useApp((state) => state.closeTab);
   const [pushed, setPushed] = useState<Pushed>(null);
-  const [currentBranch, setCurrentBranch] = useState("");
-  const [branchOpen, setBranchOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchToken, setSearchToken] = useState(0);
   const projectTabs = useMemo(() => tabs.filter((tab) => tab.projectId === project.id), [project.id, tabs]);
@@ -64,10 +58,6 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
         setSearchOpen(false);
         return true;
       }
-      if (branchOpen) {
-        setBranchOpen(false);
-        return true;
-      }
       if (pushed) {
         setPushed(null);
         return true;
@@ -75,13 +65,7 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
       return false;
     };
     return () => { onBackRef.current = null; };
-  }, [branchOpen, onBackRef, pushed, searchOpen]);
-
-  useEffect(() => {
-    api.gitBranches(project.id)
-      .then((info) => setCurrentBranch(info.current))
-      .catch(() => setCurrentBranch(""));
-  }, [project.id]);
+  }, [onBackRef, pushed, searchOpen]);
 
   function openFile(path: string, line?: number) {
     const id = `editor:${project.id}:${path}`;
@@ -133,19 +117,6 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
     setPushed({ kind: "tab", tabId: id });
   }
 
-  function openDiff(path: string, staged: boolean) {
-    const id = `diff:${project.id}:${staged ? "staged" : "worktree"}:${path}`;
-    openTab({
-      id,
-      kind: "diff",
-      title: basename(path),
-      projectId: project.id,
-      path,
-      staged,
-    });
-    setPushed({ kind: "tab", tabId: id });
-  }
-
   function openSearch() {
     setSearchOpen(true);
     setSearchToken((value) => value + 1);
@@ -169,19 +140,6 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
         <div className="m-screen">
           {header(<MobileIconButton icon={Search} label="Buscar arquivos" onClick={openSearch} />)}
           <FilesScreen project={project} onOpenFile={openFile} />
-        </div>
-      );
-    }
-    if (tool === "scm") {
-      return (
-        <div className="m-screen">
-          {header()}
-          <GitScreen
-            project={project}
-            branch={currentBranch}
-            onOpenDiff={openDiff}
-            onBranch={() => setBranchOpen(true)}
-          />
         </div>
       );
     }
@@ -226,9 +184,8 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
           }
         />
         <div className="m-pushed__body m-pushed__body--panel m-tabview">
-          {item.kind === "editor" ? <EditorPanel tab={item} project={project} mobile onOpenChanges={(path) => openDiff(path, false)} /> : null}
+          {item.kind === "editor" ? <EditorPanel tab={item} project={project} mobile /> : null}
           {item.kind === "db" ? <DbPanelTab tab={item} /> : null}
-          {item.kind === "diff" ? <DiffPanelTab tab={item} project={project} mobile /> : null}
           {item.kind === "ai" && item.chatId ? <BotStudioTab project={project} conversationId={item.chatId} mobile /> : null}
         </div>
       </div>
@@ -238,14 +195,6 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
   return (
     <>
       <div className="m-dev-surface">{pushed ? pushedScreen() : toolScreen()}</div>
-      <MobileBranchSheet
-        open={branchOpen}
-        projectId={project.id}
-        onClose={() => setBranchOpen(false)}
-        onChanged={() => {
-          api.gitBranches(project.id).then((info) => setCurrentBranch(info.current)).catch(() => undefined);
-        }}
-      />
       {searchOpen ? (
         <div
           className="mobile-search-overlay"

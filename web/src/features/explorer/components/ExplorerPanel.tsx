@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Files, FilePlus2, FolderOpen, FolderPlus } from "@jeff/icons";
 import { Button } from "@jeff/ui/app";
 import { createPortal } from "react-dom";
 import { Modal } from "@jeff/ui/app";
-import type { FileEntry, GitHistoryEntry, Project, SearchMatch } from "../../../shared/api";
+import type { FileEntry, Project, SearchMatch } from "../../../shared/api";
 import { api } from "../../../shared/api";
-import { changeStatusByPath } from "../../git/status";
 import { useApp } from "../../../app/store";
 import { PROJECT_EVENT } from "../../projects/events";
 import FileTree from "./FileTree";
 import FileIcon from "./FileIcon";
 import { basename, dirname } from "../../../shared/lib";
-import LoadingState from "../../../shared/ui/LoadingState";
 import { useConfirm } from "../../../shared/ui/confirm";
 import SidebarHeader from "../../../app/components/SidebarHeader";
 import { ProgressBar } from "@jeff/ui/app";
@@ -20,7 +18,6 @@ import { Accordion, AccordionItem } from "@jeff/ui/app";
 interface Props {
   project: Project;
   onOpenFile: (path: string, line?: number) => void;
-  onStatusChange?: (status: string) => void;
   embedded?: boolean;
   headerControl?: ReactNode;
 }
@@ -124,22 +121,15 @@ function ActionItem({ label, shortcut, disabled, onSelect }: { label: string; sh
 export default function ExplorerPanel({
   project,
   onOpenFile,
-  onStatusChange,
   embedded = false,
   headerControl,
 }: Props) {
   const notify = useApp((state) => state.notify);
   const setTerminalOpen = useApp((state) => state.setTerminalOpen);
   const confirm = useConfirm();
-  const [gitStatus, setGitStatus] = useState("");
   const [rootOpen, setRootOpen] = useState(true);
   const [contextMenu, setContextMenu] = useState<ContextTarget | null>(null);
   const [selected, setSelected] = useState<FileEntry | null>(null);
-  const [historyDialog, setHistoryDialog] = useState<{
-    title: string;
-    entries: GitHistoryEntry[] | null;
-    error: string;
-  } | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{ label: string; value: number; valueLabel: string } | null>(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [searchDialog, setSearchDialog] = useState<{
@@ -148,19 +138,6 @@ export default function ExplorerPanel({
     error: string;
   } | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
-  const statuses = useMemo(() => changeStatusByPath(gitStatus), [gitStatus]);
-  useEffect(() => {
-    let cancelled = false;
-    const loadStatus = () => {
-      api.gitStatus(project.id)
-        .then((next) => { if (!cancelled) { setGitStatus(next); onStatusChange?.(next); } })
-        .catch(() => undefined);
-    };
-    loadStatus();
-    window.addEventListener("jeff:git-changed", loadStatus);
-    return () => { cancelled = true; window.removeEventListener("jeff:git-changed", loadStatus); };
-  }, [onStatusChange, project.id]);
-
   useEffect(() => {
     if (!contextMenu) return;
     const close = () => setContextMenu(null);
@@ -241,7 +218,6 @@ export default function ExplorerPanel({
       }
       setSelected(null);
       publishFiles(parentPath(entry.path));
-      window.dispatchEvent(new Event("jeff:git-changed"));
       notify("success", entry.dir
         ? `Pasta ${entry.path} excluída com o conteúdo.`
         : `Arquivo ${entry.path} excluído.`);
@@ -361,19 +337,6 @@ export default function ExplorerPanel({
       await uploadFiles(files, target);
     } catch (error) {
       notify("error", error instanceof Error ? error.message : "Não foi possível colar a imagem.");
-    }
-  }
-
-  async function showHistory(entry: FileEntry) {
-    const path = entry.dir ? entry.path : entry.path;
-    setHistoryDialog({ title: `Histórico · ${path || "raiz"}`, entries: null, error: "" });
-    try {
-      const entries = await api.gitHistory(project.id, path);
-      setHistoryDialog((current) => current ? { ...current, entries } : current);
-    } catch (error) {
-      setHistoryDialog((current) => current
-        ? { ...current, error: error instanceof Error ? error.message : "Falha ao ler o histórico." }
-        : current);
     }
   }
 
@@ -547,7 +510,7 @@ export default function ExplorerPanel({
             triggerClassName="h-6 gap-1.5 px-2.5 py-0 text-caption-1-regular"
             contentClassName="p-0"
           >
-            <FileTree key={project.id} project={project} onOpenFile={onOpenFile} embedded statuses={statuses} onSelect={setSelected} onContextMenu={openContextMenu} />
+            <FileTree key={project.id} project={project} onOpenFile={onOpenFile} embedded onSelect={setSelected} onContextMenu={openContextMenu} />
           </AccordionItem>
         </Accordion>
       </div>
@@ -569,7 +532,6 @@ export default function ExplorerPanel({
           <ActionItem label="Remove Folder from Workspace" disabled={!contextMenu.entry.dir} onSelect={() => menuAction(() => void removeWorkspaceFolder(contextMenu.entry))} />
           <div className="my-1 h-px bg-separator-border" />
           <ActionItem label="Find in Folder..." disabled={!contextMenu.entry.dir} onSelect={() => menuAction(() => void findInFolder(contextMenu.entry))} />
-          <ActionItem label="Folder History" disabled={!contextMenu.entry.dir} onSelect={() => menuAction(() => void showHistory(contextMenu.entry))} />
           <div className="my-1 h-px bg-separator-border" />
           <ActionItem label="Paste" shortcut="Ctrl+V" onSelect={() => menuAction(() => void pasteImage(contextMenu.entry))} />
           <ActionItem label="Upload..." onSelect={() => menuAction(() => uploadRef.current?.click())} />
@@ -587,21 +549,6 @@ export default function ExplorerPanel({
       </div>,
       document.body,
     )}
-      {historyDialog && (
-        <Modal isOpen onClose={() => setHistoryDialog(null)} title={historyDialog.title} description="Histórico de commits." size="lg">
-            {!historyDialog.entries && !historyDialog.error && <LoadingState label="Carregando histórico..." className="py-2" />}
-            {historyDialog.error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{historyDialog.error}</p>}
-            {historyDialog.entries?.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Sem commits.</p>}
-            <div className="flex flex-col gap-1">
-              {historyDialog.entries?.map((entry) => (
-                <div className="flex flex-col gap-1 rounded-lg border px-3 py-2" key={entry.hash}>
-                  <div className="flex items-center gap-2"><code className="rounded bg-muted px-1 text-[11px]">{entry.hash.slice(0, 8)}</code><span className="truncate text-xs font-medium">{entry.subject}</span></div>
-                  <small className="text-[11px] text-muted-foreground">{entry.author} · {new Date(entry.date).toLocaleString()}</small>
-                </div>
-              ))}
-            </div>
-        </Modal>
-      )}
       {searchDialog && (
         <Modal isOpen onClose={() => setSearchDialog(null)} title={searchDialog.title} description="Resultados da busca." size="lg">
             {!searchDialog.results && !searchDialog.error && <p className="py-6 text-center text-sm text-muted-foreground">Buscando...</p>}

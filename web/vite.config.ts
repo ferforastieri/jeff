@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { cpSync, copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { syncBrand } from "../packages/brand/assets.mjs";
@@ -22,22 +22,11 @@ function localAssets() {
   return {
     name: "jeff-local-assets",
     configResolved() {
-      const monaco = resolve(here, "../node_modules/monaco-editor/min/vs");
-      const monacoTarget = resolve(here, "public/monaco");
-      rmSync(monacoTarget, { recursive: true, force: true });
-      mkdirSync(monacoTarget, { recursive: true });
-      cpSync(monaco, resolve(monacoTarget, "vs"), { recursive: true });
-
       const icons = resolve(packageDir("material-icon-theme"), "icons");
       const iconsTarget = resolve(here, "public/material-icons");
       rmSync(iconsTarget, { recursive: true, force: true });
       mkdirSync(iconsTarget, { recursive: true });
       cpSync(icons, resolve(iconsTarget), { recursive: true });
-
-      copyFileSync(
-        resolve(packageDir("vscode-oniguruma"), "release/onig.wasm"),
-        resolve(here, "public/onig.wasm"),
-      );
 
       syncBrand(resolve(here, "public/brand"));
     },

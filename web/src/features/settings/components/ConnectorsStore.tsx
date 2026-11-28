@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { api } from "../../../shared/api";
 import { Check, ChevronRight, CircleAlert, ExternalLink, Trash2 } from "@jeff/icons";
-import { api, type GitConnection } from "../../../shared/api";
 import { agentApi, type McpServer } from "../../agents/api";
 import { useApp } from "../../../app/store";
 import { Button, Input } from "@jeff/ui/app";
@@ -8,7 +8,7 @@ import { Dialog, DialogBody, DialogFooter, SearchField } from "faang-ui";
 import ConnectorIcon from "./ConnectorIcon";
 
 type Category = "dev" | "productivity" | "automation";
-type How = "oauth" | "token" | "address";
+type How = "oauth" | "address";
 
 interface Entry {
   key: string;
@@ -34,7 +34,6 @@ const ATLASSIAN_NAME = "Atlassian (Jira, Confluence, Bitbucket)";
 /** The connector store, ported from the Agentes Chat reference. */
 export default function ConnectorsStore() {
   const notify = useApp((state) => state.notify);
-  const [git, setGit] = useState<GitConnection[]>([]);
   const [servers, setServers] = useState<McpServer[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -42,13 +41,11 @@ export default function ConnectorsStore() {
   const [selected, setSelected] = useState<Entry | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [gitForm, setGitForm] = useState<{ provider: string; username: string; token: string }>({ provider: "", username: "", token: "" });
   const [mcpForm, setMcpForm] = useState({ name: "", url: "", token: "" });
 
   async function load() {
     try {
-      const [connections, mcp] = await Promise.all([api.gitConnections(), agentApi.mcpServers()]);
-      setGit(connections.connections);
+      const mcp = await agentApi.mcpServers();
       setServers(mcp);
       setError("");
     } catch (cause) {
@@ -64,8 +61,6 @@ export default function ConnectorsStore() {
 
   const atlassian = servers.find((server) => server.name === ATLASSIAN_NAME);
   const entries = useMemo<Entry[]>(() => {
-    const github = git.find((item) => item.provider === "github");
-    const bitbucket = git.find((item) => item.provider === "bitbucket");
     return [
       {
         key: "atlassian",
@@ -77,28 +72,6 @@ export default function ConnectorsStore() {
         color: "#0052CC",
         how: "oauth",
         server: atlassian,
-      },
-      {
-        key: "bitbucket-git",
-        name: "Bitbucket (Git)",
-        description: "Pull, push e branches no terminal com a sua conta do Bitbucket.",
-        category: "dev",
-        connected: Boolean(bitbucket?.connected),
-        icon: <ConnectorIcon name="bitbucket" />,
-        color: "#0052CC",
-        how: "token",
-        provider: "bitbucket",
-      },
-      {
-        key: "github-git",
-        name: "GitHub (Git)",
-        description: "Pull, push e branches no terminal com a sua conta do GitHub.",
-        category: "dev",
-        connected: Boolean(github?.connected),
-        icon: <ConnectorIcon name="github" />,
-        color: "#24292f",
-        how: "token",
-        provider: "github",
       },
       {
         key: "mcp-custom",
@@ -124,24 +97,20 @@ export default function ConnectorsStore() {
           server,
         })),
     ];
-  }, [atlassian, git, servers]);
+  }, [atlassian, servers]);
 
   const needle = query.trim().toLowerCase();
   const visible = entries.filter((entry) =>
     (!needle || `${entry.name} ${entry.description}`.toLowerCase().includes(needle))
     && (tab === "featured" || entry.category === tab),
   );
-  const featured = entries.filter((entry) => !entry.connected && (entry.key === "atlassian" || entry.key === "bitbucket-git")).slice(0, 2);
+  const featured = entries.filter((entry) => !entry.connected && entry.key === "atlassian").slice(0, 2);
   const hero = featured[0];
   const side = featured.slice(1);
 
   function open(entry: Entry) {
     setSelected(entry);
     setError("");
-    if (entry.how === "token" && entry.provider) {
-      const current = git.find((item) => item.provider === entry.provider);
-      setGitForm({ provider: entry.provider, username: current?.username ?? "", token: "" });
-    }
     if (entry.how === "address") {
       setMcpForm(entry.server
         ? { name: entry.server.name, url: entry.server.url, token: "" }
@@ -157,35 +126,6 @@ export default function ConnectorsStore() {
       window.location.assign(url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível iniciar o OAuth do Atlassian.");
-      setBusy("");
-    }
-  }
-
-  async function saveGit() {
-    if (!gitForm.provider) return;
-    setBusy("git");
-    setError("");
-    try {
-      await api.saveGitConnection(gitForm.provider, { username: gitForm.username.trim(), token: gitForm.token.trim() });
-      notify("success", `${gitForm.provider === "github" ? "GitHub" : "Bitbucket"} conectado.`);
-      await load();
-      setSelected(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível salvar a conexão Git.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function removeGit(provider: string) {
-    setBusy("git-remove");
-    try {
-      await api.deleteGitConnection(provider);
-      await load();
-      setSelected(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível remover a conexão.");
-    } finally {
       setBusy("");
     }
   }
@@ -224,8 +164,6 @@ export default function ConnectorsStore() {
       setBusy("");
     }
   }
-
-  const currentGit = selected?.provider ? git.find((item) => item.provider === selected.provider) : undefined;
 
   return (
     <div className="store">
@@ -325,21 +263,6 @@ export default function ConnectorsStore() {
                 {busy === "atlassian" ? "Abrindo Atlassian…" : selected.connected ? "Reconectar" : "Conectar com Atlassian"}
               </Button>
               {selected.connected ? <p className="text-caption-2-regular text-status-lime-text">Conectado como MCP do Atlassian.</p> : null}
-            </div>
-          ) : null}
-
-          {selected?.how === "token" ? (
-            <div className="flex flex-col gap-3">
-              <Input label="Usuário" value={gitForm.username} onChange={(value) => setGitForm((current) => ({ ...current, username: value }))} placeholder={selected.provider === "github" ? "x-access-token" : "usuário do Bitbucket"} />
-              <Input label="Token" type="password" value={gitForm.token} onChange={(value) => setGitForm((current) => ({ ...current, token: value }))} autoComplete="off" placeholder="••••••••" />
-              <div className="flex justify-end gap-2">
-                {currentGit?.connected ? (
-                  <Button variant="ghost" leadingIcon={Trash2} disabled={busy !== ""} onClick={() => void removeGit(selected.provider!)}>Remover</Button>
-                ) : null}
-                <Button variant="primary" leadingIcon={Check} disabled={busy !== "" || !gitForm.token.trim()} onClick={() => void saveGit()}>
-                  {busy === "git" ? "Salvando…" : "Conectar"}
-                </Button>
-              </div>
             </div>
           ) : null}
 

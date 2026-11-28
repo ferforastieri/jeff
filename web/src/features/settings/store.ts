@@ -15,7 +15,6 @@ export const WORKSPACE_FEATURES = [
   "terminal",
   "statusBar",
   "files",
-  "sourceControl",
   "databases",
   "bots",
 ] as const;
@@ -32,7 +31,6 @@ export const defaultWorkspaceFeatures: WorkspaceFeatures = {
   terminal: true,
   statusBar: true,
   files: true,
-  sourceControl: true,
   databases: true,
   bots: true,
 };
@@ -47,7 +45,6 @@ export const desktopWorkspaceFeatures: WorkspaceFeatures = {
   terminal: false,
   statusBar: false,
   files: false,
-  sourceControl: false,
   databases: false,
   bots: true,
 };
@@ -64,7 +61,6 @@ export function featureEnabled(features: WorkspaceFeatures, feature: WorkspaceFe
 export function sidebarFeature(sidebar: string): WorkspaceFeature | null {
   switch (sidebar) {
     case "files": return "files";
-    case "scm": return "sourceControl";
     case "db": return "databases";
     case "bots": return "bots";
     default: return null;
@@ -91,8 +87,6 @@ export interface SettingsState {
   primarySideBarPosition: SideBarPosition;
   panelAlignment: PanelAlignment;
   quickInputPosition: QuickInputPosition;
-  gitBranchPattern: string;
-  gitCommitPattern: string;
   update: (patch: SettingsPatch) => void;
   setTheme: (theme: Theme) => void;
   reset: () => void;
@@ -127,8 +121,6 @@ export const defaultSettings = {
   primarySideBarPosition: "left" as SideBarPosition,
   panelAlignment: "justify" as PanelAlignment,
   quickInputPosition: "top" as QuickInputPosition,
-  gitBranchPattern: "feature/{task}-{slug}",
-  gitCommitPattern: "{task} {summary}",
 };
 
 export const desktopDefaultSettings = {
@@ -229,14 +221,6 @@ function readSettings(): Omit<SettingsState, "update" | "setTheme" | "reset"> {
           ? value.panelAlignment
           : "justify",
       quickInputPosition: value.quickInputPosition === "center" ? "center" : "top",
-      gitBranchPattern:
-        typeof value.gitBranchPattern === "string" && value.gitBranchPattern.trim()
-          ? value.gitBranchPattern
-          : fallback.gitBranchPattern,
-      gitCommitPattern:
-        typeof value.gitCommitPattern === "string" && value.gitCommitPattern.trim()
-          ? value.gitCommitPattern
-          : fallback.gitCommitPattern,
     };
   } catch {
     return fallback;
@@ -298,8 +282,6 @@ export const useSettings = create<SettingsState>((set, get) => ({
       primarySideBarPosition: patch.primarySideBarPosition ?? current.primarySideBarPosition,
       panelAlignment: patch.panelAlignment ?? current.panelAlignment,
       quickInputPosition: patch.quickInputPosition ?? current.quickInputPosition,
-      gitBranchPattern: patch.gitBranchPattern ?? current.gitBranchPattern,
-      gitCommitPattern: patch.gitCommitPattern ?? current.gitCommitPattern,
     };
     persistSettings(next);
     applyTheme(next.theme);

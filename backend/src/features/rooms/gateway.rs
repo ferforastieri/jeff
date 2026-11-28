@@ -280,7 +280,7 @@ impl RoomGateway {
                             .map(|root| root.to_string_lossy().to_string())
                     })
                     .ok_or_else(|| bad_request("Nenhuma raiz de workspace configurada."))?;
-                let repo = self.workspace.create_repo(&parent, name, false).await?;
+                let repo = self.workspace.create_repo(&parent, name).await?;
                 let project = self
                     .store
                     .create_project(Project {

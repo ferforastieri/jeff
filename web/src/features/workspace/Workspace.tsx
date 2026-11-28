@@ -73,28 +73,12 @@ import SessionsChat from "./SessionsChat";
 import { featureEnabled, useSettings } from "../settings/store";
 
 const ExplorerPanel = lazy(() => import("../../features/explorer/components/ExplorerPanel"));
-const SourceControlPanel = lazy(() => import("../../features/git/components/SourceControlPanel"));
 const DatabasesPanel = lazy(() => import("../../features/databases/components/DatabasesPanel"));
 const EditorPanel = lazy(() => import("../../features/editor/components/EditorPanel"));
-const DiffPanelTab = lazy(() => import("../../features/editor/components/DiffPanelTab"));
 const DbPanelTab = lazy(() => import("../../features/databases/components/DbPanelTab"));
 
-let editorPreload: Promise<unknown> | null = null;
-
-/** Starts downloading the editor and Monaco while the user is still in the tree. */
-function preloadEditor() {
-  if (!editorPreload) {
-    editorPreload = import("../../features/editor/components/EditorPanel")
-      .then(() => import("@monaco-editor/react"))
-      .then(({ loader }) => loader.init());
-  }
-  void editorPreload.catch(() => {
-    editorPreload = null;
-  });
-}
-
 type View = "home" | "chat" | "tasks" | "calendar" | "drive" | "wiki" | "settings";
-type RightView = "team" | "files" | "scm" | "db" | "sessions";
+type RightView = "team" | "files" | "db" | "sessions";
 type MessageMode = "channel" | "sessions";
 
 function isView(value: string | undefined): value is View {
@@ -233,7 +217,6 @@ export default function Workspace({ status }: Props) {
   const [sessionsLayout, setSessionsLayout] = useState<WorkspaceLayout | null>(null);
   const [sessionsEpoch, setSessionsEpoch] = useState(0);
   const [editorTarget, setEditorTarget] = useState<{ tabId: string; path: string; line?: number } | null>(null);
-  const [diffTarget, setDiffTarget] = useState<{ path: string; staged: boolean } | null>(null);
   const [dbTarget, setDbTarget] = useState<{ profileId: string; table: SchemaTable; driver: string } | null>(null);
   const workspaceFeatures = useSettings((state) => state.workspaceFeatures);
   const projects = useApp((state) => state.projects);
@@ -322,10 +305,8 @@ export default function Workspace({ status }: Props) {
   );
   const activeChannelRepo =
     selectedRoom?.kind === "room" ? channelRepoFor(selectedRoom) : "";
-  const auxTitle =
-    rightView === "files" ? "Explorer" : rightView === "scm" ? "Source Control" : "Databases";
-  const auxIcon: IconName =
-    rightView === "files" ? "file" : rightView === "scm" ? "gitPull" : "database";
+  const auxTitle = rightView === "files" ? "Explorer" : "Databases";
+  const auxIcon: IconName = rightView === "files" ? "file" : "database";
   const sessionsProject = projects.find((project) => project.id === channelDevProjectId) ?? null;
   const editorTab = editorTarget
     ? workspaceTabs.find((tab) => tab.id === editorTarget.tabId) ?? null
@@ -1197,12 +1178,11 @@ export default function Workspace({ status }: Props) {
 
   /** Opens an auxiliary tool in the right sidebar, replacing the team. */
   async function openRightTool(
-    view: "files" | "scm" | "db",
+    view: "files" | "db",
     targetRoom: Room | null = selectedRoom,
     repoPath?: string,
   ) {
     if (!devMode || !targetRoom || targetRoom.kind !== "room" || targetRoom.repos.length === 0) return;
-    if (view === "files") preloadEditor();
     setChannelDevBusy(true);
     try {
       await ensureChannelDevProject(targetRoom, channelRepoFor(targetRoom, repoPath));
@@ -1233,7 +1213,6 @@ export default function Workspace({ status }: Props) {
       line,
     });
     if (line) app.updateTab(tabId, { line });
-    preloadEditor();
     setEditorTarget({ tabId, path, line });
   }
 
@@ -1273,7 +1252,6 @@ export default function Workspace({ status }: Props) {
     const devReady = devMode && room.repos.length > 0;
     const aux = [
       { id: "files" as const, label: "Explorer", icon: "file" as IconName, feature: "files" as const },
-      { id: "scm" as const, label: "Source Control", icon: "gitPull" as IconName, feature: "sourceControl" as const },
       { id: "db" as const, label: "Databases", icon: "database" as IconName, feature: "databases" as const },
     ].filter((tool) => featureEnabled(workspaceFeatures, tool.feature));
     return (
@@ -1369,7 +1347,7 @@ export default function Workspace({ status }: Props) {
       await openChannelSessions(selectedRoom, path);
       return;
     }
-    if (rightView === "files" || rightView === "scm" || rightView === "db") {
+    if (rightView === "files" || rightView === "db") {
       await openRightTool(rightView, selectedRoom, path);
     }
   }
@@ -2323,14 +2301,6 @@ export default function Workspace({ status }: Props) {
                       onOpenFile={openEditorFile}
                     />
                   ) : null}
-                  {rightView === "scm" ? (
-                    <SourceControlPanel
-                      project={sessionsProject}
-                      view="scm"
-                      embedded
-                      onOpenDiff={(path, staged) => setDiffTarget({ path, staged })}
-                    />
-                  ) : null}
                   {rightView === "db" ? (
                     <DatabasesPanel
                       project={sessionsProject}
@@ -2999,7 +2969,7 @@ export default function Workspace({ status }: Props) {
             setRightView("team");
           } else if (messageMode === "sessions") {
             void openChannelSessions(updated);
-          } else if (rightView === "files" || rightView === "scm" || rightView === "db") {
+          } else if (rightView === "files" || rightView === "db") {
             setRightView("team");
           }
         }}
@@ -3025,42 +2995,6 @@ export default function Workspace({ status }: Props) {
               <div className="ws-editor-modal">
                 <EditorPanel
                   tab={editorTab}
-                  project={sessionsProject}
-                  onOpenChanges={(path) => setDiffTarget({ path, staged: false })}
-                />
-              </div>
-            </Suspense>
-          </DialogBody>
-        </Dialog>
-      ) : null}
-
-      {diffTarget && sessionsProject ? (
-        <Dialog
-          open
-          onOpenChange={(open) => { if (!open) setDiffTarget(null); }}
-          title={basename(diffTarget.path)}
-          description={diffTarget.path}
-          closeLabel="Fechar"
-          width={1100}
-        >
-          <DialogBody className="p-0">
-            <Suspense
-              fallback={
-                <div className="flex h-[min(82vh,780px)] items-center justify-center gap-2 text-caption-1-regular text-text-tertiary">
-                  <PixelSpinner size={16} /> Abrindo diff…
-                </div>
-              }
-            >
-              <div className="ws-editor-modal">
-                <DiffPanelTab
-                  tab={{
-                    id: `diff:${sessionsProject.id}:${diffTarget.staged ? "staged" : "worktree"}:${diffTarget.path}`,
-                    kind: "diff",
-                    title: basename(diffTarget.path),
-                    projectId: sessionsProject.id,
-                    path: diffTarget.path,
-                    staged: diffTarget.staged,
-                  }}
                   project={sessionsProject}
                 />
               </div>

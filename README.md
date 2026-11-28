@@ -2,7 +2,7 @@
 
 ![Jeff](packages/brand/assets/banner/jeff-banner-1500x500.png)
 
-**Jeff** is a self-hosted workbench for machines you control. It brings code, databases, AI sessions and web apps into one place, with a workspace that feels close to VS Code and runs in your browser, on the desktop, or as a remote Android client.
+**Jeff** is a self-hosted workbench for machines you control. It brings folders, files, databases, AI sessions and web apps into one place, with a lightweight workspace that runs in your browser, on the desktop, or as a remote Android client.
 
 Jeff is built for people who keep their own services, repositories and data on machines they control. There is no hosted account, no vendor backend and no telemetry.
 
@@ -15,12 +15,12 @@ The installed server does not serve the landing page or documentation. The landi
 
 ## What it does
 
-- Browse and edit project files with tabs, a file tree, unified search and live Git status. Source control changes and branch switching live in the Git modal.
+- Browse and edit project files with tabs, a file tree and unified search. The editor is a lightweight CodeMirror view with syntax highlighting, search and AI completion.
 - Run a real terminal attached to the server, with a draggable terminal height and working keyboard input.
 - A visible browser and terminal in every conversation: the Jeff decides when to open a page or run a command, and you watch the same Chromium and PTY live. You can take over the browser or type in the terminal; there are no plan/build/debug modes and no hidden headless runs.
-- Open repositories from a searchable repository picker; names are derived automatically. The picker can also create a new folder under an allowed workspace root and initialize it as a Git repository.
+- Open projects from a searchable folder picker; names are derived automatically. The picker can also create a new folder under an allowed workspace root.
 - Open projects as top-level tabs. Closing a project tab stops its terminal sessions and child processes without deleting the project.
-- Use the real VS Code Material Icon Theme, stage/unstage/discard/commit and branch creation from configurable patterns in the Git modal, side-by-side diff tabs and Git blame for the current editor line.
+- Use the real VS Code Material Icon Theme across the file tree and tabs.
 - Search matches both file names and file content automatically with debounce, without pressing Enter.
 - Ctrl+P opens and focuses the same unified search; conversations display streamed answers, tool activity, delegated agents and Markdown.
 - Edit SQL table rows with primary-key safety.
@@ -37,7 +37,7 @@ The installed server does not serve the landing page or documentation. The landi
 - Receive in-app AI response notifications and Android push notifications through Firebase Cloud Messaging, including when the app is closed.
 - Download the next desktop installer directly from the update toast, with checksum verification. Windows publishes both NSIS and MSI installers, and the toast prefers NSIS.
 - Run desktop local mode with optional LAN sharing, show a one-time pairing QR, and open the same local workspace from the Android app by scanning it.
-- Use a native-titlebar-only desktop shell with a VS Code-style header containing menus, project and branch selectors, editor status, and an agent rail.
+- Use a native-titlebar-only desktop shell with a compact header containing menus, project selector, editor status, and an agent rail.
 - Personalize the web app with light/dark themes, the Jeff blue accent, sidebar width, editor and terminal typography, tab styles, and three global icon sets: Material, Phosphor Fill and Remix Fill. The icon choice applies to the entire interface and the file tree. Drag the sidebar, agent dock and terminal edges to resize them.
 
 ## Repository layout
@@ -59,7 +59,7 @@ scripts/           Development helpers
 
 The backend embeds only the application. The landing page is never installed, embedded, released or served by the Jeff server.
 
-Asset copies (Monaco, file icons, `onig.wasm`, brand) happen in each Vite config, so `npm run dev`/`npm run build` need no pre-step. Release versioning and component detection are inline steps in `.github/workflows/release.yml`.
+Asset copies (file icons and brand) happen in each Vite config, so `npm run dev`/`npm run build` need no pre-step. Release versioning and component detection are inline steps in `.github/workflows/release.yml`.
 
 ## Architecture
 

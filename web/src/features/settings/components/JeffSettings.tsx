@@ -46,7 +46,7 @@ const sections: SectionItem[] = [
 const copy: Record<Section, { title: string; meta: string }> = {
   general: { title: "Geral", meta: "Sua conta, o servidor e o que o Jeff usa." },
   skills: { title: "Skills", meta: "Receitas globais que o Jeff lê sob demanda." },
-  connectors: { title: "Conectores e MCP", meta: "Contas Git, conectores OAuth e servidores MCP de cada pessoa." },
+  connectors: { title: "Conectores e MCP", meta: "Conectores OAuth e servidores MCP de cada pessoa." },
   harness: { title: "Harness", meta: "O CLI conduz o loop do agente; o Jeff entrega contexto, ferramentas, permissões e aprovações." },
   workspace: { title: "Workspace", meta: "Pastas acessíveis pelo Jeff." },
 };

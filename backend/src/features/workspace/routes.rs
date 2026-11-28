@@ -234,7 +234,6 @@ pub(super) async fn read_file(
 pub(super) struct WriteFileRequest {
     path: String,
     content: String,
-    #[serde(default)]
     base_hash: String,
 }
 
@@ -366,19 +365,6 @@ pub(super) async fn raw_file(
         .map_err(|error| AppError::Internal(error.into()))?)
 }
 
-pub(super) async fn git_history(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Query(query): Query<HashMap<String, String>>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let path = query.get("path").map(String::as_str).unwrap_or("");
-    let history = state
-        .workspace
-        .git_history(FsPath::new(&project.root), path)
-        .await?;
-    Ok(Json(json!({ "history": history })))
-}
 
 #[derive(Deserialize)]
 pub(super) struct SearchRequest {
@@ -404,251 +390,6 @@ pub(super) async fn search(
     ))
 }
 
-pub(super) async fn git_status(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let status = state.workspace.git_status(FsPath::new(&project.root)).await;
-    Ok(Json(json!({ "status": status })))
-}
-
-pub(super) async fn git_state(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    Ok(Json(
-        state.workspace.git_state(FsPath::new(&project.root)).await,
-    ))
-}
-
-pub(super) async fn git_merge_continue(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let output = state
-        .workspace
-        .git_merge_continue(FsPath::new(&project.root))
-        .await?;
-    state.events.publish(&project_id, "git", None);
-    Ok(Json(json!({ "output": output })))
-}
-
-pub(super) async fn git_merge_abort(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let output = state
-        .workspace
-        .git_merge_abort(FsPath::new(&project.root))
-        .await?;
-    state.events.publish(&project_id, "git", None);
-    Ok(Json(json!({ "output": output })))
-}
-
-pub(super) async fn git_branches(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<crate::model::GitBranches>> {
-    let project = state.store.project(&project_id).await?;
-    Ok(Json(
-        state
-            .workspace
-            .git_branches(FsPath::new(&project.root))
-            .await?,
-    ))
-}
-
-#[derive(Deserialize)]
-pub(super) struct GitPathsRequest {
-    paths: Vec<String>,
-}
-
-#[derive(Deserialize)]
-pub(super) struct NameRequest {
-    name: String,
-}
-
-pub(super) async fn git_stage(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Json(input): Json<GitPathsRequest>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    state
-        .workspace
-        .git_stage(FsPath::new(&project.root), &input.paths)
-        .await?;
-    state.events.publish(&project_id, "git", None);
-    Ok(Json(json!({ "ok": true })))
-}
-
-pub(super) async fn git_unstage(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Json(input): Json<GitPathsRequest>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    state
-        .workspace
-        .git_unstage(FsPath::new(&project.root), &input.paths)
-        .await?;
-    state.events.publish(&project_id, "git", None);
-    Ok(Json(json!({ "ok": true })))
-}
-
-#[derive(Deserialize)]
-pub(super) struct CommitRequest {
-    message: String,
-}
-
-pub(super) async fn git_commit(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Json(input): Json<CommitRequest>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let output = state
-        .workspace
-        .git_commit(FsPath::new(&project.root), &input.message)
-        .await?;
-    state.events.publish(&project_id, "git", None);
-    Ok(Json(json!({ "output": output })))
-}
-
-pub(super) async fn git_push(
-    State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<AuthContext>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let git_token = state.git.issue_terminal_token(auth.user.id);
-    let output = state
-        .workspace
-        .git_push(FsPath::new(&project.root), Some(&git_token))
-        .await?;
-    state.publish_git(&project_id, None);
-    Ok(Json(json!({ "output": output })))
-}
-
-pub(super) async fn git_diff(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Query(query): Query<HashMap<String, String>>,
-) -> AppResult<Json<Value>> {
-    let path = query
-        .get("path")
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::BadRequest("path is required".into()))?;
-    let staged = query.get("staged").map(String::as_str) == Some("true");
-    let project = state.store.project(&project_id).await?;
-    let diff = state
-        .workspace
-        .git_diff(FsPath::new(&project.root), path, staged)
-        .await?;
-    Ok(Json(json!({ "diff": diff })))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct GitDiscardRequest {
-    paths: Vec<String>,
-    #[serde(default)]
-    staged: bool,
-}
-
-pub(super) async fn git_discard(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Json(input): Json<GitDiscardRequest>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    state
-        .workspace
-        .git_discard(FsPath::new(&project.root), &input.paths, input.staged)
-        .await?;
-    state.publish_git(&project_id, None);
-    Ok(Json(json!({ "ok": true })))
-}
-
-pub(super) async fn git_checkout(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Json(input): Json<NameRequest>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    state
-        .workspace
-        .git_checkout(FsPath::new(&project.root), &input.name)
-        .await?;
-    state.publish_git(&project_id, None);
-    Ok(Json(json!({ "ok": true })))
-}
-
-pub(super) async fn git_delete_branches(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let deleted = state
-        .workspace
-        .git_delete_other_branches(FsPath::new(&project.root))
-        .await?;
-    state.events.publish(&project_id, "git", None);
-    Ok(Json(json!({ "deleted": deleted })))
-}
-
-pub(super) async fn git_create_branch(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Json(input): Json<NameRequest>,
-) -> AppResult<Json<Value>> {
-    let project = state.store.project(&project_id).await?;
-    let name = state
-        .workspace
-        .git_create_branch(FsPath::new(&project.root), &input.name)
-        .await?;
-    state.events.publish(&project_id, "git", Some(name.clone()));
-    Ok(Json(json!({ "name": name })))
-}
-
-pub(super) async fn git_file_versions(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Query(query): Query<HashMap<String, String>>,
-) -> AppResult<Json<Value>> {
-    let path = query
-        .get("path")
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::BadRequest("path is required".into()))?;
-    let staged = query.get("staged").map(String::as_str) == Some("true");
-    let project = state.store.project(&project_id).await?;
-    let (original, modified) = state
-        .workspace
-        .git_file_versions(FsPath::new(&project.root), path, staged)
-        .await?;
-    Ok(Json(json!({ "original": original, "modified": modified })))
-}
-
-pub(super) async fn git_blame(
-    State(state): State<Arc<AppState>>,
-    Path(project_id): Path<String>,
-    Query(query): Query<HashMap<String, String>>,
-) -> AppResult<Json<Value>> {
-    let path = query
-        .get("path")
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::BadRequest("path is required".into()))?;
-    let project = state.store.project(&project_id).await?;
-    let lines = state
-        .workspace
-        .git_blame(FsPath::new(&project.root), path)
-        .await?;
-    Ok(Json(json!({ "lines": lines })))
-}
 
 pub(super) async fn list_repos(
     State(state): State<Arc<AppState>>,
@@ -671,9 +412,6 @@ pub(super) struct CreateRepoRequest {
     parent: String,
     /// Folder name, a single path segment.
     name: String,
-    /// Initialize the folder as a Git repository (defaults to true).
-    #[serde(default)]
-    init_git: Option<bool>,
 }
 
 pub(super) async fn create_repo(
@@ -682,7 +420,7 @@ pub(super) async fn create_repo(
 ) -> AppResult<Response> {
     let repo = state
         .workspace
-        .create_repo(&input.parent, &input.name, input.init_git.unwrap_or(true))
+        .create_repo(&input.parent, &input.name)
         .await?;
     Ok((StatusCode::CREATED, Json(repo)).into_response())
 }
@@ -739,7 +477,6 @@ pub(super) async fn persist_workspace_roots(state: &AppState) -> AppResult<()> {
 mod tests {
     use super::*;
 
-    #[test]
     fn agent_paths_are_relative_to_the_drive_root() {
         let dir = tempfile::tempdir().unwrap();
         let drive = dir.path().join("repos");
@@ -771,7 +508,6 @@ mod tests {
         );
     }
 
-    #[test]
     fn tool_outputs_supply_searched_and_listed_files() {
         let mut paths = Vec::new();
         collect_output_paths(

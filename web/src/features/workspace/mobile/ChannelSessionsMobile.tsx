@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageSquarePlus } from "@jeff/icons";
 import { Icon } from "faang-ui";
-import { api, type Project } from "../../../shared/api";
+import type { Project } from "../../../shared/api";
 import type { ChannelCategory } from "../../rooms/api";
 import { useApp } from "../../../app/store";
 import { latestChatForJeff, useChats } from "../../conversations/store";
@@ -37,14 +37,7 @@ export default function ChannelSessionsMobile({
   const chats = useChats((state) => state.byProject[project.id]);
   const [filter, setFilter] = useState("");
   const [chatId, setChatId] = useState<string | null>(null);
-  const [branch, setBranch] = useState("");
   const openedTarget = useRef<string | null>(null);
-
-  useEffect(() => {
-    api.gitBranches(project.id)
-      .then((info) => setBranch(info.current))
-      .catch(() => setBranch(""));
-  }, [project.id]);
 
   useEffect(() => {
     if (!chats?.hydrated) return;
@@ -97,7 +90,7 @@ export default function ChannelSessionsMobile({
           backLabel="Voltar às sessões"
           lead={<span className="m-devface"><BrandGlyph size={22} /></span>}
           title={chat?.name?.trim() || "Nova tarefa"}
-          subtitle={`${project.name} · ${branch || "repo"}`}
+          subtitle={project.name}
           actions={<MobileIconButton icon={MessageSquarePlus} label="Nova tarefa" onClick={newTask} />}
         />
         {chatId ? (

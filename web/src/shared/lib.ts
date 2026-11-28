@@ -89,28 +89,6 @@ export function relativeTime(value: string): string {
   return new Date(timestamp).toLocaleDateString();
 }
 
-export function expandGitPattern(
-  pattern: string,
-  values: { repo: string; branch: string; user: string; task?: string; slug?: string; summary?: string },
-): string {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const time = `${pad(now.getHours())}-${pad(now.getMinutes())}`;
-  const tokens: Record<string, string> = {
-    date,
-    time,
-    datetime: `${date}-${time}`,
-    repo: values.repo,
-    branch: values.branch || "main",
-    user: values.user || "user",
-    task: values.task ?? "",
-    slug: values.slug ?? "",
-    summary: values.summary ?? "",
-  };
-  return pattern.replace(/\{(date|time|datetime|repo|branch|user|task|slug|summary)\}/g, (_, key: string) => tokens[key] ?? "");
-}
-
 export function sanitizeBranchName(value: string): string {
   const cleaned = value
     .trim()

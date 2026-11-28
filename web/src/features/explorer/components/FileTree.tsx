@@ -3,8 +3,6 @@ import { Icon } from "@jeff/ui";
 import { api, type FileEntry, type Project } from "../../../shared/api";
 import { useApp } from "../../../app/store";
 import FileIcon from "./FileIcon";
-import GitStatusIcon from "../../git/components/GitStatusIcon";
-import { Badge } from "@jeff/ui/app";
 import { useProjectEvents } from "../../projects/events";
 import LoadingState from "../../../shared/ui/LoadingState";
 import { cn } from "@/shared/lib/utils";
@@ -13,7 +11,6 @@ interface Props {
   project: Project;
   onOpenFile: (path: string) => void;
   embedded?: boolean;
-  statuses?: Map<string, string>;
   onSelect?: (entry: FileEntry) => void;
   onContextMenu?: (entry: FileEntry, event: React.MouseEvent) => void;
 }
@@ -45,7 +42,7 @@ export function clearTreeExpansion(projectId: string): void {
   }
 }
 
-export default function FileTree({ project, onOpenFile, embedded = false, statuses, onSelect, onContextMenu }: Props) {
+export default function FileTree({ project, onOpenFile, embedded = false, onSelect, onContextMenu }: Props) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
@@ -108,7 +105,6 @@ export default function FileTree({ project, onOpenFile, embedded = false, status
             entry={entry}
             depth={0}
             onOpenFile={onOpenFile}
-            statuses={statuses}
             revision={revision}
             onSelect={(item) => { setSelectedPath(item.path); onSelect?.(item); }}
             onContextMenu={onContextMenu}
@@ -123,12 +119,11 @@ export default function FileTree({ project, onOpenFile, embedded = false, status
   );
 }
 
-function TreeNode({ project, entry, depth, onOpenFile, statuses, revision, onSelect, onContextMenu, selectedPath, expanded, onToggle, onMoved }: {
+function TreeNode({ project, entry, depth, onOpenFile, revision, onSelect, onContextMenu, selectedPath, expanded, onToggle, onMoved }: {
   project: Project;
   entry: FileEntry;
   depth: number;
   onOpenFile: (path: string) => void;
-  statuses?: Map<string, string>;
   revision: number;
   onSelect?: (entry: FileEntry) => void;
   onContextMenu?: (entry: FileEntry, event: React.MouseEvent) => void;
@@ -142,8 +137,6 @@ function TreeNode({ project, entry, depth, onOpenFile, statuses, revision, onSel
   const [children, setChildren] = useState<FileEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
   const notify = useApp((state) => state.notify);
-  const fileStatus = !entry.dir ? statuses?.get(entry.path) : undefined;
-  const changedChildren = entry.dir && statuses ? [...statuses.keys()].filter((path) => path.startsWith(`${entry.path}/`)).length : 0;
 
   useEffect(() => {
     if (!entry.dir || !open) return;
@@ -220,8 +213,6 @@ function TreeNode({ project, entry, depth, onOpenFile, statuses, revision, onSel
         </span>
         <FileIcon name={entry.name} path={entry.path} dir={entry.dir} open={open} size={14} />
         <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-        {fileStatus && <GitStatusIcon status={fileStatus} size={13} />}
-        {changedChildren > 0 && <Badge color="neutral" className="h-3.5 px-1 text-[8px]">{changedChildren}</Badge>}
       </button>
       {entry.dir && (
         <div
@@ -233,7 +224,7 @@ function TreeNode({ project, entry, depth, onOpenFile, statuses, revision, onSel
           <div className={cn("min-h-0 overflow-hidden transition-opacity duration-300", open ? "opacity-100" : "opacity-0")}>
             {loading && <LoadingState label="Carregando..." className="py-0.5" />}
             {children?.map((child) => (
-              <TreeNode key={child.path} project={project} entry={child} depth={depth + 1} onOpenFile={onOpenFile} statuses={statuses} revision={revision} onSelect={onSelect} onContextMenu={onContextMenu} selectedPath={selectedPath} expanded={expanded} onToggle={onToggle} />
+              <TreeNode key={child.path} project={project} entry={child} depth={depth + 1} onOpenFile={onOpenFile} revision={revision} onSelect={onSelect} onContextMenu={onContextMenu} selectedPath={selectedPath} expanded={expanded} onToggle={onToggle} />
             ))}
           </div>
         </div>

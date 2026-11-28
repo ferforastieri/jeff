@@ -52,9 +52,6 @@ use onboarding_routes::*;
 #[path = "../features/voice/routes.rs"]
 mod voice_routes;
 use voice_routes::*;
-#[path = "../features/git/routes.rs"]
-mod git_routes;
-use git_routes::*;
 #[path = "../features/environment/routes.rs"]
 mod environment_routes;
 use environment_routes::*;
@@ -177,7 +174,6 @@ pub struct AppState {
     pub database: DatabaseService,
     pub email: EmailService,
     pub ai: AiService,
-    pub git: crate::features::git::service::GitService,
     pub agents: AgentRuntime,
     pub rooms: Arc<crate::features::rooms::queue::RoomQueue>,
     pub routines: crate::features::rooms::routine_scheduler::RoutineScheduler,
@@ -359,8 +355,6 @@ impl AppState {
         let database = DatabaseService::new(store.clone(), &config.master_key_file)?;
         let email = EmailService::new(store.clone(), &config.data_dir, &config.master_key_file)?;
         let ai = AiService::new(store.clone(), &config.master_key_file)?;
-        let git =
-            crate::features::git::service::GitService::new(store.clone(), &config.master_key_file)?;
         let voice = Arc::new(crate::features::voice::service::VoiceService::new(
             store.clone(),
             &config.master_key_file,
@@ -422,7 +416,6 @@ impl AppState {
             database,
             email,
             ai,
-            git,
             agents,
             rooms,
             routines,
@@ -811,10 +804,6 @@ impl AppState {
         });
     }
 
-    fn publish_git(&self, project_id: &str, path: Option<String>) {
-        self.events.publish(project_id, "git", path.clone());
-        self.events.publish(project_id, "files", path);
-    }
 }
 
 pub struct EmbeddedServer {
@@ -1127,40 +1116,6 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/projects/{project_id}/upload", post(upload_file))
         .route("/api/projects/{project_id}/raw", get(raw_file))
         .route("/api/projects/{project_id}/search", post(search))
-        .route("/api/projects/{project_id}/git/history", get(git_history))
-        .route("/api/projects/{project_id}/git/status", get(git_status))
-        .route("/api/projects/{project_id}/git/state", get(git_state))
-        .route(
-            "/api/projects/{project_id}/git/merge/continue",
-            post(git_merge_continue),
-        )
-        .route(
-            "/api/projects/{project_id}/git/merge/abort",
-            post(git_merge_abort),
-        )
-        .route(
-            "/api/projects/{project_id}/git/branches",
-            get(git_branches).delete(git_delete_branches),
-        )
-        .route(
-            "/api/projects/{project_id}/git/checkout",
-            post(git_checkout),
-        )
-        .route("/api/projects/{project_id}/git/diff", get(git_diff))
-        .route(
-            "/api/projects/{project_id}/git/file",
-            get(git_file_versions),
-        )
-        .route("/api/projects/{project_id}/git/blame", get(git_blame))
-        .route("/api/projects/{project_id}/git/stage", post(git_stage))
-        .route("/api/projects/{project_id}/git/unstage", post(git_unstage))
-        .route("/api/projects/{project_id}/git/commit", post(git_commit))
-        .route("/api/projects/{project_id}/git/push", post(git_push))
-        .route(
-            "/api/projects/{project_id}/git/branch",
-            post(git_create_branch),
-        )
-        .route("/api/projects/{project_id}/git/discard", post(git_discard))
         .route(
             "/api/projects/{project_id}/workspace",
             get(get_layout)
@@ -1210,12 +1165,7 @@ fn router(state: Arc<AppState>) -> Router {
                 .delete(remove_workspace_root),
         )
         .route("/api/ai/config", get(get_ai_config).put(save_ai_config))
-        .route("/api/git/connections", get(list_git_connections))
         .route("/api/mcp/atlassian/start", get(atlassian_start))
-        .route(
-            "/api/git/connections/{provider}",
-            put(save_git_connection).delete(remove_git_connection),
-        )
         .route("/api/ai/models", get(ai_models))
         .route("/api/ai/harness/models", get(harness_models))
         .route("/api/ai/test", post(test_ai))
@@ -1364,7 +1314,6 @@ fn router(state: Arc<AppState>) -> Router {
 
     Router::new()
         .route("/api/health", get(health))
-        .route("/api/git/credential", get(git_credential))
         .route("/api/mcp/atlassian/callback", get(atlassian_callback))
         .route("/api/version", get(version))
         .route("/api/auth/login", post(login))

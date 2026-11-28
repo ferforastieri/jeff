@@ -13,12 +13,11 @@ pub(super) async fn create_terminal(
     Json(input): Json<CreateTerminalInput>,
 ) -> AppResult<Response> {
     let project = state.store.project(&project_id).await?;
-    let git_token = state.git.issue_terminal_token(auth.user.id);
+    let _ = auth;
     let session = state.terminals.create(
         &project_id,
         FsPath::new(&project.root),
         input.shell.as_deref(),
-        Some(&git_token),
     )?;
     Ok((
         StatusCode::CREATED,

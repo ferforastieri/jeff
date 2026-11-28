@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type GitBlameLine, type Project } from "../../../shared/api";
+import { api, ApiError, type Project } from "../../../shared/api";
 import { languageFor } from "../../../shared/lib";
 import { useApp, type Tab } from "../../../app/store";
 import CodeEditor from "./CodeEditor";
@@ -13,14 +13,12 @@ import { useProjectEvents } from "../../projects/events";
 interface Props {
   tab: Tab;
   project: Project;
-  onOpenChanges?: (path: string) => void;
   mobile?: boolean;
 }
 
-export default function EditorPanel({ tab, project, onOpenChanges, mobile = false }: Props) {
+export default function EditorPanel({ tab, project, mobile = false }: Props) {
   const updateTab = useApp((state) => state.updateTab);
   const notify = useApp((state) => state.notify);
-  const [blame, setBlame] = useState<GitBlameLine[]>([]);
   const [stale, setStale] = useState(false);
   const [imageVersion, setImageVersion] = useState(0);
   const [contentError, setContentError] = useState<string | null>(null);
@@ -32,9 +30,9 @@ export default function EditorPanel({ tab, project, onOpenChanges, mobile = fals
     setStale(false);
   }, [tab.id, tab.path, tab.hash, project.id]);
 
-  useProjectEvents(project.id, ["files", "git"], (event) => {
+  useProjectEvents(project.id, ["files"], (event) => {
     if (!tab.path) return;
-    const broad = event.type === "sync" || event.type === "git";
+    const broad = event.type === "sync";
     if (!broad && event.path !== tab.path) return;
     if (image) {
       setImageVersion((version) => version + 1);
@@ -79,25 +77,6 @@ export default function EditorPanel({ tab, project, onOpenChanges, mobile = fals
     };
   }, [notify, project.id, tab.content, tab.id, tab.path, updateTab]);
 
-  useEffect(() => {
-    if (!tab.path || tab.content === undefined) {
-      setBlame([]);
-      return;
-    }
-    let cancelled = false;
-    api
-      .gitBlame(project.id, tab.path)
-      .then((lines) => {
-        if (!cancelled) setBlame(lines);
-      })
-      .catch(() => {
-        if (!cancelled) setBlame([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [project.id, tab.content === undefined, tab.hash, tab.path]);
-
   const save = useCallback(async () => {
     if (!tab.path || tab.content === undefined) return;
     try {
@@ -141,7 +120,7 @@ export default function EditorPanel({ tab, project, onOpenChanges, mobile = fals
         ) : contentError ? (
           <div className="flex h-full w-full items-center justify-center p-6 text-center text-sm text-text-tertiary">{contentError}</div>
         ) : (
-          <CodeEditor path={tab.path ?? tab.title} projectId={project.id} projectRoot={project.root} onOpenChanges={onOpenChanges} value={tab.content ?? ""} language={languageFor(tab.path ?? tab.title)} line={tab.line} blame={mobile ? [] : blame} onChange={(content) => updateTab(tab.id, { content, dirty: true })} onCursorPosition={(line, column) => { window.dispatchEvent(new CustomEvent("jeff:cursor", { detail: { line, column, language: languageFor(tab.path ?? tab.title) } })); }} onSave={() => void save()} />
+          <CodeEditor path={tab.path ?? tab.title} projectId={project.id} projectRoot={project.root} value={tab.content ?? ""} language={languageFor(tab.path ?? tab.title)} line={tab.line} onChange={(content) => updateTab(tab.id, { content, dirty: true })} onCursorPosition={(line, column) => { window.dispatchEvent(new CustomEvent("jeff:cursor", { detail: { line, column, language: languageFor(tab.path ?? tab.title) } })); }} onSave={() => void save()} />
         )}
       </div>
     </div>

@@ -4,10 +4,10 @@ import { isDesktopClient } from "../features/settings/store";
 import { api } from "../shared/api";
 
 type TabKind = "editor" | "db" | "ai" | "diff";
-export type Sidebar = "files" | "scm" | "db" | "bots" | "settings";
+export type Sidebar = "files" | "db" | "bots" | "settings";
 
 /** Screen shown by the compact mobile shell. */
-export type MobileScreen = "bots" | "files" | "scm" | "db" | "workspace" | "more";
+export type MobileScreen = "bots" | "files" | "db" | "workspace" | "more";
 
 export interface Tab {
   id: string;

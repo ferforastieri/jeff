@@ -15,7 +15,6 @@ import { useApp } from "../../../app/store";
 import { cx, PixelSpinner } from "@jeff/ui";
 import { Button, Input, Select, SelectItem } from "@jeff/ui/app";
 import ProviderIcon from "../../providers/components/ProviderIcon";
-import GitSettings from "./GitSettings";
 
 interface EnvField {
   key: string;
@@ -286,7 +285,6 @@ export default function ConnectorsSettings() {
 
   return (
     <div className="flex flex-col gap-8">
-      <GitSettings />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-body-medium text-text-primary"><Server size={16} /> Servidores MCP</h3>

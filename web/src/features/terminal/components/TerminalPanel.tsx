@@ -23,7 +23,7 @@ import {
 import { api, type PortInfo, type Project } from "../../../shared/api";
 import { useSettings } from "../../settings/store";
 import { useApp } from "../../../app/store";
-import { CODE_FONT_FAMILY } from "../../editor/themes";
+import { CODE_FONT_FAMILY } from "../../editor/codemirror";
 import { Button } from "@jeff/ui/app";
 import { Badge } from "@jeff/ui/app";
 import { Dropdown, DropdownDivider, DropdownGroup, DropdownItem, DropdownPopover, DropdownTrigger } from "@jeff/ui/app";

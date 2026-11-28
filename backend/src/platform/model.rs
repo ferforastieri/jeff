@@ -119,28 +119,3 @@ pub struct Repository {
     pub root: String,
     pub relative: String,
 }
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GitBlameLine {
-    pub line: usize,
-    pub commit: String,
-    pub author: String,
-    pub author_time: String,
-    pub summary: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct GitBranches {
-    pub current: String,
-    pub branches: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GitHistoryEntry {
-    pub hash: String,
-    pub author: String,
-    pub date: String,
-    pub subject: String,
-}
