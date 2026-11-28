@@ -265,7 +265,7 @@ export default function BotStudioTab({ project, conversationId, mobile = false, 
   const browserAgents = jeffs.map((jeff) => ({ id: jeff.id, name: jeff.name }));
   const browserAgentId = browserToolMessage?.jeffId ?? jeffs[0]?.id;
   const framed = !embedded;
-  const chatView = <div className="flex h-full min-h-0 w-full flex-1 gap-0 overflow-hidden" onPointerDown={unlockBotSound}>
+  const chatView = <div className={cx("flex h-full min-h-0 w-full flex-1 gap-0 overflow-hidden", mobile && "m-devchat")} onPointerDown={unlockBotSound}>
     <section className={cx(
       "relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background-full",
       framed && "max-[900px]:rounded-none max-[900px]:border-0 max-[900px]:shadow-none min-[901px]:rounded-3xl min-[901px]:border min-[901px]:border-border-button-white min-[901px]:shadow-sidebar",
@@ -275,7 +275,7 @@ export default function BotStudioTab({ project, conversationId, mobile = false, 
         <div
           ref={scroller}
           data-jeff-scroller
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none"
+          className={cx("min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none", mobile && "m-devchat__scroll")}
           onScroll={(event) => {
             const el = event.currentTarget;
             if (programmaticScroll.current) { lastTop.current = el.scrollTop; return; }
@@ -334,7 +334,7 @@ export default function BotStudioTab({ project, conversationId, mobile = false, 
           </div>
         </div>
       ) : null}
-      {jeffs.length > 0 && <div className="shrink-0">
+      {jeffs.length > 0 && <div className={cx("shrink-0", mobile && "m-session-composer")}>
         {modelError && <p role="alert" className="px-3 text-xs text-text-error-primary">{modelError}</p>}
         <AgentComposer value={text} onChange={(value) => setDraft(draftKey, value)} onSend={(value, files) => void send(value, files)} onStop={() => void stop()} busy={busy}
           placeholder="Pergunte ao Jeff…"

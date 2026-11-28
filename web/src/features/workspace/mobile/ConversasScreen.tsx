@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
-import { Icon, Menu, MenuItem, MenuRadioGroup } from "faang-ui";
+import { Icon, Menu, MenuItem } from "faang-ui";
 import { Avatar } from "faang-ui";
 import { Plus, Search, Settings2 } from "@jeff/icons";
 import type { User } from "../../../shared/api";
-import { MEMBER_STATUS_LABEL, type MemberStatus } from "../../../shared/ui/presence";
+import type { MemberStatus } from "../../../shared/ui/presence";
 import { usePrefs } from "../../../shared/prefs";
 import type { ChannelCategory, Principal, Room } from "../../rooms/api";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import { MobileEmpty, MobileSectionTitle, MobileWorkspaceButton } from "./mobile-ui";
 import { CategoryGlyph } from "../WorkspaceGlyph";
-import JeffBell from "../../../shared/ui/JeffBell";
 
 export interface MobileTeamMember {
   key: string;
@@ -33,11 +32,7 @@ interface Props {
   rooms: Room[];
   categories: ChannelCategory[];
   teamMembers: MobileTeamMember[];
-  unread: number;
   unreadRoomIds: Set<string>;
-  userName: string;
-  userFace: ReactNode;
-  userStatus: MemberStatus;
   renderFace: (principal: Principal | null | undefined, size?: number) => ReactNode;
   isAdmin: boolean;
   selectedRoomId: string;
@@ -52,8 +47,6 @@ interface Props {
   onEditChannel: (room: Room) => void;
   onRenameCategory: (category: ChannelCategory) => void;
   onOpenSearch: () => void;
-  onOpenNotifications: () => void;
-  onOpenSettings: () => void;
 }
 
 function presence(status: MemberStatus) {
@@ -71,11 +64,7 @@ export default function ConversasScreen({
   rooms,
   categories,
   teamMembers,
-  unread,
   unreadRoomIds,
-  userName,
-  userFace,
-  userStatus,
   renderFace,
   isAdmin,
   selectedRoomId,
@@ -90,10 +79,7 @@ export default function ConversasScreen({
   onEditChannel,
   onRenameCategory,
   onOpenSearch,
-  onOpenNotifications,
-  onOpenSettings,
 }: Props) {
-  const setUserStatus = usePrefs((state) => state.update);
   const prefs = usePrefs((state) => state.prefs);
   const openSections = {
     channels: prefs.sidebarSections?.channels !== false,
@@ -159,8 +145,6 @@ export default function ConversasScreen({
         actions={
           <>
             <MobileIconButton icon={Search} label="Buscar" onClick={onOpenSearch} />
-            <MobileIconButton icon={JeffBell} label="Notificações" badge={unread} onClick={onOpenNotifications} />
-            <MobileIconButton icon={Settings2} label="Configurações" onClick={onOpenSettings} />
             {isAdmin ? (
               <Menu
                 align="end"
@@ -331,41 +315,6 @@ export default function ConversasScreen({
         <div className="m-scroll__end" />
       </div>
 
-      <div className="m-profilebar">
-        <Menu
-          align="start"
-          label="Seu status"
-          trigger={
-            <button type="button" className="m-profilebar__me" aria-label={`Seu status: ${MEMBER_STATUS_LABEL[userStatus]}`}>
-              <span className="m-profilebar__face">
-                {userFace}
-                {presence(userStatus)}
-              </span>
-              <span className="m-profilebar__copy">
-                <strong>{userName}</strong>
-                <small data-status={userStatus}>{MEMBER_STATUS_LABEL[userStatus]}</small>
-              </span>
-            </button>
-          }
-        >
-          <MenuRadioGroup
-            label="Seu status"
-            value={userStatus}
-            onValueChange={(value) => setUserStatus({ userStatus: value as MemberStatus })}
-            options={(["online", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
-              value,
-              label: MEMBER_STATUS_LABEL[value],
-              leading: <span className="m-status-mark" data-status={value} />,
-            }))}
-          />
-        </Menu>
-        <MobileIconButton
-          icon={Settings2}
-          label="Configurações"
-          className="m-profilebar__gear"
-          onClick={onOpenSettings}
-        />
-      </div>
     </div>
   );
 }

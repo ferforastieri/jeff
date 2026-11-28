@@ -283,11 +283,24 @@
   background: var(--plate);
 }
 
-.m-wsbtn__drawer {
-  width: 16px;
-  height: 16px;
+.m-wsbtn__mark {
+  position: relative;
+  display: inline-flex;
   flex: none;
-  color: var(--faint);
+}
+
+.m-wsbtn__drawer {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 11px;
+  height: 11px;
+  box-sizing: content-box;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--plate);
+  color: var(--ink2);
+  padding: 3px;
 }
 
 .m-wsbtn__logo {
@@ -356,7 +369,7 @@
 .m-drawer-layer {
   position: fixed;
   inset: 0;
-  z-index: 230;
+  z-index: var(--z-dialog, 50);
 }
 
 .m-drawer > :not(.ws-sidebar-sky) {
@@ -365,9 +378,9 @@
 }
 
 .m-drawer__sky {
-  height: 42%;
-  opacity: 0.4;
-  filter: brightness(1.18) saturate(1.05);
+  height: 30%;
+  opacity: 0.18;
+  filter: brightness(1.15) saturate(1.05);
   pointer-events: none;
 }
 
@@ -417,6 +430,13 @@
   padding: calc(12px + var(--safe-top)) calc(10px + var(--safe-right)) 12px calc(14px + var(--safe-left));
 }
 
+.m-drawer__markbtn {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 13px;
+}
+
 .m-drawer__mark {
   display: grid;
   width: 34px;
@@ -427,6 +447,20 @@
   border-radius: 13px;
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.m-drawer__markclose {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 12px;
+  height: 12px;
+  box-sizing: content-box;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--plate);
+  color: var(--ink2);
+  padding: 3px;
 }
 
 .m-drawer__mark img {
@@ -461,25 +495,157 @@
   white-space: nowrap;
 }
 
-.m-drawer__close {
-  flex: none;
-}
-
 .m-drawer__scroll {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 6px 8px 0 calc(8px + var(--safe-left));
+  padding: 6px calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
   overscroll-behavior: contain;
 }
 
 .m-drawer__section {
-  padding-top: 10px;
+  padding-top: 8px;
+}
+
+.m-drawer__sechead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 2px;
+}
+
+.m-drawer__sechead .m-drawer__label {
+  flex: 1;
+}
+
+.m-drawer__secaction {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.m-drawer__add,
+.m-drawer__gear {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--faint);
+}
+
+.m-drawer__add:hover,
+.m-drawer__gear:hover {
+  background: var(--side-hover);
+  color: var(--ink);
+}
+
+.m-drawer__gearicon {
+  width: 16px;
+  height: 16px;
+}
+
+.m-drawer__chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--faint);
+  transform: rotate(-90deg);
+  transition: transform 180ms var(--out);
+}
+
+.m-drawer__chevron.is-open {
+  transform: none;
+}
+
+.m-drawer__search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+  margin: 4px 0 2px;
+  padding: 0 8px;
+  height: 36px;
+}
+
+.m-drawer__searchicon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--faint);
+}
+
+.m-drawer__search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.m-drawer__search input::placeholder {
+  color: var(--faint);
+}
+
+.m-drawer__searchclear {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--faint);
+}
+
+.m-drawer__rowwrap {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.m-drawer__rowwrap > .m-drawer__row {
+  min-width: 0;
+  flex: 1;
+}
+
+.m-drawer__trail {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  padding-right: 2px;
+}
+
+.m-drawer__face {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+
+.m-drawer__face .ws-face,
+.m-drawer__face .ac-avatar {
+  width: 24px;
+  height: 24px;
+}
+
+.m-drawer__note {
+  margin: 0;
+  padding: 2px 8px 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 16px;
 }
 
 .m-drawer__label {
   margin: 0;
-  padding: 4px 8px 5px;
+  padding: 3px 8px 4px;
   color: var(--faint);
   font-size: 10px;
   font-weight: 700;
@@ -498,11 +664,11 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 40px;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   border-radius: 10px;
-  padding: 5px 9px;
+  padding: 3px 8px;
   color: var(--muted);
   text-align: start;
   transition: background-color 0.15s, color 0.15s;
@@ -521,8 +687,8 @@
 
 .m-drawer__icon {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   flex: none;
   place-items: center;
   border-radius: 8px;
@@ -549,9 +715,9 @@
 
 .m-drawer__copy strong {
   overflow: hidden;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 550;
-  line-height: 19px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -937,7 +1103,7 @@
   color: var(--muted);
 }
 
-/* ---------- The profile footer of the channel screen ---------- */
+/* ---------- The You Bar: the profile footer every root screen shares ---------- */
 .m-profilebar {
   display: flex;
   flex: none;
@@ -948,8 +1114,8 @@
   padding: 5px calc(6px + var(--safe-right)) calc(5px + var(--safe-bottom)) calc(6px + var(--safe-left));
 }
 
-/* The channel list's bar follows Discord's You Bar: a rounded card floating over the bottom edge. */
-.m-screen--conversas > .m-profilebar {
+/* Discord's You Bar: a rounded card floating over the bottom edge. */
+.m-app__body > .m-profilebar {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--plate);
@@ -958,16 +1124,25 @@
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
 }
 
-[data-theme="light"] .m-screen--conversas > .m-profilebar {
+[data-theme="light"] .m-app__body > .m-profilebar {
   background: var(--panel, #fff);
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
 }
 
-.m-screen--conversas > .m-profilebar .m-profilebar__me {
+.m-app__body > .m-profilebar .m-profilebar__me {
   padding: 3px 6px;
 }
 
-.m-profilebar__gear {
+.m-profilebar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+
+.m-profilebar__theme,
+.m-profilebar__gear,
+.m-profilebar__bell {
   width: 38px;
   height: 38px;
   flex: none;
@@ -975,9 +1150,17 @@
   color: var(--muted);
 }
 
-.m-profilebar__gear .m-iconbtn__icon {
+.m-profilebar__theme > svg,
+.m-profilebar__gear .m-iconbtn__icon,
+.m-profilebar__bell .m-iconbtn__icon {
   width: 19px;
   height: 19px;
+}
+
+.m-profilebar__gear:hover,
+.m-profilebar__bell:hover {
+  background: var(--side-hover);
+  color: var(--ink);
 }
 
 .m-profilebar__me {
@@ -2428,10 +2611,18 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
 }
 
 .m-dev-sessions .m-searchline {
   flex: none;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.m-dev-sessions .m-scroll {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .m-dev-sessionlist {
@@ -2610,6 +2801,22 @@
   flex: none;
   align-items: center;
   gap: 2px;
+}
+
+.m-devchat__scroll {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.m-session-composer {
+  padding: 6px calc(6px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(6px + var(--safe-left));
+  border-top: 1px solid var(--line);
+  background: var(--pane);
+}
+
+.m-session-composer .agent-composer-controls {
+  padding-left: 2px;
+  padding-right: 2px;
 }
 
 .m-app .agent-composer {

@@ -17,9 +17,11 @@ export const MobileWorkspaceButton = forwardRef<HTMLButtonElement, WorkspaceButt
 ) {
   return (
     <button type="button" ref={ref} className={cx("m-wsbtn", compact && "is-compact")} onClick={onClick} aria-haspopup="dialog">
-      <MenuBars className="m-wsbtn__drawer" />
-      <span className="m-wsbtn__logo">
-        <img src={logo} alt="" draggable={false} />
+      <span className="m-wsbtn__mark">
+        <span className="m-wsbtn__logo">
+          <img src={logo} alt="" draggable={false} />
+        </span>
+        <MenuBars className="m-wsbtn__drawer" />
       </span>
       <span className="m-wsbtn__copy">
         <strong>{name}</strong>

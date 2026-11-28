@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Rows3,
   Search,
-  Settings2,
   Timer,
 } from "@jeff/icons";
 import { api, type AIModel, type OnboardingStatus, type Project, type User } from "../../../shared/api";
@@ -15,9 +14,9 @@ import type { AppNotification, Tab } from "../../../app/store";
 import { channelsApi, type ChannelCategory, type Principal, type Room, type RoomMessage } from "../../rooms/api";
 import type { Section } from "../../settings/components/JeffSettings";
 import { SettingsView } from "../../settings/components/JeffSettings";
-import { MEMBER_STATUS_LABEL, type MemberStatus } from "../../../shared/ui/presence";
-import { Icon, Menu, MenuRadioGroup, type IconName } from "faang-ui";
+import type { MemberStatus } from "../../../shared/ui/presence";
 import { usePrefs } from "../../../shared/prefs";
+import { Icon, Menu, MenuItem, MenuRadioGroup, type IconName } from "faang-ui";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileDrawer, { type MobileDrawerRow, type MobileDrawerSection } from "../../../app/layouts/mobile/components/MobileDrawer";
@@ -28,6 +27,7 @@ import { restoredLayoutTabs } from "../../projects/layout";
 import { useLayoutTabs, useWorkspacePersistence } from "../../projects/hooks/useWorkspacePersistence";
 import { featureEnabled, useSettings, type WorkspaceFeature } from "../../settings/store";
 import { faceOf } from "../face";
+import { CategoryGlyph } from "../WorkspaceGlyph";
 import HomeDashboard from "../HomeDashboard";
 import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
@@ -35,6 +35,7 @@ import DrivePanel from "../DrivePanel";
 import WikiPanel from "../WikiPanel";
 import WorkspaceSearch from "../WorkspaceSearch";
 import ConversasScreen, { type MobileTeamMember } from "./ConversasScreen";
+import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
 import AlertsScreen from "./AlertsScreen";
 import YouScreen from "./YouScreen";
@@ -169,6 +170,9 @@ export default function WorkspaceMobile(props: Props) {
   const [settingsSection, setSettingsSection] = useState<Section>("general");
   const [channelQuery, setChannelQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerQuery, setDrawerQuery] = useState("");
+  const prefs = usePrefs((state) => state.prefs);
+  const openDrawerCategories = prefs.sidebarCategories ?? {};
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const [channelDevTool, setChannelDevTool] = useState<ChannelDevTool | null>(null);
   const [channelDevProjectId, setChannelDevProjectId] = useState<string | null>(null);
@@ -183,7 +187,6 @@ export default function WorkspaceMobile(props: Props) {
   const loadedModeRoom = useRef<string | null>(null);
   const channelDevBack = useRef<(() => boolean) | null>(null);
   const channelSessionsBack = useRef<(() => boolean) | null>(null);
-  const setStatus = usePrefs((state) => state.update);
   const projects = useApp((state) => state.projects);
   const openProjectIds = useApp((state) => state.openProjectIds);
   const tabs = useApp((state) => state.tabs);
@@ -474,6 +477,121 @@ export default function WorkspaceMobile(props: Props) {
     return { id, label, icon, onSelect, ...options };
   }
 
+  function toggleDrawerCategory(id: string) {
+    usePrefs.getState().update({
+      sidebarCategories: { ...openDrawerCategories, [id]: openDrawerCategories[id] === false },
+    });
+  }
+
+  function drawerChannelRow(room: Room, depth = 0): MobileDrawerRow {
+    return {
+      id: `room-${room.id}`,
+      label: room.name,
+      icon: <Icon name="channel" size={16} />,
+      depth,
+      active: pane === "chat" && selectedRoomId === room.id,
+      onSelect: () => openRoom(room),
+      trailing: isAdmin ? (
+        <button
+          type="button"
+          className="m-drawer__gear"
+          aria-label={`Opções de ${room.name}`}
+          onClick={() => {
+            closeDrawer();
+            onEditChannel(room);
+          }}
+        >
+          <Icon name="cog" size={16} className="m-drawer__gearicon" />
+        </button>
+      ) : undefined,
+    };
+  }
+
+  function drawerCategoryRow(category: ChannelCategory, categoryRooms: Room[]): MobileDrawerRow {
+    const open = openDrawerCategories[category.id] !== false;
+    return {
+      id: `category-${category.id}`,
+      label: category.name,
+      icon: <CategoryGlyph category={category} size={20} />,
+      hint: `${categoryRooms.length} ${categoryRooms.length === 1 ? "canal" : "canais"}`,
+      onSelect: () => toggleDrawerCategory(category.id),
+      trailing: (
+        <>
+          <Icon name="chevronDown" size={14} className={`m-drawer__chevron${open ? " is-open" : ""}`} />
+          {isAdmin ? (
+            <>
+              <button
+                type="button"
+                className="m-drawer__add"
+                aria-label={`Novo canal em ${category.name}`}
+                onClick={() => {
+                  closeDrawer();
+                  onCreateChannel(category.id);
+                }}
+              >
+                <Icon name="plus" size={16} />
+              </button>
+              <button
+                type="button"
+                className="m-drawer__gear"
+                aria-label={`Opções de ${category.name}`}
+                onClick={() => {
+                  closeDrawer();
+                  onRenameCategory(category);
+                }}
+              >
+                <Icon name="cog" size={16} />
+              </button>
+            </>
+          ) : null}
+        </>
+      ),
+    };
+  }
+
+  const drawerNeedle = drawerQuery.trim().toLowerCase();
+  const inDrawer = (text: string) => !drawerNeedle || text.toLowerCase().includes(drawerNeedle);
+  const drawerChannels = rooms.filter((room) => room.kind === "room" && inDrawer(room.name));
+  const drawerUncategorized = drawerChannels.filter((room) => !room.categoryId);
+  const drawerCategorized = categories
+    .map((category) => ({ category, rooms: drawerChannels.filter((room) => room.categoryId === category.id) }))
+    .filter((group) => group.rooms.length > 0 || !drawerNeedle);
+  const drawerDms = rooms.filter((room) => {
+    if (room.kind !== "dm" || room.members.some((member) => member.kind === "bot")) return false;
+    const other = room.members.find((member) => member.id !== me?.id);
+    return inDrawer(other?.name || room.name);
+  });
+  const drawerCreateMenu = isAdmin ? (
+    <Menu
+      align="end"
+      label="Criar no workspace"
+      trigger={
+        <button type="button" className="m-drawer__add" aria-label="Criar canal ou categoria">
+          <Icon name="plus" size={16} />
+        </button>
+      }
+    >
+      <MenuItem
+        icon="channel"
+        onSelect={() => {
+          closeDrawer();
+          onCreateChannel(null);
+        }}
+      >
+        Novo canal
+      </MenuItem>
+      <MenuItem
+        icon="layers"
+        onSelect={() => {
+          closeDrawer();
+          onCreateCategory();
+        }}
+      >
+        Nova categoria
+      </MenuItem>
+    </Menu>
+  ) : undefined;
+
   const drawerSections: MobileDrawerSection[] = [
     {
       id: "nav",
@@ -481,17 +599,45 @@ export default function WorkspaceMobile(props: Props) {
         drawerRow("home", "Início", <Home className="m-drawer__glyph" />, () => selectTab("home"), { active: pane === "root" && tab === "home" }),
         drawerRow("conversas", "Conversas", <MessageSquare className="m-drawer__glyph" />, () => selectTab("conversas"), { active: (pane === "root" || pane === "chat") && tab === "conversas", badge: roomUnread }),
         drawerRow("alertas", "Alertas", <JeffBell className="m-drawer__glyph" />, () => selectTab("alertas"), { active: pane === "root" && tab === "alertas", badge: unread }),
-      ],
-    },
-    {
-      id: "tools",
-      label: "Ferramentas",
-      rows: [
         drawerRow("tasks", "Tarefas", <Rows3 className="m-drawer__glyph" />, () => openTool("tasks"), { active: pane === "tasks" }),
         drawerRow("calendar", "Calendário", <Timer className="m-drawer__glyph" />, () => openTool("calendar"), { active: pane === "calendar" }),
         drawerRow("drive", "Drive", <HardDrive className="m-drawer__glyph" />, () => openTool("drive"), { active: pane === "drive" }),
         drawerRow("wiki", "Wiki", <BookOpen className="m-drawer__glyph" />, () => openTool("wiki"), { active: pane === "wiki" }),
       ],
+    },
+    {
+      id: "channels",
+      label: "Canais",
+      action: drawerCreateMenu,
+      note: drawerChannels.length === 0 ? (drawerQuery ? "Nenhum canal encontrado." : "Nenhum canal ainda.") : undefined,
+      rows: [
+        ...drawerUncategorized.map((room) => drawerChannelRow(room)),
+        ...drawerCategorized.flatMap(({ category, rooms: categoryRooms }) => {
+          const open = openDrawerCategories[category.id] !== false;
+          return [
+            drawerCategoryRow(category, categoryRooms),
+            ...(open ? categoryRooms.map((room) => drawerChannelRow(room, 1)) : []),
+          ];
+        }),
+      ],
+    },
+    {
+      id: "dms",
+      label: "Mensagens diretas",
+      note: drawerDms.length === 0 ? "Suas conversas com pessoas aparecem aqui." : undefined,
+      rows: drawerDms.length
+        ? drawerDms.map((room) => {
+            const other = room.members.find((member) => member.id !== me?.id);
+            return {
+              id: `dm-${room.id}`,
+              label: other?.name || room.name,
+              icon: <span className="m-drawer__face">{faceOf(other, 24)}</span>,
+              hint: "Conversa direta",
+              active: pane === "chat" && selectedRoomId === room.id,
+              onSelect: () => openRoom(room),
+            };
+          })
+        : [],
     },
   ];
 
@@ -511,11 +657,7 @@ export default function WorkspaceMobile(props: Props) {
               />
             }
             actions={
-              <>
-                <MobileIconButton icon={Search} label="Buscar" onClick={() => setPane("search")} />
-                <MobileIconButton icon={JeffBell} label="Notificações" badge={unread} onClick={() => setTab("alertas")} />
-                <MobileIconButton icon={Settings2} label="Configurações" onClick={() => openSettings("general")} />
-              </>
+              <MobileIconButton icon={Search} label="Buscar" onClick={() => setPane("search")} />
             }
           />
           <div className="m-scroll m-scroll--dash">
@@ -571,11 +713,7 @@ export default function WorkspaceMobile(props: Props) {
         rooms={rooms}
         categories={categories}
         teamMembers={teamMembers}
-        unread={unread}
         unreadRoomIds={unreadRoomIds}
-        userName={userName}
-        userFace={userFace}
-        userStatus={userStatus}
         renderFace={faceOf}
         isAdmin={isAdmin}
         selectedRoomId={selectedRoomId}
@@ -590,8 +728,6 @@ export default function WorkspaceMobile(props: Props) {
         onEditChannel={onEditChannel}
         onRenameCategory={onRenameCategory}
         onOpenSearch={() => setPane("search")}
-        onOpenNotifications={() => setTab("alertas")}
-        onOpenSettings={() => openSettings("general")}
       />
     );
   }
@@ -901,7 +1037,24 @@ export default function WorkspaceMobile(props: Props) {
 
   return (
     <div className="m-app" onTouchStart={beginSwipe} onTouchEnd={endSwipe}>
-      <div className="m-app__body">{pane === "root" ? rootScreen() : pushedScreen()}</div>
+      <div className="m-app__body">
+        {pane === "root" ? (
+          <>
+            {rootScreen()}
+            <MobileYouBar
+              userFace={userFace}
+              userName={userName}
+              userStatus={userStatus}
+              unread={unread}
+              onOpenAlerts={() => selectTab("alertas")}
+              onOpenSettings={() => openSettings("general")}
+              onOpenProfile={() => selectTab("voce")}
+            />
+          </>
+        ) : (
+          pushedScreen()
+        )}
+      </div>
       <MobileDrawer
         open={drawerOpen}
         onClose={closeDrawer}
@@ -909,42 +1062,33 @@ export default function WorkspaceMobile(props: Props) {
         meta={`${memberCount} ${memberCount === 1 ? "membro" : "membros"} · ${bots.length} ${bots.length === 1 ? "agente" : "agentes"}`}
         mark={<img src={workspaceLogo} alt="" draggable={false} />}
         sections={drawerSections}
-        footer={
-          <div className="m-profilebar">
-            <Menu
-              align="start"
-              label="Seu status"
-              trigger={
-                <button type="button" className="m-profilebar__me" aria-label={`Seu status: ${MEMBER_STATUS_LABEL[userStatus]}`}>
-                  <span className="m-profilebar__face">
-                    {userFace}
-                    <span className="m-presence" data-status={userStatus} aria-hidden="true" />
-                  </span>
-                  <span className="m-profilebar__copy">
-                    <strong>{userName}</strong>
-                    <small data-status={userStatus}>{MEMBER_STATUS_LABEL[userStatus]}</small>
-                  </span>
-                </button>
-              }
-            >
-              <MenuRadioGroup
-                label="Seu status"
-                value={userStatus}
-                onValueChange={(value) => setStatus({ userStatus: value as MemberStatus })}
-                options={(["online", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
-                  value,
-                  label: MEMBER_STATUS_LABEL[value],
-                  leading: <span className="m-status-mark" data-status={value} />,
-                }))}
-              />
-            </Menu>
-            <MobileIconButton
-              icon={Settings2}
-              label="Configurações"
-              className="m-profilebar__gear"
-              onClick={() => openSettings("general")}
+        children={
+          <div className="m-drawer__search">
+            <Search className="m-drawer__searchicon" />
+            <input
+              value={drawerQuery}
+              onChange={(event) => setDrawerQuery(event.target.value)}
+              placeholder="Buscar canais e pessoas"
+              aria-label="Buscar canais e pessoas"
+              inputMode="search"
             />
+            {drawerQuery ? (
+              <button type="button" className="m-drawer__searchclear" onClick={() => setDrawerQuery("")} aria-label="Limpar busca">
+                <Icon name="close" size={14} />
+              </button>
+            ) : null}
           </div>
+        }
+        footer={
+          <MobileYouBar
+            userFace={userFace}
+            userName={userName}
+            userStatus={userStatus}
+            unread={unread}
+            onOpenAlerts={() => selectTab("alertas")}
+            onOpenSettings={() => openSettings("general")}
+            onOpenProfile={() => selectTab("voce")}
+          />
         }
       />
     </div>
