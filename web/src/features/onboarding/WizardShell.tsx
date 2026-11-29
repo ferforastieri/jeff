@@ -202,8 +202,6 @@ export function WizardShell({
                 />
                 <ListRow lead={<Icon name="checks" size={16} />} title="Tarefas" />
                 <ListRow lead={<Icon name="calendar" size={16} />} title="Calendário" />
-                <ListRow lead={<Icon name="drive" size={16} />} title="Drive" />
-                <ListRow lead={<Icon name="book" size={16} />} title="Wiki" />
               </nav>
 
               <div className="ws-sidebar-scroll">

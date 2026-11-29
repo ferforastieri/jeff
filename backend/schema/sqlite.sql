@@ -652,48 +652,6 @@ CREATE TABLE IF NOT EXISTS firecrawl_cache (
     created_at INTEGER NOT NULL
 );
 
--- Project wiki: short facts shared with every agent, and long pages on demand.
-CREATE TABLE IF NOT EXISTS wiki_pages (
-    id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    slug TEXT NOT NULL,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL,
-    source TEXT NOT NULL DEFAULT 'user',
-    source_url TEXT NOT NULL DEFAULT '',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    updated_by TEXT NOT NULL DEFAULT 'user',
-    UNIQUE (project_id, slug)
-);
-CREATE INDEX IF NOT EXISTS wiki_pages_project ON wiki_pages(project_id, updated_at DESC);
-
-CREATE TABLE IF NOT EXISTS wiki_page_revisions (
-    id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    slug TEXT NOT NULL,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL,
-    source TEXT NOT NULL,
-    source_url TEXT NOT NULL,
-    updated_by TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS wiki_page_revisions_page
-    ON wiki_page_revisions(project_id, slug, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS wiki_facts (
-    id TEXT PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    text TEXT NOT NULL,
-    normalized TEXT NOT NULL,
-    source TEXT NOT NULL DEFAULT 'user',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    UNIQUE (project_id, normalized)
-);
-CREATE INDEX IF NOT EXISTS wiki_facts_project ON wiki_facts(project_id, updated_at DESC);
-
 -- OpenBot-style channel memory: short shared facts of one Jeff conversation.
 CREATE TABLE IF NOT EXISTS channel_memories (
     id TEXT PRIMARY KEY,
@@ -740,3 +698,9 @@ CREATE TABLE IF NOT EXISTS agent_data_rows (
     updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS agent_data_rows_table ON agent_data_rows(table_id, updated_at DESC);
+
+-- The project wiki was removed in favour of per-bot instructions/skills and
+-- per-conversation files. Old data is dropped on the next start.
+DROP TABLE IF EXISTS wiki_page_revisions;
+DROP TABLE IF EXISTS wiki_facts;
+DROP TABLE IF EXISTS wiki_pages;

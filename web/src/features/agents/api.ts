@@ -93,6 +93,9 @@ const root = (project: string) => `/projects/${encodeURIComponent(project)}/agen
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 export const agentApi = {
   start: (project: string, input: { requestId: string; chatId: string; chatDescription?: string; channelId?: string; agentId: string; text: string; agents: Array<ChatJeff & { chatId: string }>; attachments?: AgentAttachment[] }) => request<AgentRun>(`${root(project)}/runs`, { ...post(input), signal: AbortSignal.timeout(120_000) }),
+  scopedFiles: (project: string, scope: { agentId?: string; chatId?: string }) => request<{
+    files: Array<{ path: string; source: string; createdAt: number }>;
+  }>(`${root(project)}/scoped-files?${scope.agentId ? `agentId=${encodeURIComponent(scope.agentId)}` : `chatId=${encodeURIComponent(scope.chatId ?? "")}`}`),
   activeRuns: (project: string) => request<AgentRun[]>(`${root(project)}/runs`),
   pendingQuestions: (project: string) => request<PendingQuestion[]>(`${root(project)}/questions`),
   cancel: (project: string, run: string) => request(`${root(project)}/runs/${encodeURIComponent(run)}/cancel`, post({})),

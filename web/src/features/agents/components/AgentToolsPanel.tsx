@@ -70,7 +70,7 @@ export default function AgentToolsPanel({ projectId }: Props) {
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className="text-caption-1-semibold text-text-secondary">Permitidas (nomes ou prefixos, separados por vírgula)</span>
-          <Textarea value={allow} onChange={(event) => setAllow(event.target.value)} placeholder="codebase, wiki, web, browser" />
+          <Textarea value={allow} onChange={(event) => setAllow(event.target.value)} placeholder="codebase, web, browser" />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-caption-1-semibold text-text-secondary">Bloqueadas</span>

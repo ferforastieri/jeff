@@ -1,6 +1,7 @@
 use super::*;
 use crate::errors::bad_request;
 use crate::features::agents::models::RunInput;
+use sqlx::Row;
 
 pub(super) async fn engine_list() -> Json<Value> {
     Json(json!(crate::features::agents::engines::list().await))
@@ -614,4 +615,56 @@ pub(super) async fn set_message_pin(
         .await?;
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+/// Files actually created, edited or produced by one agent or one conversation.
+/// Derived from recorded tool calls and agent artifacts, not a global file list.
+pub(super) async fn scoped_files(
+    State(state): State<Arc<AppState>>,
+    Path(project): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> AppResult<Json<Value>> {
+    let agent_id = query.get("agentId").map(String::as_str).unwrap_or("");
+    let chat_id = query.get("chatId").map(String::as_str).unwrap_or("");
+    if agent_id.is_empty() && chat_id.is_empty() {
+        return Err(bad_request("agentId or chatId is required"));
+    }
+    let rows = sqlx::query(
+        "SELECT json_extract(t.arguments,'$.path') AS path, t.name AS action, t.created_at AS created_at          FROM agent_tool_calls t JOIN agent_runs r ON r.id=t.run_id          WHERE r.project_id=$1 AND t.name IN ('write_file','edit_file','delete_file')            AND ($2='' OR r.agent_id=$2) AND ($3='' OR r.chat_id=$3)          ORDER BY t.created_at DESC LIMIT 300",
+    )
+    .bind(&project).bind(agent_id).bind(chat_id)
+    .fetch_all(state.store.pool()).await?;
+    let mut files: Vec<Value> = rows
+        .iter()
+        .filter_map(|row| {
+            let path: String = row.get::<String, _>("path");
+            if path.is_empty() {
+                return None;
+            }
+            Some(json!({
+                "path": path,
+                "source": row.get::<String,_>("action"),
+                "createdAt": row.get::<i64,_>("created_at"),
+            }))
+        })
+        .collect();
+    let artifacts = sqlx::query(
+        "SELECT a.name,a.path,a.created_at FROM agent_artifacts a JOIN agent_runs r ON r.id=a.run_id          WHERE a.project_id=$1 AND ($2='' OR r.agent_id=$2) AND ($3='' OR r.chat_id=$3)          ORDER BY a.created_at DESC LIMIT 300",
+    )
+    .bind(&project).bind(agent_id).bind(chat_id)
+    .fetch_all(state.store.pool()).await?;
+    for row in artifacts.iter() {
+        files.push(json!({
+            "path": row.get::<String,_>("path"),
+            "source": "artifact:".to_owned() + &row.get::<String,_>("name"),
+            "createdAt": row.get::<i64,_>("created_at"),
+        }));
+    }
+    files.sort_by(|a, b| {
+        b["createdAt"]
+            .as_i64()
+            .unwrap_or(0)
+            .cmp(&a["createdAt"].as_i64().unwrap_or(0))
+    });
+    Ok(Json(json!({"files": files})))
 }

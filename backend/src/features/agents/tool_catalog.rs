@@ -10,7 +10,6 @@ fn all_definitions() -> Vec<Value> {
     defs.extend(tools::tool_catalog_definitions());
     defs.extend(tools::shared_data_definitions());
     defs.extend(tools::channel_memory_definitions());
-    defs.extend(tools::wiki_definitions());
     defs.extend(tools::parity_definitions());
     defs.extend(tools::memory_definitions());
     defs.extend(tools::codegraph_definitions());

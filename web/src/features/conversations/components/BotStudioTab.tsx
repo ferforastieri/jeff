@@ -19,6 +19,7 @@ import { Button } from "@jeff/ui/app";
 import { Dialog, DialogBody } from "faang-ui";
 import { cx } from "@jeff/ui";
 import AgentToolPicker from "./AgentToolPicker";
+import ScopedFiles from "../../agents/components/ScopedFiles";
 const BotBrowserPanel = lazy(() => import("../../rooms/BotBrowserPanel"));
 const AgentTerminalPanel = lazy(() => import("./AgentTerminalPanel"));
 
@@ -44,6 +45,7 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
   const [atBottom, setAtBottom] = useState(true);
   const [queued, setQueued] = useState<Array<{ text: string; attachments: AgentAttachment[] }>>([]);
   const [browserOpen, setBrowserOpen] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const draftKey = `${project.id}:dev:${chat?.id ?? "new"}`;
   const text = useJeffDrafts((s) => s.drafts[draftKey] ?? "");
@@ -342,9 +344,23 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
         <AgentComposer value={text} onChange={(value) => setDraft(draftKey, value)} onSend={(value, files) => void send(value, files)} onStop={() => void stop()} busy={busy}
           placeholder="Pergunte ao Jeff…"
           history={native.messages.filter((m) => m.role === "user").map((m) => m.content)}
-          leadingControls={<><ChatModelUsage projectId={project.id} chat={chat!} jeffs={jeffs} chatName={title} /><ConversationEffortPicker projectId={project.id} chat={chat!} jeffs={jeffs} /><AgentToolPicker tool="browser" onOpen={() => setBrowserOpen(true)} /><AgentToolPicker tool="terminal" onOpen={() => setTerminalOpen(true)} /></>}
+          leadingControls={<><ChatModelUsage projectId={project.id} chat={chat!} jeffs={jeffs} chatName={title} /><ConversationEffortPicker projectId={project.id} chat={chat!} jeffs={jeffs} /><AgentToolPicker tool="browser" onOpen={() => setBrowserOpen(true)} /><AgentToolPicker tool="terminal" onOpen={() => setTerminalOpen(true)} /><Button variant="ghost" size="small" onClick={() => setFilesOpen(true)}>Arquivos</Button></>}
           members={jeffs} />
       </div>}
+      <Dialog open={filesOpen} onOpenChange={setFilesOpen} title="Arquivos desta conversa e do Jeff" closeLabel="Fechar" width={560}>
+        <DialogBody className="flex flex-col gap-4 p-4">
+          <div className="flex flex-col gap-2">
+            <strong className="text-body-2-medium text-text-primary">Nesta conversa</strong>
+            <ScopedFiles projectId={project.id} chatId={chat?.id} emptyLabel="Nenhum arquivo criado nesta conversa." />
+          </div>
+          {jeffs[0] ? (
+            <div className="flex flex-col gap-2">
+              <strong className="text-body-2-medium text-text-primary">Criados por {jeffs[0].name}</strong>
+              <ScopedFiles projectId={project.id} agentId={jeffs[0].id} emptyLabel="Este Jeff ainda não criou arquivos." />
+            </div>
+          ) : null}
+        </DialogBody>
+      </Dialog>
     </section>
     {!mobile ? (
       <Dialog

@@ -15,7 +15,6 @@ The installed server does not serve the landing page or documentation. The landi
 
 ## What it does
 
-- Keep a shared wiki per project: short facts are injected into every Jeff, long pages are retrieved on demand, and CodeGraph/Firecrawl can contribute pages.
 - Browse and edit project files with tabs, a file tree and unified search. The editor is a lightweight CodeMirror view with syntax highlighting, search and AI completion. The Explorer has a Modificados section that lists files changed against the current branch (plus unsaved buffers) and opens a simple side-by-side diff against HEAD. Git is read-only here: no staging, commits or branch UI.
 - Run a real terminal attached to the server, with a draggable terminal height and working keyboard input.
 - A visible browser and terminal in every conversation: the Jeff decides when to open a page or run a command, and you watch the same Chromium and PTY live. You can take over the browser or type in the terminal; there are no plan/build/debug modes and no hidden headless runs.
@@ -26,6 +25,7 @@ The installed server does not serve the landing page or documentation. The landi
 - Ctrl+P opens and focuses the same unified search; conversations display streamed answers, tool activity, delegated agents and Markdown.
 - Edit SQL table rows with primary-key safety.
 - Connect to user data sources (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, ClickHouse, Cassandra, MongoDB, Redis, Elasticsearch and Neo4j), inspect schemas, run queries and inspect results. The app itself stores everything in SQLite.
+- Configure each Jeff with its own instructions, skills, tool allowlist and a view of the files it actually created; conversations show files created in that channel.
 - Run one Jeff per project with Jeff's native Rust harness, connecting directly to OpenAI, Anthropic, Ollama or compatible model APIs.
 - Search and read the live web with Firecrawl (`web_search`, `web_scrape`), cached locally; results are bounded so they do not flood the conversation.
 - Ask code questions through a local CodeGraph index (`codebase_explore`, `codebase_query`, `codebase_impact`); the CLI runs in the project root with a capped output, and no code leaves the machine.
@@ -33,7 +33,6 @@ The installed server does not serve the landing page or documentation. The landi
 - Manage direct model connections and encrypted API keys from Settings → AI. The **Conexões de IA** tab adds named provider connections. Native MCP supports local stdio commands and remote Streamable HTTP endpoints with optional bearer tokens. Tool execution, delegation, cancellation, history and compaction belong to Jeff's backend.
 - Enable editor autocomplete with an automatic lightweight model or a specific autocomplete model in Settings → AI.
 - Add server folders as workspace roots in Settings → Workspace.
-- Keep self-hosted and external web apps in their own tabs, including pages that block iframes, through a server-side preview proxy.
 - Switch between projects without losing the state of the current one.
 - Use the same backend from the browser, desktop app and Tauri Android client.
 - Get an in-app toast when a new release is available; the button updates the server and reloads connected web clients.
@@ -41,6 +40,7 @@ The installed server does not serve the landing page or documentation. The landi
 - Download the next desktop installer directly from the update toast, with checksum verification. Windows publishes both NSIS and MSI installers, and the toast prefers NSIS.
 - Run desktop local mode with optional LAN sharing, show a one-time pairing QR, and open the same local workspace from the Android app by scanning it.
 - Use a native-titlebar-only desktop shell with a compact header containing menus, project selector, editor status, and an agent rail.
+- Discover agent capabilities through a compact tool catalog (`tool_search`, `tool_describe`, `tool_call`) instead of dumping every schema into the prompt.
 - Personalize the web app with light/dark themes, the Jeff blue accent, sidebar width, editor and terminal typography, tab styles, and three global icon sets: Material, Phosphor Fill and Remix Fill. The icon choice applies to the entire interface and the file tree. Drag the sidebar, agent dock and terminal edges to resize them.
 
 ## Repository layout

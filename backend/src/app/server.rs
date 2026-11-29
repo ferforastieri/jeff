@@ -1116,37 +1116,6 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/projects/{project_id}/upload", post(upload_file))
         .route("/api/projects/{project_id}/raw", get(raw_file))
         .route("/api/projects/{project_id}/search", post(search))
-        .route("/api/projects/{project_id}/wiki/pages", get(wiki_pages))
-        .route(
-            "/api/projects/{project_id}/wiki/pages/{slug}",
-            get(wiki_read_page)
-                .put(wiki_save_page)
-                .delete(wiki_delete_page),
-        )
-        .route(
-            "/api/projects/{project_id}/wiki/pages/{slug}/revisions",
-            get(wiki_revisions),
-        )
-        .route(
-            "/api/projects/{project_id}/wiki/pages/{slug}/restore",
-            post(wiki_restore_revision),
-        )
-        .route(
-            "/api/projects/{project_id}/wiki/facts",
-            get(wiki_facts).post(wiki_add_fact),
-        )
-        .route(
-            "/api/projects/{project_id}/wiki/facts/{id}",
-            delete(wiki_delete_fact),
-        )
-        .route(
-            "/api/projects/{project_id}/wiki/import/url",
-            post(wiki_import_url),
-        )
-        .route(
-            "/api/projects/{project_id}/wiki/import/codegraph",
-            post(wiki_import_codegraph),
-        )
         .route("/api/projects/{project_id}/git/changes", get(git_changes))
         .route(
             "/api/projects/{project_id}/workspace",
@@ -1331,6 +1300,10 @@ fn router(state: Arc<AppState>) -> Router {
             post(set_message_pin),
         )
         .route("/api/projects/{project_id}/agent/events", get(agent_events))
+        .route(
+            "/api/projects/{project_id}/agent/scoped-files",
+            get(scoped_files),
+        )
         .route("/api/projects/{project_id}/agent/usage", get(agent_usage))
         .route(
             "/api/projects/{project_id}/agent/artifacts/{artifact_id}",

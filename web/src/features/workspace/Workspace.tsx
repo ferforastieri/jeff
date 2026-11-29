@@ -50,8 +50,6 @@ import HomeDashboard from "./HomeDashboard";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "./TeamDialogs";
 import WorkspaceSearch from "./WorkspaceSearch";
 import CalendarPanel from "./CalendarPanel";
-import DrivePanel from "./DrivePanel";
-import WikiPanel from "./WikiPanel";
 import { AGENT_ROLE_GROUPS, agentRoleById, type AgentRole } from "./agentRoles";
 import BotAvatar from "../agents/components/BotAvatar";
 import SidebarJeffs from "../../shared/ui/SidebarJeffs";
@@ -76,11 +74,11 @@ const DatabasesPanel = lazy(() => import("../../features/databases/components/Da
 const EditorPanel = lazy(() => import("../../features/editor/components/EditorPanel"));
 const DbPanelTab = lazy(() => import("../../features/databases/components/DbPanelTab"));
 
-type View = "home" | "chat" | "tasks" | "calendar" | "drive" | "wiki" | "settings";
+type View = "home" | "chat" | "tasks" | "calendar" | "settings";
 type RightView = "team" | "files" | "db";
 
 function isView(value: string | undefined): value is View {
-  return value === "home" || value === "chat" || value === "tasks" || value === "calendar" || value === "drive" || value === "wiki";
+  return value === "home" || value === "chat" || value === "tasks" || value === "calendar";
 }
 
 interface NavItem {
@@ -94,8 +92,6 @@ const NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Início", icon: "home", view: "home" },
   { id: "tasks", label: "Tarefas", icon: "checks", view: "tasks" },
   { id: "calendar", label: "Calendário", icon: "calendar", view: "calendar" },
-  { id: "drive", label: "Drive", icon: "drive", view: "drive" },
-  { id: "wiki", label: "Wiki", icon: "book", view: "wiki" },
 ];
 
 const NAV_DEFAULT = NAV_ITEMS.map((item) => item.id);
@@ -318,16 +314,7 @@ export default function Workspace({ status }: Props) {
     }),
     [selectedRoom?.projectId, status.projectId, status.teamName],
   );
-  // Drive is the workspace-wide file browser, not the room's repo: it reads
   // the silent workspace project so every configured root is in one place.
-  const driveProject: Project = useMemo(
-    () => ({
-      ...boardProject,
-      id: status.projectId,
-      name: status.teamName || "Drive",
-    }),
-    [boardProject, status.projectId, status.teamName],
-  );
   const draftKey = `${status.projectId}:slack:${selectedRoomId || "home"}`;
   const draft = useJeffDrafts((state) => state.drafts[draftKey] ?? "");
   const setDraft = useJeffDrafts((state) => state.setDraft);
@@ -1428,7 +1415,6 @@ export default function Workspace({ status }: Props) {
           draft={draft}
           models={aiModels}
           boardProject={boardProject}
-          driveProject={driveProject}
           welcome={
             <WelcomeCard
               agentName={agent?.name || "Jeff"}
@@ -2100,11 +2086,6 @@ export default function Workspace({ status }: Props) {
             if (room) selectRoom(room);
           }} /></div>
         ) : null}
-        {view === "drive" ? (
-          <div className="ws-panel ws-drive-panel">
-            <DrivePanel project={driveProject} />
-          </div>
-        ) : null}
         {view === "calendar" ? (
           <div className="ws-panel ws-calendar-panel">
             <CalendarPanel
@@ -2114,11 +2095,6 @@ export default function Workspace({ status }: Props) {
               people={people.size ? [...people.values()] : []}
               selectedRoomId={selectedRoomId}
             />
-          </div>
-        ) : null}
-        {view === "wiki" ? (
-          <div className="ws-panel ws-wiki-panel">
-            <WikiPanel project={boardProject} />
           </div>
         ) : null}
         {view === "settings" ? (

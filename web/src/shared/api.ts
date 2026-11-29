@@ -42,7 +42,7 @@ export interface RoomEventItem {
 export interface WorkspacePosition {
   projectId?: string;
   roomId?: string;
-  view?: "home" | "chat" | "tasks" | "calendar" | "drive" | "wiki";
+  view?: "home" | "chat" | "tasks" | "calendar";
 }
 
 export interface OnboardingStatus {
@@ -130,23 +130,6 @@ export interface FileContent {
 }
 
 
-
-export interface WikiPage {
-  slug: string;
-  title: string;
-  body: string;
-  source: string;
-  sourceUrl: string;
-  updatedAt: number;
-  updatedBy: string;
-}
-
-export interface WikiFact {
-  id: string;
-  text: string;
-  source: string;
-  updatedAt: number;
-}
 
 export interface GitChange {
   path: string;
@@ -880,64 +863,6 @@ export const api = {
     return request<{ changes: GitChange[] }>(
       `/projects/${encodeURIComponent(projectId)}/git/changes`,
     );
-  },
-
-  async wikiPages(projectId: string): Promise<{ pages: WikiPage[] }> {
-    return request<{ pages: WikiPage[] }>(`/projects/${encodeURIComponent(projectId)}/wiki/pages`);
-  },
-
-  async wikiPage(projectId: string, slug: string): Promise<{ page: WikiPage | null }> {
-    return request<{ page: WikiPage | null }>(
-      `/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}`,
-    );
-  },
-
-  async saveWikiPage(projectId: string, slug: string, title: string, body: string): Promise<{ slug: string }> {
-    return request<{ slug: string }>(
-      `/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}`,
-      { method: "PUT", ...json({ title, body }) },
-    );
-  },
-
-  async wikiRevisions(projectId: string, slug: string): Promise<{ revisions: Array<{ id: string; title: string; body: string; updatedBy: string; createdAt: number }> }> {
-    return request(`/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}/revisions`);
-  },
-
-  async restoreWikiRevision(projectId: string, slug: string, revisionId: string): Promise<{ slug: string }> {
-    return request<{ slug: string }>(
-      `/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}/restore`,
-      { method: "POST", ...json({ revisionId }) },
-    );
-  },
-
-  async deleteWikiPage(projectId: string, slug: string): Promise<void> {
-    await request(`/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
-  },
-
-  async wikiFacts(projectId: string): Promise<{ facts: WikiFact[] }> {
-    return request<{ facts: WikiFact[] }>(`/projects/${encodeURIComponent(projectId)}/wiki/facts`);
-  },
-
-  async addWikiFact(projectId: string, text: string): Promise<{ id: string }> {
-    return request<{ id: string }>(`/projects/${encodeURIComponent(projectId)}/wiki/facts`, {
-      method: "POST", ...json({ text }),
-    });
-  },
-
-  async deleteWikiFact(projectId: string, id: string): Promise<void> {
-    await request(`/projects/${encodeURIComponent(projectId)}/wiki/facts/${encodeURIComponent(id)}`, { method: "DELETE" });
-  },
-
-  async importWikiUrl(projectId: string, url: string): Promise<{ slug: string }> {
-    return request<{ slug: string }>(`/projects/${encodeURIComponent(projectId)}/wiki/import/url`, {
-      method: "POST", ...json({ query: url }),
-    });
-  },
-
-  async importWikiCodegraph(projectId: string, query: string): Promise<{ slug: string }> {
-    return request<{ slug: string }>(`/projects/${encodeURIComponent(projectId)}/wiki/import/codegraph`, {
-      method: "POST", ...json({ query }),
-    });
   },
 
   async files(projectId: string, query = ""): Promise<string[]> {

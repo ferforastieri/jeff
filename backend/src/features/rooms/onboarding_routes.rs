@@ -114,7 +114,7 @@ pub(super) async fn set_workspace_state(
     Json(input): Json<WorkspaceStateInput>,
 ) -> AppResult<Json<Value>> {
     let view = match input.view.as_str() {
-        "home" | "chat" | "tasks" | "calendar" | "drive" | "wiki" => input.view,
+        "home" | "chat" | "tasks" | "calendar" => input.view,
         _ => "home".into(),
     };
     let value = json!({

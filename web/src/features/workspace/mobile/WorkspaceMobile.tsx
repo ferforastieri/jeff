@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../../../app/store";
 import {
-  BookOpen,
-  HardDrive,
   Home,
   MessageSquare,
   Rows3,
@@ -31,8 +29,6 @@ import { CategoryGlyph } from "../WorkspaceGlyph";
 import HomeDashboard from "../HomeDashboard";
 import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
-import DrivePanel from "../DrivePanel";
-import WikiPanel from "../WikiPanel";
 import WorkspaceSearch from "../WorkspaceSearch";
 import ConversasScreen, { type MobileTeamMember } from "./ConversasScreen";
 import MobileYouBar from "./MobileYouBar";
@@ -47,7 +43,7 @@ import { MobileEmpty, MobileWorkspaceButton } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
 
 export type MobileTab = "home" | "conversas" | "alertas" | "voce";
-type MobilePane = "root" | "chat" | "tasks" | "calendar" | "drive" | "wiki" | "settings" | "search";
+type MobilePane = "root" | "chat" | "tasks" | "calendar" | "settings" | "search";
 
 interface Props {
   status: OnboardingStatus;
@@ -78,7 +74,6 @@ interface Props {
   draft: string;
   models: AIModel[];
   boardProject: Project;
-  driveProject: Project;
   welcome: ReactNode;
   onSelectRoom: (room: Room) => void;
   onOpenAgent: (agent: Principal) => Promise<void> | void;
@@ -95,7 +90,7 @@ interface Props {
   onConnectAI: () => void;
   onAgentUpdated: (agent: Principal) => void;
   onOpenNotification: (notification: AppNotification) => void;
-  onView: (view: "home" | "chat" | "tasks" | "calendar" | "drive" | "wiki" | "settings") => void;
+  onView: (view: "home" | "chat" | "tasks" | "calendar" | "settings") => void;
   onInvite: () => void;
 }
 
@@ -103,8 +98,6 @@ const SEARCH_VIEWS: { id: string; label: string; icon: IconName }[] = [
   { id: "home", label: "Início", icon: "home" },
   { id: "tasks", label: "Tarefas", icon: "checks" },
   { id: "calendar", label: "Calendário", icon: "calendar" },
-  { id: "drive", label: "Drive", icon: "drive" },
-  { id: "wiki", label: "Wiki", icon: "book" },
 ];
 
 const SECTION_LABEL: Record<Section, string> = {
@@ -114,6 +107,7 @@ const SECTION_LABEL: Record<Section, string> = {
   harness: "Harness",
   memory: "Memórias",
   tools: "Ferramentas",
+  bots: "Jeffs",
   workspace: "Workspace",
 };
 
@@ -148,7 +142,6 @@ export default function WorkspaceMobile(props: Props) {
     draft,
     models,
     boardProject,
-    driveProject,
     welcome,
     onSelectRoom,
     onOpenAgent,
@@ -321,7 +314,7 @@ export default function WorkspaceMobile(props: Props) {
     setDrawerOpen(false);
   }
 
-  function openTool(view: "tasks" | "calendar" | "drive" | "wiki") {
+  function openTool(view: "tasks" | "calendar") {
     onView(view);
     setPane(view);
     setDrawerOpen(false);
@@ -593,8 +586,6 @@ export default function WorkspaceMobile(props: Props) {
         drawerRow("alertas", "Alertas", <JeffBell className="m-drawer__glyph" />, () => selectTab("alertas"), { active: pane === "root" && tab === "alertas", badge: unread }),
         drawerRow("tasks", "Tarefas", <Rows3 className="m-drawer__glyph" />, () => openTool("tasks"), { active: pane === "tasks" }),
         drawerRow("calendar", "Calendário", <Timer className="m-drawer__glyph" />, () => openTool("calendar"), { active: pane === "calendar" }),
-        drawerRow("drive", "Drive", <HardDrive className="m-drawer__glyph" />, () => openTool("drive"), { active: pane === "drive" }),
-        drawerRow("wiki", "Wiki", <BookOpen className="m-drawer__glyph" />, () => openTool("wiki"), { active: pane === "wiki" }),
       ],
     },
     {
@@ -952,7 +943,7 @@ export default function WorkspaceMobile(props: Props) {
                 if (view === "home") {
                   setTab("home");
                   onView("home");
-                } else if (view === "tasks" || view === "calendar" || view === "drive" || view === "wiki") {
+                } else if (view === "tasks" || view === "calendar") {
                   openTool(view);
                 }
               }}
@@ -969,9 +960,7 @@ export default function WorkspaceMobile(props: Props) {
     const titles: Record<Exclude<MobilePane, "root" | "chat" | "settings" | "search" | "dev">, string> = {
       tasks: "Tarefas",
       calendar: "Calendário",
-      drive: "Drive",
-      wiki: "Wiki",
-    };
+        };
     const body =
       pane === "tasks" ? (
         <Board
@@ -990,11 +979,7 @@ export default function WorkspaceMobile(props: Props) {
           people={people.size ? [...people.values()] : []}
           selectedRoomId={selectedRoomId}
         />
-      ) : pane === "drive" ? (
-        <DrivePanel project={driveProject} />
-      ) : (
-        <WikiPanel project={boardProject} />
-      );
+      ) : null;
     const view = pane as Exclude<MobilePane, "root" | "chat" | "settings" | "search" | "dev">;
     return (
       <div className="m-screen">

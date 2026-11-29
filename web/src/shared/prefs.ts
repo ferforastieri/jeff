@@ -15,7 +15,7 @@ export interface WorkspacePreferences {
 }
 
 const DEFAULTS: WorkspacePreferences = {
-  navOrder: ["home", "tasks", "calendar", "drive", "wiki"],
+  navOrder: ["home", "tasks", "calendar"],
   devToolOrder: ["files", "bots", "db", "web"],
   homeWidgets: null,
   userStatus: "online",

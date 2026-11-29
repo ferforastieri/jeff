@@ -18,9 +18,10 @@ const SkillsPanel = lazy(() => import("../../skills/components/SkillsPanel"));
 const HarnessSettings = lazy(() => import("./HarnessSettings"));
 const AgentMemoriesPanel = lazy(() => import("../../agents/components/AgentMemoriesPanel"));
 const AgentToolsPanel = lazy(() => import("../../agents/components/AgentToolsPanel"));
+const BotWorkspacePanel = lazy(() => import("../../agents/components/BotWorkspacePanel"));
 const ConnectorsStore = lazy(() => import("./ConnectorsStore"));
 
-export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "workspace";
+export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "bots" | "workspace";
 
 interface Props {
   user: User | null;
@@ -44,6 +45,7 @@ const sections: SectionItem[] = [
   { id: "harness", label: "Harness", icon: "plug" },
   { id: "memory", label: "Memórias", icon: "book" },
   { id: "tools", label: "Ferramentas", icon: "plug" },
+  { id: "bots", label: "Jeffs", icon: "agent" },
   { id: "workspace", label: "Workspace", icon: "drive" },
 ];
 
@@ -54,6 +56,7 @@ const copy: Record<Section, { title: string; meta: string }> = {
   harness: { title: "Harness", meta: "O CLI conduz o loop do agente; o Jeff entrega contexto, ferramentas, permissões e aprovações." },
   memory: { title: "Memórias", meta: "Fatos que cada Jeff guarda e o que entra em toda conversa." },
   tools: { title: "Ferramentas", meta: "O que cada Jeff pode descobrir e usar." },
+  bots: { title: "Jeffs", meta: "Instruções, skills e arquivos criados por cada Jeff." },
   workspace: { title: "Workspace", meta: "Pastas acessíveis pelo Jeff." },
 };
 
@@ -259,6 +262,8 @@ export function SettingsView({
             <Card padded><AgentMemoriesPanel projectId={projectId} /></Card>
           ) : section === "tools" ? (
             <Card padded><AgentToolsPanel projectId={projectId} /></Card>
+          ) : section === "bots" ? (
+            <Card padded><BotWorkspacePanel projectId={projectId} /></Card>
           ) : (
             <Card padded><WorkspaceSettings /></Card>
           )}

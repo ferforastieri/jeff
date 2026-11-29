@@ -172,45 +172,6 @@ pub fn channel_memory_definitions() -> Vec<Value> {
     ]
 }
 
-pub fn wiki_definitions() -> Vec<Value> {
-    vec![
-        json!({
-            "name": "wiki_fact",
-            "description": "Save a short durable fact about this project. Every Jeff working here sees it in the prompt. Facts, not work logs.",
-            "inputSchema": { "type": "object", "properties": { "text": {"type": "string"} }, "required": ["text"] }
-        }),
-        json!({
-            "name": "wiki_pages",
-            "description": "List the pages of this project's shared wiki.",
-            "inputSchema": { "type": "object", "properties": {} }
-        }),
-        json!({
-            "name": "wiki_search",
-            "description": "Find shared wiki pages by title or content. Use it before writing a new page on the same subject.",
-            "inputSchema": { "type": "object", "properties": { "query": {"type": "string"} }, "required": ["query"] }
-        }),
-        json!({
-            "name": "wiki_read",
-            "description": "Read one shared wiki page in full, by its slug.",
-            "inputSchema": { "type": "object", "properties": { "slug": {"type": "string"} }, "required": ["slug"] }
-        }),
-        json!({
-            "name": "wiki_write",
-            "description": "Create or replace a shared wiki page. Use wiki_search first so related knowledge lands in one page.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "body": {"type": "string", "description": "Markdown content."},
-                    "source": {"type": "string", "description": "agent, codegraph or firecrawl"},
-                    "sourceUrl": {"type": "string"}
-                },
-                "required": ["title", "body"]
-            }
-        }),
-    ]
-}
-
 pub fn firecrawl_definitions() -> Vec<Value> {
     vec![
         json!({
