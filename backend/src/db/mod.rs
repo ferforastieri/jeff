@@ -70,6 +70,13 @@ impl Database {
             .await
             .map_err(|error| AppError::Internal(anyhow::anyhow!("sqlite migration: {error}")))?;
         let pool = connection.get_sqlite_connection_pool();
+        // The schema is entirely `CREATE IF NOT EXISTS`. Apply it on every
+        // start so new tables land on existing installs without depending on
+        // yet another migration version.
+        sqlx::raw_sql(include_str!("../../schema/sqlite.sql"))
+            .execute(pool)
+            .await
+            .map_err(|error| AppError::Internal(anyhow::anyhow!("sqlite schema: {error}")))?;
         ensure_column(
             pool,
             "channel_categories",
