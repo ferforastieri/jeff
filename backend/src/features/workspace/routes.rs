@@ -683,3 +683,32 @@ pub(super) async fn wiki_import_codegraph(
     .await?;
     Ok(Json(json!({"slug": page.slug})))
 }
+
+#[derive(Deserialize)]
+pub(super) struct WikiRestoreInput {
+    revision_id: String,
+}
+
+pub(super) async fn wiki_revisions(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, slug)): Path<(String, String)>,
+) -> AppResult<Json<Value>> {
+    let revisions =
+        crate::features::workspace::wiki::revisions(&state.store, &project_id, &slug).await?;
+    Ok(Json(json!({ "revisions": revisions })))
+}
+
+pub(super) async fn wiki_restore_revision(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, slug)): Path<(String, String)>,
+    Json(input): Json<WikiRestoreInput>,
+) -> AppResult<Json<Value>> {
+    let page = crate::features::workspace::wiki::restore_revision(
+        &state.store,
+        &project_id,
+        &slug,
+        &input.revision_id,
+    )
+    .await?;
+    Ok(Json(json!({ "slug": page.slug })))
+}

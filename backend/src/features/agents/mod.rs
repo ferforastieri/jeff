@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod channel_memory;
 pub mod cli;
 pub mod context;
 pub mod engines;

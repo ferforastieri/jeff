@@ -49,3 +49,5 @@ jeff-generated/
 
 # Agent screenshots and local UI artifacts
 .toph/
+
+.codegraph/

@@ -1123,6 +1123,14 @@ fn router(state: Arc<AppState>) -> Router {
                 .delete(wiki_delete_page),
         )
         .route(
+            "/api/projects/{project_id}/wiki/pages/{slug}/revisions",
+            get(wiki_revisions),
+        )
+        .route(
+            "/api/projects/{project_id}/wiki/pages/{slug}/restore",
+            post(wiki_restore_revision),
+        )
+        .route(
             "/api/projects/{project_id}/wiki/facts",
             get(wiki_facts).post(wiki_add_fact),
         )

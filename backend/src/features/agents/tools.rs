@@ -73,6 +73,26 @@ fn compact_mcp_tools(value: &Value) -> Value {
     json!({"count": tools.len(), "tools": tools})
 }
 
+pub fn channel_memory_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "channel_remember",
+            "description": "Save a short fact shared by every Jeff in this conversation. Other conversations and agents' private memories do not see it. Never store secrets.",
+            "inputSchema": { "type": "object", "properties": { "text": {"type": "string"} }, "required": ["text"] }
+        }),
+        json!({
+            "name": "channel_memories",
+            "description": "List the shared facts of this conversation.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "channel_forget",
+            "description": "Forget one shared fact of this conversation. Facts placed by the user cannot be removed by an agent.",
+            "inputSchema": { "type": "object", "properties": { "id": {"type": "string"} }, "required": ["id"] }
+        }),
+    ]
+}
+
 pub fn wiki_definitions() -> Vec<Value> {
     vec![
         json!({
@@ -154,12 +174,12 @@ fn codegraph_truncate(text: &str) -> String {
     format!("{head}\n\n…saída truncada pelo Jeff ({LIMIT} caracteres).")
 }
 
-pub async fn codegraph_run(root: &Path, args: &[&str]) -> AppResult<Value> {
+async fn codegraph_call(root: &Path, args: &[&str], seconds: u64) -> AppResult<Value> {
     let mut command = Command::new(codegraph_bin());
     command.current_dir(root).args(args);
     #[cfg(windows)]
     command.creation_flags(0x08000000);
-    let output = tokio::time::timeout(Duration::from_secs(45), command.output())
+    let output = tokio::time::timeout(Duration::from_secs(seconds), command.output())
         .await
         .map_err(|_| AppError::Upstream("CodeGraph demorou demais para responder.".into()))?
         .map_err(|error| AppError::Upstream(format!("CodeGraph: {error}")))?;
@@ -173,6 +193,37 @@ pub async fn codegraph_run(root: &Path, args: &[&str]) -> AppResult<Value> {
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     Ok(json!({"output": codegraph_truncate(&stdout)}))
+}
+
+/// Builds the index automatically on first use, without asking the person to
+/// run `codegraph init`. Later calls reuse the existing `.codegraph/` index.
+pub async fn codegraph_ensure(root: &Path) -> AppResult<()> {
+    if root.join(".codegraph").exists() {
+        return Ok(());
+    }
+    let result = codegraph_call(root, &["init", "--yes"], 600).await;
+    match result {
+        Ok(_) => Ok(()),
+        Err(error) => Err(AppError::Upstream(format!(
+            "Não foi possível indexar o projeto automaticamente: {error}"
+        ))),
+    }
+}
+
+pub async fn codegraph_index(root: &Path) -> AppResult<Value> {
+    let result = codegraph_call(root, &["index", "--force", "--quiet"], 600).await?;
+    Ok(result)
+}
+
+pub async fn codegraph_sync(root: &Path) -> AppResult<Value> {
+    codegraph_ensure(root).await?;
+    let result = codegraph_call(root, &["sync"], 300).await?;
+    Ok(result)
+}
+
+pub async fn codegraph_run(root: &Path, args: &[&str]) -> AppResult<Value> {
+    codegraph_ensure(root).await?;
+    codegraph_call(root, args, 45).await
 }
 
 pub fn codegraph_definitions() -> Vec<Value> {
@@ -195,6 +246,16 @@ pub fn codegraph_definitions() -> Vec<Value> {
         json!({
             "name": "codebase_status",
             "description": "Check whether this project has a CodeGraph index and whether anything is pending sync.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "codebase_index",
+            "description": "Rebuild the CodeGraph index for this project. Normally unnecessary: the Jeff indexes automatically on first code question.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "codebase_sync",
+            "description": "Sync the CodeGraph index after many external edits.",
             "inputSchema": { "type": "object", "properties": {} }
         }),
     ]
@@ -886,7 +947,9 @@ mod tests {
                 "codebase_explore",
                 "codebase_query",
                 "codebase_impact",
-                "codebase_status"
+                "codebase_status",
+                "codebase_index",
+                "codebase_sync"
             ]
         );
     }

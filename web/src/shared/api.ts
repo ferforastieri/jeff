@@ -899,6 +899,17 @@ export const api = {
     );
   },
 
+  async wikiRevisions(projectId: string, slug: string): Promise<{ revisions: Array<{ id: string; title: string; body: string; updatedBy: string; createdAt: number }> }> {
+    return request(`/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}/revisions`);
+  },
+
+  async restoreWikiRevision(projectId: string, slug: string, revisionId: string): Promise<{ slug: string }> {
+    return request<{ slug: string }>(
+      `/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}/restore`,
+      { method: "POST", ...json({ revisionId }) },
+    );
+  },
+
   async deleteWikiPage(projectId: string, slug: string): Promise<void> {
     await request(`/projects/${encodeURIComponent(projectId)}/wiki/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
   },

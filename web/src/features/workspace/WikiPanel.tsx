@@ -38,6 +38,8 @@ export default function WikiPanel({ project }: Props) {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [revisions, setRevisions] = useState<Array<{ id: string; title: string; body: string; updatedBy: string; createdAt: number }>>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -117,6 +119,31 @@ export default function WikiPanel({ project }: Props) {
       void load(result.slug);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível criar a página.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openHistory() {
+    if (!current) return;
+    try {
+      const result = await api.wikiRevisions(project.id, current);
+      setRevisions(result.revisions);
+      setHistoryOpen(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível abrir o histórico.");
+    }
+  }
+
+  async function restore(id: string) {
+    if (!current) return;
+    setBusy(true);
+    try {
+      const result = await api.restoreWikiRevision(project.id, current, id);
+      setHistoryOpen(false);
+      void load(result.slug);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível restaurar a versão.");
     } finally {
       setBusy(false);
     }
@@ -261,6 +288,7 @@ export default function WikiPanel({ project }: Props) {
                     </>
                   ) : (
                     <>
+                      <Button variant="ghost" size="sm" onClick={() => void openHistory()}>Histórico</Button>
                       <Button variant="ghost" size="sm" onClick={() => void removePage()}>Excluir</Button>
                       <Button variant="default" size="sm" icon="edit" onClick={() => setEditing(true)}>Editar <Kbd>E</Kbd></Button>
                     </>
@@ -295,6 +323,32 @@ export default function WikiPanel({ project }: Props) {
           )}
         </main>
       </div>
+
+      <Dialog
+        open={historyOpen}
+        onOpenChange={(open) => { if (!open) setHistoryOpen(false); }}
+        title="Histórico da página"
+        closeLabel="Fechar"
+        width={560}
+      >
+        <DialogBody>
+          {revisions.length === 0 ? (
+            <p className="ws-muted">Nenhuma versão anterior.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {revisions.map((revision) => (
+                <div key={revision.id} className="flex items-center gap-2 rounded-lg border border-border-button-default p-2">
+                  <div className="min-w-0 flex-1">
+                    <strong className="block truncate text-body-2-medium">{revision.title}</strong>
+                    <small className="text-text-tertiary">{revision.updatedBy} · {formatDate(revision.createdAt)}</small>
+                  </div>
+                  <Button size="sm" variant="default" loading={busy} onClick={() => void restore(revision.id)}>Restaurar</Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogBody>
+      </Dialog>
 
       <Dialog
         open={dialog !== null}

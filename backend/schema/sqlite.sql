@@ -668,6 +668,20 @@ CREATE TABLE IF NOT EXISTS wiki_pages (
 );
 CREATE INDEX IF NOT EXISTS wiki_pages_project ON wiki_pages(project_id, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS wiki_page_revisions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wiki_page_revisions_page
+    ON wiki_page_revisions(project_id, slug, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS wiki_facts (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL,
@@ -679,3 +693,19 @@ CREATE TABLE IF NOT EXISTS wiki_facts (
     UNIQUE (project_id, normalized)
 );
 CREATE INDEX IF NOT EXISTS wiki_facts_project ON wiki_facts(project_id, updated_at DESC);
+
+-- OpenBot-style channel memory: short shared facts of one Jeff conversation.
+CREATE TABLE IF NOT EXISTS channel_memories (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    normalized TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'agent',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (user_id, project_id, chat_id, normalized)
+);
+CREATE INDEX IF NOT EXISTS channel_memories_scope
+    ON channel_memories(user_id, project_id, chat_id, updated_at DESC);

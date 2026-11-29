@@ -1501,6 +1501,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             agent.personality,
             agent.prompt
         );
+        text.push_str(" Use channel_remember para fatos desta conversa; cada Jeff participante os vê, outras conversas não.");
         text.push_str(" Use wiki_fact / wiki_write para guardar conhecimento compartilhado do projeto; fatos curtos entram no prompt de todos, páginas são lidas sob demanda com wiki_search / wiki_read.");
         text.push_str(" Para ler uma página externa com JavaScript ou bloqueio de fetch, use web_scrape; para pesquisar na web, use web_search. O navegador visível continua em browser_*.");
         text.push_str(" Para perguntas sobre o código deste projeto, use codebase_explore (índice local pronto); o código retornado já está lido, não precisa conferir com grep.");
@@ -1586,6 +1587,17 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                 system.push_str("\n\n");
                 system.push_str(&block);
             }
+            if let Some(block) = crate::features::agents::channel_memory::block(
+                &self.inner.tools.store,
+                ctx.user_id,
+                &ctx.project_id,
+                &ctx.run.chat_id,
+            )
+            .await
+            {
+                system.push_str("\n\n");
+                system.push_str(&block);
+            }
             if let Some(block) = crate::features::workspace::wiki::facts_block(
                 &self.inner.tools.store,
                 &ctx.project_id,
@@ -1632,6 +1644,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             gateway_tools.extend(tools::codegraph_definitions());
             gateway_tools.extend(tools::firecrawl_definitions());
             gateway_tools.extend(tools::wiki_definitions());
+            gateway_tools.extend(tools::channel_memory_definitions());
             gateway_tools.extend(tools::parity_definitions());
             gateway_tools.extend(tools::memory_definitions());
             gateway_tools.extend(tools::browser_definitions());
@@ -2199,6 +2212,21 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                         ).await.map(|_| json!({"ok": true}))
                     } else if name == "review_memories" {
                         self.review_memories(ctx).await
+                    } else if name == "channel_remember" {
+                        crate::features::agents::channel_memory::remember(
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            args["text"].as_str().unwrap_or(""), "agent",
+                        ).await.map(|id| json!({"id": id, "saved": true}))
+                    } else if name == "channel_memories" {
+                        let facts = crate::features::agents::channel_memory::list(
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                        ).await?;
+                        Ok(json!({"facts": facts}))
+                    } else if name == "channel_forget" {
+                        crate::features::agents::channel_memory::forget(
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            args["id"].as_str().unwrap_or(""), "agent",
+                        ).await.map(|_| json!({"ok": true}))
                     } else if name == "wiki_fact" {
                         crate::features::workspace::wiki::add_fact(
                             &self.inner.tools.store, &ctx.project_id,
@@ -2245,6 +2273,10 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                             &self.inner.tools.http, &self.inner.tools.store,
                             args["url"].as_str().unwrap_or(""),
                         ).await
+                    } else if name == "codebase_index" {
+                        super::tools::codegraph_index(&ctx.root).await
+                    } else if name == "codebase_sync" {
+                        super::tools::codegraph_sync(&ctx.root).await
                     } else if name == "codebase_explore" {
                         super::tools::codegraph_run(&ctx.root, &["explore", args["query"].as_str().unwrap_or("")]).await
                     } else if name == "codebase_query" {
