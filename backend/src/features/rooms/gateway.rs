@@ -583,8 +583,17 @@ impl RoomGateway {
     async fn create_panel(&self, args: &Value) -> AppResult<Value> {
         let key = args["key"].as_str().unwrap_or("").trim();
         let allowed = [
-            "summary", "tasksOpen", "agents", "routines", "channels", "taskBars", "activity",
-            "routineList", "doneGoal", "teamOnline", "loadByOwner",
+            "summary",
+            "tasksOpen",
+            "agents",
+            "routines",
+            "channels",
+            "taskBars",
+            "activity",
+            "routineList",
+            "doneGoal",
+            "teamOnline",
+            "loadByOwner",
         ];
         if !allowed.contains(&key) {
             return Err(bad_request("Painel desconhecido."));
@@ -596,18 +605,22 @@ impl RoomGateway {
             .ok_or_else(|| bad_request("Não há pessoa nesta sala para receber o painel."))?;
         let user_id = owner.user_id.unwrap_or_default();
         let pref_key = format!("workspace.preferences:{user_id}");
-        let raw = self.store.setting(&pref_key).await.unwrap_or_else(|_| "{}".into());
+        let raw = self
+            .store
+            .setting(&pref_key)
+            .await
+            .unwrap_or_else(|_| "{}".into());
         let mut prefs: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
         let object = prefs
             .as_object_mut()
             .ok_or_else(|| bad_request("As preferências do workspace são inválidas."))?;
-        let widgets = object
-            .entry("homeWidgets")
-            .or_insert_with(|| json!([]));
+        let widgets = object.entry("homeWidgets").or_insert_with(|| json!([]));
         if !widgets.is_array() {
             *widgets = json!([]);
         }
-        let list = widgets.as_array_mut().ok_or_else(|| bad_request("A lista de painéis é inválida."))?;
+        let list = widgets
+            .as_array_mut()
+            .ok_or_else(|| bad_request("A lista de painéis é inválida."))?;
         if list.iter().any(|item| item["key"] == key) {
             return Ok(json!({ "panel": key, "alreadyPresent": true }));
         }
@@ -615,7 +628,9 @@ impl RoomGateway {
             return Err(bad_request("A tela inicial já está cheia de painéis."));
         }
         list.push(json!({ "key": key, "w": 1, "h": 1 }));
-        self.store.set_setting(&pref_key, &prefs.to_string()).await?;
+        self.store
+            .set_setting(&pref_key, &prefs.to_string())
+            .await?;
         Ok(json!({ "panel": key, "alreadyPresent": false }))
     }
 

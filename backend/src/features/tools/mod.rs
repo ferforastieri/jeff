@@ -12,7 +12,10 @@ pub fn category(name: &str) -> &'static str {
         "browser"
     } else if name == "shell" || name.starts_with("terminal") {
         "terminal"
-    } else if matches!(name, "read_file" | "write_file" | "edit_file" | "scoped_files") {
+    } else if matches!(
+        name,
+        "read_file" | "write_file" | "edit_file" | "scoped_files"
+    ) {
         "files"
     } else if name.starts_with("routine") || name == "create_routine" || name == "list_routines" {
         "routines"

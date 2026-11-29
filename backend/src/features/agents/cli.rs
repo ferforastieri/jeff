@@ -678,13 +678,17 @@ pub async fn run_claude(
     );
     let (stdout, stderr) = run_capture(&binary, &args, &environment, cwd, prompt, cancel).await?;
     for line in stdout.lines() {
-        let Ok(event) = serde_json::from_str::<Value>(line) else { continue };
+        let Ok(event) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
         let node = if event["message"]["content"].is_array() {
             &event["message"]["content"]
         } else {
             &event["content"]
         };
-        let Some(content) = node.as_array() else { continue };
+        let Some(content) = node.as_array() else {
+            continue;
+        };
         for item in content {
             if item["type"].as_str() != Some("tool_use") {
                 continue;

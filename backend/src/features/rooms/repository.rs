@@ -1115,7 +1115,9 @@ impl Store {
         .bind(room_id)
         .fetch_optional(&self.pool)
         .await?;
-        let Some(raw) = raw else { return Ok(Default::default()) };
+        let Some(raw) = raw else {
+            return Ok(Default::default());
+        };
         Ok(serde_json::from_str(&raw).unwrap_or_default())
     }
 

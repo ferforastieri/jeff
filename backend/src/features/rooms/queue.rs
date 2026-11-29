@@ -30,7 +30,14 @@ fn spawn_room_event(
 ) {
     tokio::spawn(async move {
         let _ = store
-            .log_room_event(&project_id, Some(&room_id), None, Some(&actor_id), &kind, &detail)
+            .log_room_event(
+                &project_id,
+                Some(&room_id),
+                None,
+                Some(&actor_id),
+                &kind,
+                &detail,
+            )
             .await;
     });
 }
