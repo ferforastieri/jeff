@@ -7,11 +7,31 @@ use chrono::{DateTime, Utc};
 use walkdir::WalkDir;
 
 use crate::errors::{AppError, AppResult};
-use crate::model::{
-    FileContent, FileEntry, Repository, SearchMatch,
-};
+use crate::model::{FileContent, FileEntry, Repository, SearchMatch};
 
 const MAX_READ_SIZE: u64 = 5 * 1024 * 1024;
+
+/// A folder is offered as a project when it has a manifest, or when it was
+/// already a repository before source control was removed. `.git` is only a
+/// folder marker here: nothing reads or runs Git for the workbench anymore.
+fn is_project_dir(path: &Path) -> bool {
+    [
+        ".git",
+        "package.json",
+        "Cargo.toml",
+        "go.mod",
+        "pyproject.toml",
+        "pom.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "Gemfile",
+        "composer.json",
+        "CMakeLists.txt",
+        "deno.json",
+    ]
+    .iter()
+    .any(|marker| path.join(marker).exists())
+}
 
 fn ignored_dir(name: &str) -> bool {
     matches!(
@@ -294,7 +314,6 @@ impl WorkspaceService {
         Ok((path, metadata.len()))
     }
 
-
     pub async fn search(
         &self,
         root: &Path,
@@ -422,7 +441,7 @@ impl WorkspaceService {
         for root in self.roots() {
             for entry in WalkDir::new(&root)
                 .follow_links(false)
-                .max_depth(1)
+                .max_depth(5)
                 .into_iter()
                 .filter_entry(|entry| {
                     entry.depth() == 0
@@ -432,6 +451,9 @@ impl WorkspaceService {
                 .filter_map(Result::ok)
             {
                 if !entry.file_type().is_dir() || entry.path() == root {
+                    continue;
+                }
+                if !is_project_dir(entry.path()) {
                     continue;
                 }
                 let path = entry.path().to_path_buf();
@@ -458,7 +480,6 @@ impl WorkspaceService {
         repos.sort_by(|a, b| a.relative.cmp(&b.relative));
         repos
     }
-
 }
 
 fn resolve_roots(roots: &[PathBuf]) -> AppResult<Vec<PathBuf>> {
@@ -672,9 +693,6 @@ fn validate_repo_name(name: &str) -> AppResult<String> {
     Ok(value)
 }
 
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,4 +743,28 @@ mod tests {
         assert!(!dir.path().join("fora").exists());
     }
 
+    #[test]
+    fn scan_repos_finds_nested_project_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("pessoal/toph/src")).unwrap();
+        std::fs::write(root.join("pessoal/toph/package.json"), "{}").unwrap();
+        std::fs::create_dir_all(root.join("pessoal/sem-manifesto/src")).unwrap();
+        std::fs::write(root.join("pessoal/sem-manifesto/src/a.ts"), "").unwrap();
+        let service = WorkspaceService::new(vec![root.to_path_buf()]).unwrap();
+        let paths: Vec<String> = service
+            .find_repos("", 500)
+            .into_iter()
+            .map(|repo| repo.relative)
+            .collect();
+        assert!(paths.contains(&"pessoal/toph".to_string()), "{paths:?}");
+        assert!(
+            !paths.iter().any(|path| path.ends_with("/src")),
+            "{paths:?}"
+        );
+        assert!(
+            !paths.contains(&"pessoal/sem-manifesto".to_string()),
+            "{paths:?}"
+        );
+    }
 }

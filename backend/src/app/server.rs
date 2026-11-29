@@ -803,7 +803,6 @@ impl AppState {
             }
         });
     }
-
 }
 
 pub struct EmbeddedServer {

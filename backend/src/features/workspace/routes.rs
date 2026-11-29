@@ -365,7 +365,6 @@ pub(super) async fn raw_file(
         .map_err(|error| AppError::Internal(error.into()))?)
 }
 
-
 #[derive(Deserialize)]
 pub(super) struct SearchRequest {
     query: String,
@@ -389,7 +388,6 @@ pub(super) async fn search(
             .await?,
     ))
 }
-
 
 pub(super) async fn list_repos(
     State(state): State<Arc<AppState>>,
@@ -477,6 +475,7 @@ pub(super) async fn persist_workspace_roots(state: &AppState) -> AppResult<()> {
 mod tests {
     use super::*;
 
+    #[test]
     fn agent_paths_are_relative_to_the_drive_root() {
         let dir = tempfile::tempdir().unwrap();
         let drive = dir.path().join("repos");
@@ -508,6 +507,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn tool_outputs_supply_searched_and_listed_files() {
         let mut paths = Vec::new();
         collect_output_paths(
