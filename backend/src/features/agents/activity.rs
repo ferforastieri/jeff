@@ -61,7 +61,7 @@ pub fn tool_activity(name: &str, args: &Value) -> String {
             "usou a integração `{}`",
             short(args["server"].as_str().unwrap_or("MCP"))
         ),
-        "ask_agent" | "delegate" => format!("pediu ajuda a outro Jeff"),
+        "ask_agent" => format!("pediu ajuda a outro Jeff"),
         "context_reset" => "iniciou um novo contexto".into(),
         "pin_message" => "fixou uma mensagem".into(),
         "unpin_message" => "desfixou uma mensagem".into(),

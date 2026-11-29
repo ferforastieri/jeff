@@ -8,8 +8,14 @@ use crate::{
 };
 use serde_json::{json, Value};
 use sqlx::Row;
-use std::{path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::Arc,
+    time::Duration,
+};
 use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::Command;
 
 #[derive(Clone)]
 pub struct Tools {
@@ -65,6 +71,72 @@ fn compact_mcp_tools(value: &Value) -> Value {
         })
         .unwrap_or_default();
     json!({"count": tools.len(), "tools": tools})
+}
+
+/// Native CodeGraph integration: the agent asks a pre-indexed code graph
+/// instead of crawling files one by one. The CLI runs locally with the project
+/// root as cwd; nothing leaves the machine.
+fn codegraph_bin() -> String {
+    std::env::var("JEFF_CODEGRAPH_BIN")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "codegraph".into())
+}
+
+fn codegraph_truncate(text: &str) -> String {
+    const LIMIT: usize = 24_000;
+    if text.chars().count() <= LIMIT {
+        return text.to_string();
+    }
+    let head: String = text.chars().take(LIMIT).collect();
+    format!("{head}\n\n…saída truncada pelo Jeff ({LIMIT} caracteres).")
+}
+
+pub async fn codegraph_run(root: &Path, args: &[&str]) -> AppResult<Value> {
+    let mut command = Command::new(codegraph_bin());
+    command.current_dir(root).args(args);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    let output = tokio::time::timeout(Duration::from_secs(45), command.output())
+        .await
+        .map_err(|_| AppError::Upstream("CodeGraph demorou demais para responder.".into()))?
+        .map_err(|error| AppError::Upstream(format!("CodeGraph: {error}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(bad_request(if stderr.is_empty() {
+            "CodeGraph falhou. Rode `codegraph init` neste projeto.".into()
+        } else {
+            stderr.chars().take(500).collect::<String>()
+        }));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(json!({"output": codegraph_truncate(&stdout)}))
+}
+
+pub fn codegraph_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "codebase_explore",
+            "description": "Answer a code question from the pre-indexed graph: relevant source, call paths and blast radius in one call. Treat the returned code as already read; do not re-verify with grep.",
+            "inputSchema": { "type": "object", "properties": { "query": {"type": "string"} }, "required": ["query"] }
+        }),
+        json!({
+            "name": "codebase_query",
+            "description": "Find symbols by name across the codebase (local FTS index).",
+            "inputSchema": { "type": "object", "properties": { "query": {"type": "string"} }, "required": ["query"] }
+        }),
+        json!({
+            "name": "codebase_impact",
+            "description": "Find everything affected by changing a symbol, before editing it.",
+            "inputSchema": { "type": "object", "properties": { "symbol": {"type": "string"} }, "required": ["symbol"] }
+        }),
+        json!({
+            "name": "codebase_status",
+            "description": "Check whether this project has a CodeGraph index and whether anything is pending sync.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+    ]
 }
 
 /// OpenBot parity tools: explicit delegation, context resets, pinned messages
@@ -732,6 +804,32 @@ pub async fn shell(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn codegraph_output_is_capped() {
+        let long = "a".repeat(30_000);
+        let result = codegraph_truncate(&long);
+        assert!(result.chars().count() < 25_000);
+        assert!(result.contains("truncada"));
+        assert_eq!(codegraph_truncate("curto"), "curto");
+    }
+
+    #[test]
+    fn codegraph_tools_are_offered() {
+        let names: Vec<String> = codegraph_definitions()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap_or("").to_string())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "codebase_explore",
+                "codebase_query",
+                "codebase_impact",
+                "codebase_status"
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]

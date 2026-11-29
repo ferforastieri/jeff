@@ -1501,6 +1501,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             agent.personality,
             agent.prompt
         );
+        text.push_str(" Para perguntas sobre o código deste projeto, use codebase_explore (índice local pronto); o código retornado já está lido, não precisa conferir com grep.");
         if roster.len() > 1 {
             text.push_str(" Para pedir ajuda a outro Jeff nesta conversa, use a ferramenta ask_agent com o @handle dele e a tarefa.");
             let peers = roster
@@ -1617,6 +1618,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             // A per-run MCP endpoint exposes ask_user: the CLI keeps its native
             // tools and gains one that waits for the user instead of dead-ending.
             let mut gateway_tools = vec![tools::ask_user_definition()];
+            gateway_tools.extend(tools::codegraph_definitions());
             gateway_tools.extend(tools::parity_definitions());
             gateway_tools.extend(tools::memory_definitions());
             gateway_tools.extend(tools::browser_definitions());
@@ -2184,6 +2186,14 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                         ).await.map(|_| json!({"ok": true}))
                     } else if name == "review_memories" {
                         self.review_memories(ctx).await
+                    } else if name == "codebase_explore" {
+                        super::tools::codegraph_run(&ctx.root, &["explore", args["query"].as_str().unwrap_or("")]).await
+                    } else if name == "codebase_query" {
+                        super::tools::codegraph_run(&ctx.root, &["query", args["query"].as_str().unwrap_or(""), "--json"]).await
+                    } else if name == "codebase_impact" {
+                        super::tools::codegraph_run(&ctx.root, &["impact", args["symbol"].as_str().unwrap_or(""), "--json"]).await
+                    } else if name == "codebase_status" {
+                        super::tools::codegraph_run(&ctx.root, &["status", "--json"]).await
                     } else {
                         self.inner.tools.execute(ctx, name, &args).await
                     }
