@@ -15,7 +15,7 @@ The installed server does not serve the landing page or documentation. The landi
 
 ## What it does
 
-- Browse and edit project files with tabs, a file tree and unified search. The editor is a lightweight CodeMirror view with syntax highlighting, search and AI completion. Unsaved changes can be inspected as a simple inline diff against the file on disk, without source control.
+- Browse and edit project files with tabs, a file tree and unified search. The editor is a lightweight CodeMirror view with syntax highlighting, search and AI completion. The Explorer has a Modificados section that lists unsaved files and opens a simple side-by-side diff against the file on disk, without source control.
 - Run a real terminal attached to the server, with a draggable terminal height and working keyboard input.
 - A visible browser and terminal in every conversation: the Jeff decides when to open a page or run a command, and you watch the same Chromium and PTY live. You can take over the browser or type in the terminal; there are no plan/build/debug modes and no hidden headless runs.
 - Open projects from a searchable folder picker; names are derived automatically. The picker can also create a new folder under an allowed workspace root.

@@ -8,6 +8,7 @@ import { api } from "../../../shared/api";
 import { useApp } from "../../../app/store";
 import { PROJECT_EVENT } from "../../projects/events";
 import FileTree from "./FileTree";
+import ModifiedFiles from "./ModifiedFiles";
 import FileIcon from "./FileIcon";
 import { basename, dirname } from "../../../shared/lib";
 import { useConfirm } from "../../../shared/ui/confirm";
@@ -495,6 +496,7 @@ export default function ExplorerPanel({
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+        <ModifiedFiles project={project} className="border-b border-separator-border pb-1" />
         <Accordion
           expandedKeys={rootOpen ? ["root"] : []}
           onExpandedChange={(keys) => setRootOpen(Array.from(keys).includes("root"))}
