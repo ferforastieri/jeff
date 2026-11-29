@@ -1292,6 +1292,59 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
         sender.send(value).map_err(|_| AppError::Conflict)
     }
 
+    /// Background memory review: turns durable facts from the recent thread
+    /// into this agent's searchable memory. Facts, not a work log.
+    async fn review_memories(&self, ctx: &RunContext) -> AppResult<Value> {
+        let history = self
+            .inner
+            .repo
+            .recent_text(&ctx.run.session_id, "", 20)
+            .await?;
+        if history.trim().is_empty() {
+            return Ok(json!({"saved": 0}));
+        }
+        let messages = vec![
+            crate::ai::Message {
+                role: "system".into(),
+                content: json!("Extract durable facts about the user, the project or decisions that will matter in future conversations. Return ONLY a JSON array of short strings. Facts, not a log of work. Return [] if there is nothing durable."),
+            },
+            crate::ai::Message {
+                role: "user".into(),
+                content: json!(history),
+            },
+        ];
+        let answer = tokio::time::timeout(
+            Duration::from_secs(30),
+            self.inner.ai.chat(messages, None, None),
+        )
+        .await
+        .map_err(|_| bad_request("memory review timed out"))??;
+        let cleaned = answer
+            .trim()
+            .trim_start_matches("```json")
+            .trim_end_matches("```")
+            .trim();
+        let facts: Vec<String> = serde_json::from_str(cleaned).unwrap_or_default();
+        let mut saved = 0usize;
+        for fact in facts.into_iter().take(10) {
+            if super::memory::remember(
+                &self.inner.tools.store,
+                ctx.user_id,
+                &ctx.project_id,
+                &ctx.agent.id,
+                &fact,
+                None,
+                "searchable",
+            )
+            .await
+            .is_ok()
+            {
+                saved += 1;
+            }
+        }
+        Ok(json!({"saved": saved}))
+    }
+
     async fn finish(&self, ctx: &RunContext, result: AppResult<String>, cancelled: bool) {
         // A graceful shutdown cancels every token. Leave those runs active in
         // the database so the next process can resume them instead of storing
@@ -1363,6 +1416,16 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                 json!({"state": state, "error": error, "answer": answer.clone()}),
             )
             .await;
+        if state == "completed" && ctx.depth == 0 {
+            let runtime = self.clone();
+            let review_ctx = ctx.clone();
+            let store = self.inner.tools.store.clone();
+            tokio::spawn(async move {
+                if super::thread_state::bump_review(&store, &review_ctx.run.session_id).await {
+                    let _ = runtime.review_memories(&review_ctx).await;
+                }
+            });
+        }
         if state == "completed" && ctx.depth == 0 && !answer.is_empty() {
             if let Some(handler) = self.inner.on_complete.read().unwrap().as_ref() {
                 handler(CompletionNotice {
@@ -1439,6 +1502,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             agent.prompt
         );
         if roster.len() > 1 {
+            text.push_str(" Para pedir ajuda a outro Jeff nesta conversa, use a ferramenta ask_agent com o @handle dele e a tarefa.");
             let peers = roster
                 .iter()
                 .filter(|item| item.id != agent.id)
@@ -1508,6 +1572,17 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                     system.push_str(&block);
                 }
             }
+            if let Some(block) = super::thread_state::pinned_text(
+                &self.inner.tools.store,
+                ctx.user_id,
+                &ctx.project_id,
+                &ctx.run.chat_id,
+            )
+            .await
+            {
+                system.push_str("\n\n");
+                system.push_str(&block);
+            }
             let attachment_dir = cli::work_dir(&ctx.run.session_id).join("attachments");
             let attachment_files = cli::attachment_files(&attachment_dir, attachments).await?;
             let prompt = format!(
@@ -1542,6 +1617,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             // A per-run MCP endpoint exposes ask_user: the CLI keeps its native
             // tools and gains one that waits for the user instead of dead-ending.
             let mut gateway_tools = vec![tools::ask_user_definition()];
+            gateway_tools.extend(tools::parity_definitions());
             gateway_tools.extend(tools::memory_definitions());
             gateway_tools.extend(tools::browser_definitions());
             gateway_tools.extend(tools::terminal_definitions());
@@ -2089,6 +2165,25 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                                 },
                             )
                             .await
+                    } else if name == "ask_agent" || name == "delegate" {
+                        self.delegate(ctx, &args, cancel).await
+                    } else if name == "context_reset" {
+                        super::thread_state::mark_reset(
+                            &self.inner.tools.store, &ctx.run.session_id, &ctx.run.chat_id,
+                            ctx.user_id, &ctx.project_id, &ctx.run.id,
+                        ).await.map(|_| json!({"ok": true}))
+                    } else if name == "pin_message" {
+                        super::thread_state::pin_message(
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            args["messageId"].as_str().unwrap_or(""), "agent",
+                        ).await.map(|_| json!({"ok": true}))
+                    } else if name == "unpin_message" {
+                        super::thread_state::unpin_message(
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            args["messageId"].as_str().unwrap_or(""), "agent",
+                        ).await.map(|_| json!({"ok": true}))
+                    } else if name == "review_memories" {
+                        self.review_memories(ctx).await
                     } else {
                         self.inner.tools.execute(ctx, name, &args).await
                     }

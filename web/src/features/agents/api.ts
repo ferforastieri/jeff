@@ -104,6 +104,7 @@ export const agentApi = {
   events: (project: string) => `${getApiBase()}/api${root(project)}/events`,
   switchSession: (project: string, agentId: string, sessionId: string | null, chatId: string) => request(`${root(project)}/sessions`, post({ agentId, sessionId, chatId })),
   harnessSessions: (project: string) => request<HarnessSession[]>(`${root(project)}/harness/sessions`),
+  pinMessage: (project: string, messageId: string, chatId: string, pinned: boolean) => request(`${root(project)}/messages/${encodeURIComponent(messageId)}/pin`, post({ chatId, pinned })),
   memories: (project: string, agentId: string) => request<{ memories: AgentMemory[] }>(`${root(project)}/memories?agentId=${encodeURIComponent(agentId)}`),
   setMemoryInclusion: (project: string, memoryId: string, agentId: string, inclusion: "essential" | "searchable") => request(`${root(project)}/memories/${encodeURIComponent(memoryId)}/inclusion?agentId=${encodeURIComponent(agentId)}`, post({ inclusion })),
   deleteJeff: (project: string, agentId: string) => request(`${root(project)}/jeffs/${encodeURIComponent(agentId)}`, { method: "DELETE" }),

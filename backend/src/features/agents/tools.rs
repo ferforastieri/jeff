@@ -67,6 +67,45 @@ fn compact_mcp_tools(value: &Value) -> Value {
     json!({"count": tools.len(), "tools": tools})
 }
 
+/// OpenBot parity tools: explicit delegation, context resets, pinned messages
+/// and a memory review pass. All are scoped to the current thread/agent.
+pub fn parity_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "ask_agent",
+            "description": "Ask another Jeff in this project to answer a specific part of the work. Use @handle. The other Jeff answers in the same conversation; do not duplicate its part.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "agent": {"type": "string", "description": "The other Jeff's @handle."},
+                    "task": {"type": "string", "description": "What that Jeff should do or answer."}
+                },
+                "required": ["agent", "task"]
+            }
+        }),
+        json!({
+            "name": "context_reset",
+            "description": "Mark a context boundary in this conversation. Messages before it leave the normal context but stay available through search_history.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "pin_message",
+            "description": "Pin a message so it stays in this thread's context. Use a message id from the conversation.",
+            "inputSchema": { "type": "object", "properties": { "messageId": {"type": "string"} }, "required": ["messageId"] }
+        }),
+        json!({
+            "name": "unpin_message",
+            "description": "Remove one of your own pinned messages. Pins placed by the user cannot be removed.",
+            "inputSchema": { "type": "object", "properties": { "messageId": {"type": "string"} }, "required": ["messageId"] }
+        }),
+        json!({
+            "name": "review_memories",
+            "description": "Review this conversation and save durable facts to this agent's memory. Call it when a subject is settled.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+    ]
+}
+
 /// Scoped agent memory: essential facts ride in the prompt, the rest are
 /// retrieved on demand. Mirrors OpenBot's tiered memory tools.
 pub fn memory_definitions() -> Vec<Value> {
@@ -254,6 +293,9 @@ pub fn mutating(name: &str) -> bool {
             | "browser_reload"
             | "remember"
             | "set_memory_inclusion"
+            | "context_reset"
+            | "pin_message"
+            | "unpin_message"
             | "email_send"
     )
 }

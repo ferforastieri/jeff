@@ -14,4 +14,5 @@ pub mod session_manager;
 pub mod skill_catalog;
 pub mod skill_service;
 pub mod skills;
+pub mod thread_state;
 pub mod tools;

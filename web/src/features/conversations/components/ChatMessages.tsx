@@ -4,7 +4,7 @@ import { PixelSpinner } from "@jeff/ui";
 import type { AiMessage } from "../../../app/store";
 import type { Project } from "../../../shared/api";
 import type { ChatJeff } from "../store";
-import { isActive, type AgentQuestionPrompt, type AgentRun, type NativeMessage } from "../../agents/api";
+import { agentApi, isActive, type AgentQuestionPrompt, type AgentRun, type NativeMessage } from "../../agents/api";
 import { TranscriptMessage, toolLabel } from "./AgentTranscript";
 import { stepDuration, toolError, toolStep } from "../steps";
 import AgentQuestionCard from "./AgentQuestionCard";
@@ -68,7 +68,10 @@ function fallbackActivity(message: NativeMessage): string {
   if (name === "remember") return "salvou uma memória do repo";
   if (name === "fetch_url") return "consultou um link";
   if (name === "read_artifact") return "leu um anexo";
-  if (name === "delegate") return "passou uma tarefa para outro Jeff";
+  if (name === "ask_agent" || name === "delegate") return "passou uma tarefa para outro Jeff";
+  if (name === "context_reset") return "iniciou um novo contexto";
+  if (name === "pin_message" || name === "unpin_message") return "atualizou mensagens fixadas";
+  if (name === "review_memories") return "revisou as memórias da conversa";
   if (name.startsWith("email_")) return "consultou o e-mail";
   if (name === "mcp_list") return "listou as ferramentas da integração";
   if (name === "mcp_call") return "usou uma integração";
@@ -142,7 +145,7 @@ function StreamedTranscript({ message, project, mobile }: { message: NativeMessa
   );
 }
 
-function UserMessage({ message }: { message: NativeMessage }) {
+function UserMessage({ message, project }: { message: NativeMessage; project: Project }) {
   return (
     <article data-testid="chat-user-message" className="jeff-msg-in group/msg flex min-w-0 flex-col items-end gap-1 py-1.5">
       <p className="max-w-[min(78%,620px)] rounded-[18px] rounded-br-[6px] bg-background-tertiary-default px-3.5 py-2 text-[14px] leading-[1.65] whitespace-pre-wrap break-words text-text-primary">
@@ -151,6 +154,7 @@ function UserMessage({ message }: { message: NativeMessage }) {
       <div className="flex items-center gap-1.5 text-[11px] text-text-tertiary">
         <span>{timeLabel(message.createdAt)}</span>
         <CopyMessageButton content={message.content} label="Copiar mensagem" />
+        <PinMessageButton projectId={project.id} message={message} label="Fixar mensagem" />
       </div>
     </article>
   );
@@ -172,6 +176,7 @@ function AgentMessage({ message, jeff, project, grouped, mobile }: {
             <strong className="truncate text-[13.5px] font-semibold text-text-primary">{jeff.name}</strong>
             <span className="text-[11px] text-text-tertiary">{timeLabel(message.createdAt)}</span>
             <CopyMessageButton content={message.content} label="Copiar resposta" />
+            <PinMessageButton projectId={project.id} message={message} label="Fixar resposta" />
           </div>
         )}
         <div className="md min-w-0 [&_p:first-child]:mt-0 [&_pre:first-child]:mt-0 [&_ul:first-child]:mt-0 [&_ol:first-child]:mt-0 [&_p:last-child]:mb-0 [&_pre:last-child]:mb-0 [&_ul:last-child]:mb-0 [&_ol:last-child]:mb-0">
@@ -181,6 +186,7 @@ function AgentMessage({ message, jeff, project, grouped, mobile }: {
           <div className="mt-1 flex items-center gap-1.5 text-[11px] text-text-tertiary">
             <span>{timeLabel(message.createdAt)}</span>
             <CopyMessageButton content={message.content} label="Copiar resposta" />
+            <PinMessageButton projectId={project.id} message={message} label="Fixar resposta" />
           </div>
         ) : null}
       </div>
@@ -396,7 +402,7 @@ export default function ChatMessages({
     if (message.role === "user") {
       flushSteps();
       lastJeffId = null;
-      rows.push(<UserMessage key={message.id} message={message} />);
+      rows.push(<UserMessage key={message.id} message={message} project={project} />);
       continue;
     }
     if (message.role === "system") {
@@ -488,4 +494,26 @@ export default function ChatMessages({
   }
 
   return <div className="flex min-w-0 flex-col">{rows}</div>;
+}
+
+function PinMessageButton({ projectId, message, label }: { projectId: string; message: NativeMessage; label: string }) {
+  const [busy, setBusy] = useState(false);
+  if (!message.chatId || !message.id) return null;
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        setBusy(true);
+        void agentApi.pinMessage(projectId, message.id, message.chatId ?? "", true)
+          .catch(() => undefined)
+          .finally(() => setBusy(false));
+      }}
+      className="rounded-md p-1 text-text-tertiary transition-colors hover:bg-dropdown-item-hover-background hover:text-text-primary disabled:opacity-50"
+    >
+      <Check size={12} />
+    </button>
+  );
 }

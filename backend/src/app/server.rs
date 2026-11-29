@@ -1294,6 +1294,10 @@ fn router(state: Arc<AppState>) -> Router {
             "/api/projects/{project_id}/agent/memories/{memory_id}/inclusion",
             post(set_agent_memory_inclusion),
         )
+        .route(
+            "/api/projects/{project_id}/agent/messages/{message_id}/pin",
+            post(set_message_pin),
+        )
         .route("/api/projects/{project_id}/agent/events", get(agent_events))
         .route("/api/projects/{project_id}/agent/usage", get(agent_usage))
         .route(

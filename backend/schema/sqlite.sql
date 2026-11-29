@@ -326,6 +326,23 @@ CREATE TABLE IF NOT EXISTS agent_memory_store (
 CREATE INDEX IF NOT EXISTS agent_memory_store_owner
     ON agent_memory_store(user_id, project_id, agent_id, updated_at DESC);
 
+-- OpenBot parity: per-thread pins, context resets and background review count.
+CREATE TABLE IF NOT EXISTS agent_message_pins (
+    user_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
+    chat_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT 'user',
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, project_id, chat_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS agent_memory_reviews (
+    session_id TEXT PRIMARY KEY,
+    turns INTEGER NOT NULL DEFAULT 0,
+    last_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS agent_memory_selections (
     user_id INTEGER NOT NULL,
     project_id TEXT NOT NULL,

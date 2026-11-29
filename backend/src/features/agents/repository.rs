@@ -80,14 +80,29 @@ impl Repository {
         exclude_id: &str,
         limit: i64,
     ) -> AppResult<String> {
-        let rows = sqlx::query(
-            "SELECT role,content_text FROM agent_messages WHERE session_id=$1 AND id<>$2 AND id NOT LIKE 'import-%' AND role IN ('user','assistant') AND content_text<>'' ORDER BY seq DESC LIMIT $3",
-        )
-        .bind(session)
-        .bind(exclude_id)
-        .bind(limit)
-        .fetch_all(self.0.pool())
-        .await?;
+        // A context reset hides everything before it from normal reads; the
+        // transcript is still searchable through search_history.
+        let reset = super::thread_state::latest_reset_seq(&self.0, session).await?;
+        let rows = if let Some(seq) = reset {
+            sqlx::query(
+                "SELECT role,content_text FROM agent_messages WHERE session_id=$1 AND id<>$2 AND seq>$4 AND id NOT LIKE 'import-%' AND role IN ('user','assistant') AND content_text<>'' ORDER BY seq DESC LIMIT $3",
+            )
+            .bind(session)
+            .bind(exclude_id)
+            .bind(limit)
+            .bind(seq)
+            .fetch_all(self.0.pool())
+            .await?
+        } else {
+            sqlx::query(
+                "SELECT role,content_text FROM agent_messages WHERE session_id=$1 AND id<>$2 AND id NOT LIKE 'import-%' AND role IN ('user','assistant') AND content_text<>'' ORDER BY seq DESC LIMIT $3",
+            )
+            .bind(session)
+            .bind(exclude_id)
+            .bind(limit)
+            .fetch_all(self.0.pool())
+            .await?
+        };
         let mut out = String::new();
         for row in rows.into_iter().rev() {
             let role: String = row.get("role");

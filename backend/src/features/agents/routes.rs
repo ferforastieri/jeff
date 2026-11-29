@@ -579,3 +579,39 @@ pub(super) async fn set_agent_memory_inclusion(
     .await?;
     Ok(Json(json!({ "ok": true })))
 }
+
+#[derive(Deserialize)]
+pub(super) struct PinInput {
+    chat_id: String,
+    pinned: bool,
+}
+
+pub(super) async fn set_message_pin(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path((project_id, message_id)): Path<(String, String)>,
+    Json(input): Json<PinInput>,
+) -> AppResult<Json<Value>> {
+    if input.pinned {
+        crate::features::agents::thread_state::pin_message(
+            &state.store,
+            auth.user.id,
+            &project_id,
+            &input.chat_id,
+            &message_id,
+            "user",
+        )
+        .await?;
+    } else {
+        crate::features::agents::thread_state::unpin_message(
+            &state.store,
+            auth.user.id,
+            &project_id,
+            &input.chat_id,
+            &message_id,
+            "user",
+        )
+        .await?;
+    }
+    Ok(Json(json!({ "ok": true })))
+}
