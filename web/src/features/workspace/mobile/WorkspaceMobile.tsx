@@ -37,6 +37,7 @@ import WorkspaceSearch from "../WorkspaceSearch";
 import ConversasScreen, { type MobileTeamMember } from "./ConversasScreen";
 import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
+import ThreadStrip from "../../conversations/components/ThreadStrip";
 import AlertsScreen from "./AlertsScreen";
 import YouScreen from "./YouScreen";
 import ChannelDevMobile from "./ChannelDevMobile";
@@ -413,6 +414,22 @@ export default function WorkspaceMobile(props: Props) {
     return localStorage.getItem(channelModeKey(room.id)) === "sessions" ? "sessions" : "channel";
   }
 
+  function selectThread(chatId: string | null) {
+    if (!chatId) {
+      changeMessageMode("channel");
+      return;
+    }
+    const projectId = channelDevProjectId;
+    if (!projectId) return;
+    useChats.getState().setActiveChat(projectId, chatId);
+    useChats.getState().touchConversation(projectId, chatId);
+    useApp.getState().markChatNotificationsRead(chatId);
+    setChannelDevTarget({ chatId });
+    setMessageMode("sessions");
+    setPane("chat");
+    setDrawerOpen(false);
+  }
+
   function changeMessageMode(mode: "channel" | "sessions") {
     if (selectedRoom) localStorage.setItem(channelModeKey(selectedRoom.id), mode);
     if (mode === "sessions") {
@@ -739,7 +756,15 @@ export default function WorkspaceMobile(props: Props) {
       (tool) => tool.id !== "terminal" && (!tool.feature || featureEnabled(workspaceFeatures, tool.feature)),
     );
     return (
-      <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
+      <>
+        {channelDevProjectId ? (
+          <ThreadStrip
+            projectId={channelDevProjectId}
+            selectedChatId={messageMode === "sessions" ? channelDevTarget?.chatId ?? useChats.getState().byProject[channelDevProjectId]?.activeChatId ?? null : null}
+            onSelect={selectThread}
+          />
+        ) : null}
+        <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
         <button
           type="button"
           className={`m-view-tab${messageMode === "channel" ? " is-active" : ""}`}
@@ -748,16 +773,6 @@ export default function WorkspaceMobile(props: Props) {
         >
           <Icon name="message" size={16} />
           <span>Canal</span>
-        </button>
-        <button
-          type="button"
-          className={`m-view-tab${messageMode === "sessions" ? " is-active" : ""}`}
-          aria-pressed={messageMode === "sessions"}
-          disabled={channelDevBusy}
-          onClick={() => changeMessageMode("sessions")}
-        >
-          <Icon name="agent" size={16} />
-          <span>Sessões</span>
         </button>
         {aux.length > 0 ? <span className="m-view-tabs__sep" aria-hidden="true" /> : null}
         {aux.map((tool) => (
@@ -802,6 +817,7 @@ export default function WorkspaceMobile(props: Props) {
           </Menu>
         ) : null}
       </div>
+      </>
     );
   }
 
@@ -847,8 +863,8 @@ export default function WorkspaceMobile(props: Props) {
         if (!project || !layoutReady) {
           return (
             <div className="m-screen">
-              <MobileScreenHeader title="Sessões" onBack={() => changeMessageMode("channel")} backLabel="Voltar ao canal" />
-              <MobileEmpty title="Abrindo…">Carregando as sessões do repo.</MobileEmpty>
+              <MobileScreenHeader title="Threads" onBack={() => changeMessageMode("channel")} backLabel="Voltar ao canal" />
+              <MobileEmpty title="Abrindo…">Carregando as threads do repo.</MobileEmpty>
             </div>
           );
         }

@@ -117,7 +117,7 @@ export default function ChannelSessionsMobile({
             <Icon name="channel" size={18} />
           </span>
         }
-        title="Sessões"
+        title="Threads"
         subtitle={project.name}
         onBack={onBack}
         backLabel="Voltar ao canal"

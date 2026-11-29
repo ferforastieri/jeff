@@ -69,6 +69,7 @@ import { useIsMobile } from "../../shared/ui/useIsMobile";
 import WorkspaceMobile from "./mobile/WorkspaceMobile";
 import ChannelEditDialog from "./ChannelEditDialog";
 import SessionsChat from "./SessionsChat";
+import ThreadStrip from "../conversations/components/ThreadStrip";
 import { featureEnabled, useSettings } from "../settings/store";
 
 const ExplorerPanel = lazy(() => import("../../features/explorer/components/ExplorerPanel"));
@@ -600,12 +601,12 @@ export default function Workspace({ status }: Props) {
 
   useEffect(() => setDevMode(status.devMode), [status.devMode]);
 
-  // Sessões load the repo's chats only while the primary tab is Sessões.
+  // Conversa loads the repo's chats: every chat is a thread of this one surface.
   useEffect(() => {
     setSessionsReady(false);
     setSessionsLayout(null);
     const projectId = channelDevProjectId;
-    if (!projectId || messageMode !== "sessions") return;
+    if (!projectId) return;
     let cancelled = false;
     useChats.getState().unload(projectId);
     void api.layout(projectId)
@@ -628,7 +629,7 @@ export default function Workspace({ status }: Props) {
         setSessionsEpoch((value) => value + 1);
       });
     return () => { cancelled = true; };
-  }, [channelDevProjectId, messageMode]);
+  }, [channelDevProjectId]);
 
   useWorkspacePersistence(channelDevProjectId, sessionsReady && sessionsLayout !== null, {
     tabs: sessionsLayout?.tabs ?? [],
@@ -1223,6 +1224,21 @@ export default function Workspace({ status }: Props) {
     setEditorTarget(null);
   }
 
+  function selectThread(chatId: string | null) {
+    if (!chatId) {
+      changeMessageMode("channel");
+      return;
+    }
+    const projectId = channelDevProjectId;
+    if (!projectId) return;
+    useChats.getState().setActiveChat(projectId, chatId);
+    useChats.getState().touchConversation(projectId, chatId);
+    useApp.getState().markChatNotificationsRead(chatId);
+    setChannelSessionsTarget({ chatId });
+    setMessageMode("sessions");
+    setSessionsEpoch((value) => value + 1);
+  }
+
   function changeMessageMode(mode: MessageMode) {
     if (selectedRoom) localStorage.setItem(channelModeKey(selectedRoom.id), mode);
     if (mode === "sessions") {
@@ -1265,19 +1281,6 @@ export default function Workspace({ status }: Props) {
         >
           <Icon name="message" size={16} />
         </button>
-        {devReady ? (
-          <button
-            type="button"
-            className={`ws-main-tab${messageMode === "sessions" ? " is-active" : ""}`}
-            aria-pressed={messageMode === "sessions"}
-            aria-label="Sessões privadas"
-            title="Sessões privadas"
-            disabled={channelDevBusy}
-            onClick={() => changeMessageMode("sessions")}
-          >
-            <Icon name="agent" size={16} />
-          </button>
-        ) : null}
         {devReady
           ? aux.map((tool) => (
               <button
@@ -1365,8 +1368,7 @@ export default function Workspace({ status }: Props) {
       localStorage.setItem(channelModeKey(room.id), "sessions");
       setMessageMode("sessions");
       setChannelSessionsTarget(target);
-      setRightView("sessions");
-      setRightOpen(true);
+      setRightView("team");
       setView("chat");
       setMenuOpen(false);
     } catch (cause) {
@@ -2035,7 +2037,15 @@ export default function Workspace({ status }: Props) {
           </div>
         ) : null}
         {view === "chat" ? (
-          messageMode === "sessions" ? (
+          <>
+          {channelDevProjectId ? (
+            <ThreadStrip
+              projectId={channelDevProjectId}
+              selectedChatId={messageMode === "sessions" ? channelSessionsTarget?.chatId ?? useChats.getState().byProject[channelDevProjectId]?.activeChatId ?? null : null}
+              onSelect={selectThread}
+            />
+          ) : null}
+          {messageMode === "sessions" ? (
             sessionsProject ? (
               <SessionsChat
                 project={sessionsProject}
@@ -2044,7 +2054,7 @@ export default function Workspace({ status }: Props) {
                 initialBotId={channelSessionsTarget?.botId}
               />
             ) : (
-              <div className="ws-chat-loading">Carregando sessões…</div>
+              <div className="ws-chat-loading">Carregando conversa…</div>
             )
           ) : (
             <>
@@ -2117,7 +2127,8 @@ export default function Workspace({ status }: Props) {
               />
             </footer>
             </>
-          )
+          )}
+          </>
         ) : null}
 
         {view === "tasks" && selectedRoom ? (
@@ -2257,7 +2268,7 @@ export default function Workspace({ status }: Props) {
             sessionsProject ? (
               <BotsSidebar
                 project={sessionsProject}
-                title="Sessões"
+                title="Threads"
                 onOpenChat={() => undefined}
                 headerActions={
                   <Button
@@ -2272,7 +2283,7 @@ export default function Workspace({ status }: Props) {
                 }
               />
             ) : (
-              <div className="ws-side-loading">Carregando sessões…</div>
+              <div className="ws-side-loading">Carregando conversa…</div>
             )
           ) : sessionsProject ? (
             <div className="ws-side-panel">

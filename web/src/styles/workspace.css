@@ -7352,3 +7352,55 @@ html:not([data-pointer]) .store-back:focus-visible {
   border-color: var(--line);
   background: var(--plate);
 }
+
+.ws-thread-strip {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  border-block-end: 1px solid var(--border);
+  padding: 4px 8px;
+  scrollbar-width: none;
+}
+
+.ws-thread-strip::-webkit-scrollbar { display: none; }
+
+.ws-thread-strip__tab {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 180px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 3px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ws-thread-strip__tab:hover { background: var(--surface-hover); }
+
+.ws-thread-strip__tab.is-active {
+  border-color: var(--agent);
+  color: var(--text);
+  background: var(--surface-active);
+}
+
+.ws-thread-strip__title { overflow: hidden; text-overflow: ellipsis; }
+
+.ws-thread-strip__running,
+.ws-thread-strip__unread {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--agent);
+}
+
+.ws-thread-strip__unread { background: var(--accent); }
+
+.ws-thread-strip__new { flex: none; margin-inline-start: auto; }

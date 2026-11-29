@@ -13,7 +13,7 @@ interface Props {
   initialBotId?: string | null;
 }
 
-/** The center of the Sessões tab: the selected private conversation. */
+/** The conversation thread view: the selected private thread. */
 export default function SessionsChat({ project, ready, initialChatId, initialBotId }: Props) {
   const chats = useChats((state) => state.byProject[project.id]);
   const activeChatId = chats?.activeChatId ?? null;
@@ -46,7 +46,7 @@ export default function SessionsChat({ project, ready, initialChatId, initialBot
         <span className="flex size-11 items-center justify-center rounded-2xl bg-background-secondary-default text-accent-500">
           <BrandGlyph size={24} />
         </span>
-        <strong className="text-title-3-medium text-text-primary">Sessões privadas</strong>
+        <strong className="text-title-3-medium text-text-primary">Threads privadas</strong>
         <p className="max-w-sm text-caption-1-regular text-text-secondary">
           Escolha uma sessão na barra à direita ou comece uma nova tarefa com o agente do repo.
         </p>
