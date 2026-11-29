@@ -26,6 +26,7 @@ The installed server does not serve the landing page or documentation. The landi
 - Edit SQL table rows with primary-key safety.
 - Connect to user data sources (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, ClickHouse, Cassandra, MongoDB, Redis, Elasticsearch and Neo4j), inspect schemas, run queries and inspect results. The app itself stores everything in SQLite.
 - Run one Jeff per project with Jeff's native Rust harness, connecting directly to OpenAI, Anthropic, Ollama or compatible model APIs.
+- Search and read the live web with Firecrawl (`web_search`, `web_scrape`), cached locally; results are bounded so they do not flood the conversation.
 - Ask code questions through a local CodeGraph index (`codebase_explore`, `codebase_query`, `codebase_impact`); the CLI runs in the project root with a capped output, and no code leaves the machine.
 - Configure the AI URL, API key and model in Settings → AI; API keys are encrypted at rest.
 - Manage direct model connections and encrypted API keys from Settings → AI. The **Conexões de IA** tab adds named provider connections. Native MCP supports local stdio commands and remote Streamable HTTP endpoints with optional bearer tokens. Tool execution, delegation, cancellation, history and compaction belong to Jeff's backend.
@@ -225,6 +226,7 @@ The generated Android project is committed in `src-tauri/gen/android`; release s
 | `JEFF_WEB_DIR` | embedded build | Serve a web build from disk in development |
 | `JEFF_CHROMIUM` | auto-detected | Chromium binary used by the agent's visible browser |
 | `JEFF_CODEGRAPH_BIN` | `codegraph` | CodeGraph CLI used by the native `codebase_*` agent tools; run `codegraph init` in each project |
+| `JEFF_FIRECRAWL_API_KEY` | empty | Optional Firecrawl API key for `web_search`/`web_scrape`; higher rate limits than keyless access |
 | `JEFF_UPDATE_REPO` | `ferforastieri/jeff` | GitHub repository used by the in-app update check |
 | `JEFF_DEV_COMPONENTS` | empty | Server installer only: `git,node,pnpm,rust,go,python`, `all`, or `none` |
 

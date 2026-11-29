@@ -644,3 +644,10 @@ CREATE TABLE IF NOT EXISTS vault_items (
 CREATE INDEX IF NOT EXISTS vault_project ON vault_items(project_id, name);
 
 -- SQLite has native instr/json_extract/json_set; no compatibility functions.
+
+-- Cache of Firecrawl search/scrape responses (24h), keyed by query or URL.
+CREATE TABLE IF NOT EXISTS firecrawl_cache (
+    key TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);

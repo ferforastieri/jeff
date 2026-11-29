@@ -73,6 +73,28 @@ fn compact_mcp_tools(value: &Value) -> Value {
     json!({"count": tools.len(), "tools": tools})
 }
 
+pub fn firecrawl_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "web_search",
+            "description": "Search the live web and get clean markdown from the results. Use for current facts and pages outside this project.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer", "description": "1-10, default 5"}
+                },
+                "required": ["query"]
+            }
+        }),
+        json!({
+            "name": "web_scrape",
+            "description": "Read one URL as clean markdown. Use when a page needs JavaScript rendering or blocks plain fetching. The visible browser remains available through browser_* tools.",
+            "inputSchema": { "type": "object", "properties": { "url": {"type": "string"} }, "required": ["url"] }
+        }),
+    ]
+}
+
 /// Native CodeGraph integration: the agent asks a pre-indexed code graph
 /// instead of crawling files one by one. The CLI runs locally with the project
 /// root as cwd; nothing leaves the machine.
