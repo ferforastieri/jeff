@@ -164,7 +164,7 @@ function compactContext(lines: AgentDiffLine[]): AgentDiffLine[] {
   return result;
 }
 
-function diffText(before: string, after: string): AgentDiffLine[] {
+export function diffText(before: string, after: string): AgentDiffLine[] {
   const oldLines = before === "" ? [] : before.replace(/\r\n/g, "\n").split("\n");
   const newLines = after === "" ? [] : after.replace(/\r\n/g, "\n").split("\n");
   if (oldLines.length * newLines.length > 120_000) {

@@ -4,10 +4,13 @@ import { languageFor } from "../../../shared/lib";
 import { useApp, type Tab } from "../../../app/store";
 import CodeEditor from "./CodeEditor";
 import FileIcon from "../../explorer/components/FileIcon";
+import DiffView from "./DiffView";
 import { isImagePath } from "../image";
 import ImagePreview from "./ImagePreview";
-import { Breadcrumb, BreadcrumbItem } from "@jeff/ui/app";
+import { Breadcrumb, BreadcrumbItem, Button, Modal } from "@jeff/ui/app";
 import { Badge } from "@jeff/ui/app";
+import { FileDiff } from "@jeff/icons";
+import { diffText, type AgentDiffArtifact } from "../../conversations/artifacts";
 import { useProjectEvents } from "../../projects/events";
 
 interface Props {
@@ -22,12 +25,14 @@ export default function EditorPanel({ tab, project, mobile = false }: Props) {
   const [stale, setStale] = useState(false);
   const [imageVersion, setImageVersion] = useState(0);
   const [contentError, setContentError] = useState<string | null>(null);
+  const [diff, setDiff] = useState<AgentDiffArtifact | null>(null);
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const image = isImagePath(tab.path);
 
   useEffect(() => {
     setStale(false);
+    setDiff(null);
   }, [tab.id, tab.path, tab.hash, project.id]);
 
   useProjectEvents(project.id, ["files"], (event) => {
@@ -77,6 +82,28 @@ export default function EditorPanel({ tab, project, mobile = false }: Props) {
     };
   }, [notify, project.id, tab.content, tab.id, tab.path, updateTab]);
 
+  const showDiff = useCallback(async () => {
+    if (!tab.path || tab.content === undefined) return;
+    try {
+      const file = await api.file(project.id, tab.path);
+      const lines = diffText(file.content, tab.content);
+      setDiff({
+        title: tab.path,
+        lines,
+        additions: lines.filter((line) => line.kind === "add").length,
+        deletions: lines.filter((line) => line.kind === "remove").length,
+      });
+    } catch (error) {
+      notify("error", error instanceof Error ? error.message : "Não foi possível ler o arquivo salvo.");
+    }
+  }, [notify, project.id, tab.content, tab.path]);
+
+  const diffButton = tab.dirty || stale ? (
+    <Button variant="ghost" size="xs" leadingIcon={FileDiff} onClick={() => void showDiff()}>
+      Diff
+    </Button>
+  ) : null;
+
   const save = useCallback(async () => {
     if (!tab.path || tab.content === undefined) return;
     try {
@@ -107,11 +134,13 @@ export default function EditorPanel({ tab, project, mobile = false }: Props) {
           </BreadcrumbItem>
           {tab.dirty && <BreadcrumbItem><Badge color="primary" className="text-[10px]">modified</Badge></BreadcrumbItem>}
           {stale && <BreadcrumbItem><Badge color="neutral" className="text-[10px] text-status-yellow-text">changed on disk</Badge></BreadcrumbItem>}
+          {diffButton}
         </Breadcrumb>
       ) : tab.dirty || stale ? (
         <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3">
           {tab.dirty ? <Badge color="primary" className="text-[10px]">modified</Badge> : null}
           {stale ? <Badge color="neutral" className="text-[10px] text-status-yellow-text">changed on disk</Badge> : null}
+          {diffButton}
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-hidden [&_.iPadShowKeyboard]:hidden">
@@ -123,6 +152,21 @@ export default function EditorPanel({ tab, project, mobile = false }: Props) {
           <CodeEditor path={tab.path ?? tab.title} projectId={project.id} projectRoot={project.root} value={tab.content ?? ""} language={languageFor(tab.path ?? tab.title)} line={tab.line} onChange={(content) => updateTab(tab.id, { content, dirty: true })} onCursorPosition={(line, column) => { window.dispatchEvent(new CustomEvent("jeff:cursor", { detail: { line, column, language: languageFor(tab.path ?? tab.title) } })); }} onSave={() => void save()} />
         )}
       </div>
+      <Modal
+        isOpen={Boolean(diff)}
+        onClose={() => setDiff(null)}
+        title={diff?.title ?? tab.path ?? tab.title}
+        description="Alterações não salvas: disco → editor."
+        placement="center"
+        size="lg"
+        bodyClassName="p-4"
+      >
+        {diff && diff.additions === 0 && diff.deletions === 0 ? (
+          <p className="py-6 text-center text-sm text-text-secondary">Sem alterações para mostrar.</p>
+        ) : diff ? (
+          <DiffView diff={diff} />
+        ) : null}
+      </Modal>
     </div>
   );
 }
