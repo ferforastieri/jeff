@@ -1,4 +1,5 @@
 use super::*;
+use crate::errors::bad_request;
 use crate::features::agents::models::RunInput;
 
 pub(super) async fn engine_list() -> Json<Value> {
@@ -526,4 +527,55 @@ pub(super) async fn delete_mcp_server(
 ) -> AppResult<Json<Value>> {
     state.mcp.delete(&id).await?;
     Ok(Json(json!({"ok":true})))
+}
+
+pub(super) async fn agent_memories(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(project_id): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> AppResult<Json<Value>> {
+    let agent_id = query
+        .get("agentId")
+        .map(String::as_str)
+        .ok_or_else(|| bad_request("agentId is required"))?;
+    let memories =
+        crate::features::agents::memory::list(&state.store, auth.user.id, &project_id, agent_id)
+            .await?;
+    Ok(Json(json!({ "memories": memories.iter().map(|m| json!({
+        "id": m.id,
+        "text": m.text,
+        "origin": m.origin,
+        "inclusion": m.inclusion,
+        "userControlled": m.user_controlled,
+        "updatedAt": m.updated_at,
+    })).collect::<Vec<_>>() })))
+}
+
+#[derive(Deserialize)]
+pub(super) struct MemoryInclusionInput {
+    inclusion: String,
+}
+
+pub(super) async fn set_agent_memory_inclusion(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path((project_id, memory_id)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+    Json(input): Json<MemoryInclusionInput>,
+) -> AppResult<Json<Value>> {
+    let agent_id = query
+        .get("agentId")
+        .map(String::as_str)
+        .ok_or_else(|| bad_request("agentId is required"))?;
+    crate::features::agents::memory::set_user_inclusion(
+        &state.store,
+        auth.user.id,
+        &project_id,
+        agent_id,
+        &memory_id,
+        &input.inclusion,
+    )
+    .await?;
+    Ok(Json(json!({ "ok": true })))
 }

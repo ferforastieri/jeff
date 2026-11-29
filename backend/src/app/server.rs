@@ -1286,6 +1286,14 @@ fn router(state: Arc<AppState>) -> Router {
             "/api/projects/{project_id}/agent/approvals/{call_id}",
             post(approve_agent),
         )
+        .route(
+            "/api/projects/{project_id}/agent/memories",
+            get(agent_memories),
+        )
+        .route(
+            "/api/projects/{project_id}/agent/memories/{memory_id}/inclusion",
+            post(set_agent_memory_inclusion),
+        )
         .route("/api/projects/{project_id}/agent/events", get(agent_events))
         .route("/api/projects/{project_id}/agent/usage", get(agent_usage))
         .route(

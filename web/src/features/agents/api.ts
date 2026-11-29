@@ -22,6 +22,15 @@ export interface AgentSnapshot { messages: NativeMessage[]; drafts: NativeMessag
 export interface AgentSearchResult { id: string; sessionId: string; chatId: string; agentId: string; role: "user" | "assistant"; text: string; createdAt: number }
 /** A live session of the installed harness (its own id), which the session list reads. */
 export interface HarnessSession { id: string; chatId: string; agentId: string; title: string; archived: boolean; createdAt: number; updatedAt: number }
+export interface AgentMemory {
+  id: string;
+  text: string;
+  origin: string;
+  inclusion: "essential" | "searchable";
+  userControlled: boolean;
+  updatedAt: number;
+}
+
 export interface JeffUsage { agentId: string; inputTokens: number; outputTokens: number; cachedTokens: number; calls: number }
 export interface AgentUsage { inputTokens: number; outputTokens: number; cachedTokens: number; calls: number; byAgent?: JeffUsage[] }
 export interface Connection { id: string; label: string; provider: string; baseUrl: string; model: string; hasKey: boolean }
@@ -95,6 +104,8 @@ export const agentApi = {
   events: (project: string) => `${getApiBase()}/api${root(project)}/events`,
   switchSession: (project: string, agentId: string, sessionId: string | null, chatId: string) => request(`${root(project)}/sessions`, post({ agentId, sessionId, chatId })),
   harnessSessions: (project: string) => request<HarnessSession[]>(`${root(project)}/harness/sessions`),
+  memories: (project: string, agentId: string) => request<{ memories: AgentMemory[] }>(`${root(project)}/memories?agentId=${encodeURIComponent(agentId)}`),
+  setMemoryInclusion: (project: string, memoryId: string, agentId: string, inclusion: "essential" | "searchable") => request(`${root(project)}/memories/${encodeURIComponent(memoryId)}/inclusion?agentId=${encodeURIComponent(agentId)}`, post({ inclusion })),
   deleteJeff: (project: string, agentId: string) => request(`${root(project)}/jeffs/${encodeURIComponent(agentId)}`, { method: "DELETE" }),
   approve: (project: string, call: string, approved: boolean) => request(`${root(project)}/approvals/${encodeURIComponent(call)}`, post({ approved })),
   answer: (project: string, call: string, answer: string) => request(`${root(project)}/approvals/${encodeURIComponent(call)}`, post({ answers: answer })),

@@ -16,9 +16,10 @@ import { ThemeToggle } from "../../../shared/ui/ThemeToggle";
 const WorkspaceSettings = lazy(() => import("./WorkspaceSettings"));
 const SkillsPanel = lazy(() => import("../../skills/components/SkillsPanel"));
 const HarnessSettings = lazy(() => import("./HarnessSettings"));
+const AgentMemoriesPanel = lazy(() => import("../../agents/components/AgentMemoriesPanel"));
 const ConnectorsStore = lazy(() => import("./ConnectorsStore"));
 
-export type Section = "general" | "skills" | "connectors" | "harness" | "workspace";
+export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "workspace";
 
 interface Props {
   user: User | null;
@@ -40,6 +41,7 @@ const sections: SectionItem[] = [
   { id: "skills", label: "Skills", icon: "routines" },
   { id: "connectors", label: "Conectores e MCP", icon: "link" },
   { id: "harness", label: "Harness", icon: "plug" },
+  { id: "memory", label: "Memórias", icon: "book" },
   { id: "workspace", label: "Workspace", icon: "drive" },
 ];
 
@@ -48,6 +50,7 @@ const copy: Record<Section, { title: string; meta: string }> = {
   skills: { title: "Skills", meta: "Receitas globais que o Jeff lê sob demanda." },
   connectors: { title: "Conectores e MCP", meta: "Conectores OAuth e servidores MCP de cada pessoa." },
   harness: { title: "Harness", meta: "O CLI conduz o loop do agente; o Jeff entrega contexto, ferramentas, permissões e aprovações." },
+  memory: { title: "Memórias", meta: "Fatos que cada Jeff guarda e o que entra em toda conversa." },
   workspace: { title: "Workspace", meta: "Pastas acessíveis pelo Jeff." },
 };
 
@@ -249,6 +252,8 @@ export function SettingsView({
             <Card padded><ConnectorsStore /></Card>
           ) : section === "harness" ? (
             <Card padded><HarnessSettings projectRoot={projectRoot} projectId={projectId} /></Card>
+          ) : section === "memory" ? (
+            <Card padded><AgentMemoriesPanel projectId={projectId} /></Card>
           ) : (
             <Card padded><WorkspaceSettings /></Card>
           )}

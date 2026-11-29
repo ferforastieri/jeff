@@ -232,6 +232,32 @@ pub fn essential_prompt(memories: &[AgentMemory]) -> Option<String> {
     ))
 }
 
+/// A person can override any selection; the agent-owned path above cannot.
+pub async fn set_user_inclusion(
+    store: &Store,
+    user_id: i64,
+    project_id: &str,
+    agent_id: &str,
+    memory_id: &str,
+    inclusion: &str,
+) -> AppResult<()> {
+    if !["essential", "searchable"].contains(&inclusion) {
+        return Err(bad_request("inclusion deve ser essential ou searchable."));
+    }
+    let result = sqlx::query("UPDATE agent_memory_selections SET inclusion=$1, user_controlled=1, revision=revision+1 WHERE user_id=$2 AND project_id=$3 AND agent_id=$4 AND memory_id=$5")
+        .bind(inclusion)
+        .bind(user_id)
+        .bind(project_id)
+        .bind(agent_id)
+        .bind(memory_id)
+        .execute(store.pool())
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

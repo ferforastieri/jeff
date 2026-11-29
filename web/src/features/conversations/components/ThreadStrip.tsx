@@ -1,4 +1,4 @@
-import { Plus } from "@jeff/icons";
+import { GitBranch, Plus } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 import { Button } from "@jeff/ui/app";
 import { useApp } from "../../../app/store";
@@ -6,6 +6,7 @@ import { ensureJeff } from "../../agents/default-jeff";
 import { useActiveSessionIds } from "../../agents/useActiveSessionIds";
 import { useChats } from "../store";
 import { projectSessions, sessionWhen } from "../sessions";
+import { chatSessionTitle } from "../store";
 
 interface Props {
   projectId: string;
@@ -30,6 +31,33 @@ export default function ThreadStrip({ projectId, selectedChatId = null, onSelect
       useChats.getState().setActiveChat(projectId, created.id);
       onSelect(created.id);
     }
+  }
+
+  function branchHere() {
+    if (!selectedChatId) return;
+    const state = useChats.getState();
+    const project = state.byProject[projectId];
+    const chat = project?.chats.find((item) => item.id === selectedChatId);
+    if (!chat || !project) return;
+    const created = state.createConversation(projectId, chat.participantIds, {
+      name: `${chatSessionTitle(project, chat)} (branch)`,
+      description: chat.description,
+    });
+    if (!created) return;
+    const messages = project.messages
+      .filter((message) => message.chatId === selectedChatId)
+      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    for (const message of messages) {
+      state.addMessage(projectId, {
+        ...message,
+        id: `branch-${created.id}-${message.id}`,
+        chatId: created.id,
+        pending: false,
+      });
+    }
+    state.setActiveChat(projectId, created.id);
+    state.touchConversation(projectId, created.id);
+    onSelect(created.id);
   }
 
   return (
@@ -62,6 +90,17 @@ export default function ThreadStrip({ projectId, selectedChatId = null, onSelect
           {session.unread ? <span className="ws-thread-strip__unread" aria-label="Não lida" /> : null}
         </button>
       ))}
+      {selectedChatId ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
+          leadingIcon={GitBranch}
+          aria-label="Branch daqui"
+          title="Branch daqui: cria uma nova thread com o histórico até aqui"
+          onClick={branchHere}
+        />
+      ) : null}
       <Button
         variant="ghost"
         size="xs"
