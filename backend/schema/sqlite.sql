@@ -651,3 +651,31 @@ CREATE TABLE IF NOT EXISTS firecrawl_cache (
     payload TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+
+-- Project wiki: short facts shared with every agent, and long pages on demand.
+CREATE TABLE IF NOT EXISTS wiki_pages (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'user',
+    source_url TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT 'user',
+    UNIQUE (project_id, slug)
+);
+CREATE INDEX IF NOT EXISTS wiki_pages_project ON wiki_pages(project_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS wiki_facts (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    normalized TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'user',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (project_id, normalized)
+);
+CREATE INDEX IF NOT EXISTS wiki_facts_project ON wiki_facts(project_id, updated_at DESC);

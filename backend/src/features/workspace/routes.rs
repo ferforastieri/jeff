@@ -532,3 +532,154 @@ mod tests {
         assert_eq!(paths, vec!["src/a.rs", "src/b.rs", "src/c.rs"]);
     }
 }
+
+#[derive(Deserialize)]
+pub(super) struct WikiPageInput {
+    title: String,
+    body: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct WikiFactInput {
+    text: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct WikiImportInput {
+    query: String,
+}
+
+pub(super) async fn wiki_pages(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(project_id): Path<String>,
+) -> AppResult<Json<Value>> {
+    let pages = crate::features::workspace::wiki::list_pages(&state.store, &project_id).await?;
+    let _ = auth;
+    Ok(Json(json!({ "pages": pages.iter().map(|p| json!({
+        "slug": p.slug, "title": p.title, "body": p.body, "source": p.source,
+        "sourceUrl": p.source_url, "updatedAt": p.updated_at, "updatedBy": p.updated_by,
+    })).collect::<Vec<_>>() })))
+}
+
+pub(super) async fn wiki_read_page(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, slug)): Path<(String, String)>,
+) -> AppResult<Json<Value>> {
+    let page =
+        crate::features::workspace::wiki::read_page(&state.store, &project_id, &slug).await?;
+    Ok(Json(match page {
+        Some(p) => {
+            json!({"slug": p.slug, "title": p.title, "body": p.body, "source": p.source, "sourceUrl": p.source_url})
+        }
+        None => json!({ "page": null }),
+    }))
+}
+
+pub(super) async fn wiki_save_page(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path((project_id, slug)): Path<(String, String)>,
+    Json(input): Json<WikiPageInput>,
+) -> AppResult<Json<Value>> {
+    let page = crate::features::workspace::wiki::write_page(
+        &state.store,
+        &project_id,
+        &input.title,
+        &input.body,
+        "user",
+        "",
+        &format!("user:{}", auth.user.id),
+    )
+    .await?;
+    let _ = slug;
+    Ok(Json(json!({"slug": page.slug})))
+}
+
+pub(super) async fn wiki_delete_page(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, slug)): Path<(String, String)>,
+) -> AppResult<Json<Value>> {
+    crate::features::workspace::wiki::delete_page(&state.store, &project_id, &slug).await?;
+    Ok(Json(json!({"ok": true})))
+}
+
+pub(super) async fn wiki_facts(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+) -> AppResult<Json<Value>> {
+    Ok(Json(
+        json!({ "facts": crate::features::workspace::wiki::list_facts(&state.store, &project_id).await? }),
+    ))
+}
+
+pub(super) async fn wiki_add_fact(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+    Json(input): Json<WikiFactInput>,
+) -> AppResult<Json<Value>> {
+    let id =
+        crate::features::workspace::wiki::add_fact(&state.store, &project_id, &input.text, "user")
+            .await?;
+    Ok(Json(json!({"id": id})))
+}
+
+pub(super) async fn wiki_delete_fact(
+    State(state): State<Arc<AppState>>,
+    Path((project_id, id)): Path<(String, String)>,
+) -> AppResult<Json<Value>> {
+    crate::features::workspace::wiki::delete_fact(&state.store, &project_id, &id).await?;
+    Ok(Json(json!({"ok": true})))
+}
+
+pub(super) async fn wiki_import_url(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+    Json(input): Json<WikiImportInput>,
+) -> AppResult<Json<Value>> {
+    let result = crate::features::integrations::firecrawl::scrape(
+        &reqwest::Client::new(),
+        &state.store,
+        &input.query,
+    )
+    .await?;
+    let body = result["markdown"].as_str().unwrap_or("");
+    let title = result["title"].as_str().unwrap_or("");
+    let page = crate::features::workspace::wiki::write_page(
+        &state.store,
+        &project_id,
+        if title.is_empty() {
+            &input.query
+        } else {
+            title
+        },
+        body,
+        "firecrawl",
+        &input.query,
+        "user",
+    )
+    .await?;
+    Ok(Json(json!({"slug": page.slug})))
+}
+
+pub(super) async fn wiki_import_codegraph(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+    Json(input): Json<WikiImportInput>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.project(&project_id).await?;
+    let root = std::path::Path::new(&project.root);
+    let result =
+        crate::features::agents::tools::codegraph_run(root, &["explore", &input.query]).await?;
+    let page = crate::features::workspace::wiki::write_page(
+        &state.store,
+        &project_id,
+        &input.query,
+        result["output"].as_str().unwrap_or(""),
+        "codegraph",
+        "",
+        "user",
+    )
+    .await?;
+    Ok(Json(json!({"slug": page.slug})))
+}
