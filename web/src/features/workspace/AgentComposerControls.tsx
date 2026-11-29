@@ -34,6 +34,8 @@ export default function AgentComposerControls({ agent, models, onUpdated, onConn
     permissionMode: "ask",
     mcpServers: [],
     emailAccountIds: [],
+    toolsAllow: [],
+    toolsDeny: [],
     language: "pt-BR",
     color: "",
     avatar: agent.avatar,

@@ -717,3 +717,26 @@ CREATE TABLE IF NOT EXISTS codegraph_sync_state (
     last_event INTEGER NOT NULL DEFAULT 0,
     last_sync INTEGER NOT NULL DEFAULT 0
 );
+
+-- Shared structured data, readable and writable by every agent of a project.
+CREATE TABLE IF NOT EXISTS agent_data_tables (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    owner_agent_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    row_count INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (project_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS agent_data_rows (
+    id TEXT PRIMARY KEY,
+    table_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_data_rows_table ON agent_data_rows(table_id, updated_at DESC);

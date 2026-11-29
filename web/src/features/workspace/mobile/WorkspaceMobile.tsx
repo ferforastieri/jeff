@@ -113,6 +113,7 @@ const SECTION_LABEL: Record<Section, string> = {
   connectors: "Conectores e MCP",
   harness: "Harness",
   memory: "Memórias",
+  tools: "Ferramentas",
   workspace: "Workspace",
 };
 

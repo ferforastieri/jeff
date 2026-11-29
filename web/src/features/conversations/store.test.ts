@@ -35,6 +35,8 @@ const legacyJeff = (id: string, chatId: string, name: string): ChatJeff & { chat
   permissionMode: "yolo",
   mcpServers: [],
   emailAccountIds: [],
+    toolsAllow: [],
+    toolsDeny: [],
   language: "auto",
   color: "#0063D1",
   avatar: "jeff-logo",

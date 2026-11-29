@@ -20,6 +20,8 @@ const jeff: ChatJeff = {
   permissionMode: "yolo",
   mcpServers: [],
   emailAccountIds: [],
+    toolsAllow: [],
+    toolsDeny: [],
   language: "auto",
   color: "#8FB5F5",
   avatar: "jeff-logo",

@@ -31,6 +31,12 @@ pub struct AgentSpec {
     pub email_account_ids: Vec<String>,
     #[serde(default)]
     pub language: String,
+    /// Explicit tool allowlist. Empty means every tool the app offers.
+    #[serde(default)]
+    pub tools_allow: Vec<String>,
+    /// Tool denylist, applied before the allowlist.
+    #[serde(default)]
+    pub tools_deny: Vec<String>,
 }
 fn default_engine() -> String {
     "opencode".into()

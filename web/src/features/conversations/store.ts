@@ -28,6 +28,9 @@ export interface ChatJeff {
   permissionMode: JeffPermissionMode;
   mcpServers: string[];
   emailAccountIds: string[];
+  /** Empty allowlist means every discovered tool is available. */
+  toolsAllow: string[];
+  toolsDeny: string[];
   language: BotLanguage;
   color: string;
   avatar: BotAvatar;
@@ -96,6 +99,8 @@ export interface JeffPreset {
   permissionMode?: JeffPermissionMode;
   mcpServers?: string[];
   emailAccountIds?: string[];
+  toolsAllow?: string[];
+  toolsDeny?: string[];
   language?: BotLanguage;
 }
 
@@ -159,6 +164,8 @@ function normalizeJeff(jeff: Partial<ChatJeff>): ChatJeff {
     permissionMode: jeff.permissionMode === "ask" || jeff.permissionMode === "deny" ? jeff.permissionMode : "yolo",
     mcpServers: Array.isArray(jeff.mcpServers) ? jeff.mcpServers.filter((item): item is string => typeof item === "string") : [],
     emailAccountIds: Array.isArray(jeff.emailAccountIds) ? jeff.emailAccountIds.filter((item): item is string => typeof item === "string") : [],
+    toolsAllow: Array.isArray(jeff.toolsAllow) ? jeff.toolsAllow.filter((item): item is string => typeof item === "string") : [],
+    toolsDeny: Array.isArray(jeff.toolsDeny) ? jeff.toolsDeny.filter((item): item is string => typeof item === "string") : [],
     language: jeff.language === "pt" || jeff.language === "en" || jeff.language === "es" ? jeff.language : "auto",
     color: currentBrandColor(jeff.color),
     avatar: jeff.avatar && BOT_AVATARS.includes(jeff.avatar) ? jeff.avatar : "jeff-logo",
@@ -542,6 +549,8 @@ export const useChats = create<ChatStore>((set, get) => ({
       permissionMode: preset.permissionMode === "ask" || preset.permissionMode === "deny" ? preset.permissionMode : "yolo",
       mcpServers: [...(preset.mcpServers ?? [])],
       emailAccountIds: [...(preset.emailAccountIds ?? [])],
+      toolsAllow: [...(preset.toolsAllow ?? [])],
+      toolsDeny: [...(preset.toolsDeny ?? [])],
       language: preset.language ?? "auto",
       color: preset.color || DEFAULT_JEFF_COLOR,
       avatar: BOT_AVATARS.includes(preset.avatar) ? preset.avatar : "jeff-logo",
