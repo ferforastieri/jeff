@@ -67,6 +67,48 @@ fn compact_mcp_tools(value: &Value) -> Value {
     json!({"count": tools.len(), "tools": tools})
 }
 
+/// Scoped agent memory: essential facts ride in the prompt, the rest are
+/// retrieved on demand. Mirrors OpenBot's tiered memory tools.
+pub fn memory_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "remember",
+            "description": "Save a durable fact about this project for this agent. Repeating a fact refreshes it instead of duplicating it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "content": {"type": "string", "description": "The fact to remember (facts, not work logs)."},
+                    "sourceId": {"type": "string", "description": "Optional message id this fact came from."},
+                    "inclusion": {"type": "string", "description": "essential (always in prompt) or searchable (default)."}
+                },
+                "required": ["content"]
+            }
+        }),
+        json!({
+            "name": "search_memories",
+            "description": "Search this agent's saved memories by text. Use it to recover older facts instead of guessing.",
+            "inputSchema": { "type": "object", "properties": { "query": {"type": "string"} }, "required": ["query"] }
+        }),
+        json!({
+            "name": "list_memories",
+            "description": "List this agent's saved memories with their inclusion state.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "set_memory_inclusion",
+            "description": "Move one of your own memories between essential and searchable. Cannot change facts the user set.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "memoryId": {"type": "string"},
+                    "inclusion": {"type": "string", "description": "essential or searchable"}
+                },
+                "required": ["memoryId", "inclusion"]
+            }
+        }),
+    ]
+}
+
 /// Exposed to every CLI run so an agent can ask the user a structured question
 /// instead of ending the turn with a question that nothing can answer.
 pub fn ask_user_definition() -> Value {
@@ -211,6 +253,7 @@ pub fn mutating(name: &str) -> bool {
             | "browser_press"
             | "browser_reload"
             | "remember"
+            | "set_memory_inclusion"
             | "email_send"
     )
 }
@@ -420,32 +463,64 @@ impl Tools {
                 Ok(json!(rows.iter().map(|r|json!({"id":r.get::<String,_>("id"),"sessionId":r.get::<String,_>("session_id"),"text":r.get::<String,_>("text")})).collect::<Vec<_>>()))
             }
             "remember" => {
-                let source = text(args, "sourceId")?;
                 let content = text(args, "content")?;
-                if content.len() > 2000 {
-                    return Err(AppError::TooLarge);
+                let source = args["sourceId"].as_str();
+                if let Some(source) = source {
+                    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE m.id=$1 AND s.user_id=$2 AND s.project_id=$3")
+                        .bind(source).bind(ctx.user_id).bind(&ctx.project_id).fetch_one(self.store.pool()).await?;
+                    if count == 0 {
+                        return Err(bad_request("Memory source must be a project message id"));
+                    }
                 }
-                let count:i64=sqlx::query_scalar("SELECT count(*) FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE m.id=$1 AND s.user_id=$2 AND s.project_id=$3")
-                    .bind(source).bind(ctx.user_id).bind(&ctx.project_id).fetch_one(self.store.pool()).await?;
-                if count == 0 {
-                    return Err(bad_request("Memory source must be a project message id"));
-                }
-                let id = crate::crypto::new_id();
-                sqlx::query("INSERT INTO agent_memories VALUES($1,$2,$3,$4,$5,$6)")
-                    .bind(&id)
-                    .bind(ctx.user_id)
-                    .bind(&ctx.project_id)
-                    .bind(content)
-                    .bind(source)
-                    .bind(now())
-                    .execute(self.store.pool())
-                    .await?;
-                Ok(json!({"id":id,"saved":true}))
+                let inclusion = args["inclusion"].as_str().unwrap_or("searchable");
+                let id = super::memory::remember(
+                    &self.store,
+                    ctx.user_id,
+                    &ctx.project_id,
+                    &ctx.agent.id,
+                    content,
+                    source,
+                    inclusion,
+                )
+                .await?;
+                Ok(json!({"id": id, "saved": true}))
             }
-            "search_memory" => {
-                let rows=sqlx::query("SELECT id,content,source_id FROM agent_memories WHERE user_id=$1 AND project_id=$2 AND instr(lower(content),lower($3))>0 ORDER BY created_at DESC LIMIT 5")
-                    .bind(ctx.user_id).bind(&ctx.project_id).bind(text(args,"query")?).fetch_all(self.store.pool()).await?;
-                Ok(json!(rows.iter().map(|r|json!({"id":r.get::<String,_>("id"),"content":r.get::<String,_>("content"),"sourceId":r.get::<String,_>("source_id")})).collect::<Vec<_>>()))
+            "search_memory" | "search_memories" => {
+                let rows = super::memory::search(
+                    &self.store,
+                    ctx.user_id,
+                    &ctx.project_id,
+                    &ctx.agent.id,
+                    text(args, "query")?,
+                )
+                .await?;
+                Ok(json!(rows.iter().map(|m| json!({
+                    "id": m.id, "content": m.text, "sourceId": m.source_id, "inclusion": m.inclusion
+                })).collect::<Vec<_>>()))
+            }
+            "list_memories" => {
+                let rows =
+                    super::memory::list(&self.store, ctx.user_id, &ctx.project_id, &ctx.agent.id)
+                        .await?;
+                Ok(json!(rows
+                    .iter()
+                    .map(|m| json!({
+                        "id": m.id, "content": m.text, "inclusion": m.inclusion,
+                        "userControlled": m.user_controlled
+                    }))
+                    .collect::<Vec<_>>()))
+            }
+            "set_memory_inclusion" => {
+                super::memory::set_inclusion(
+                    &self.store,
+                    ctx.user_id,
+                    &ctx.project_id,
+                    &ctx.agent.id,
+                    text(args, "memoryId")?,
+                    text(args, "inclusion")?,
+                )
+                .await?;
+                Ok(json!({"ok": true}))
             }
             "email_list" | "email_read" | "email_send" => {
                 let account = text(args, "accountId")?;

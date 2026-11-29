@@ -309,6 +309,34 @@ CREATE TABLE IF NOT EXISTS agent_memories (
 CREATE INDEX IF NOT EXISTS agent_memory_project
     ON agent_memories(user_id, project_id, created_at DESC);
 
+-- Layered agent memory (OpenBot style): one scoped store per agent, with a
+-- user-controlled essential/searchable selection and a byte-capped prompt block.
+CREATE TABLE IF NOT EXISTS agent_memory_store (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    normalized TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'agent',
+    source_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_memory_store_owner
+    ON agent_memory_store(user_id, project_id, agent_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_memory_selections (
+    user_id INTEGER NOT NULL,
+    project_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    memory_id TEXT NOT NULL,
+    inclusion TEXT NOT NULL DEFAULT 'searchable',
+    user_controlled INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, project_id, agent_id, memory_id)
+);
+
 CREATE TABLE IF NOT EXISTS agent_skills (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id),

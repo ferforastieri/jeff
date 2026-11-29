@@ -1492,7 +1492,22 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             } else {
                 ctx.agent.model.clone()
             };
-            let system = Self::identity(&ctx.agent, &ctx.roster, &ctx.routed);
+            let mut system = Self::identity(&ctx.agent, &ctx.roster, &ctx.routed);
+            // OpenBot-style layered memory: only essential facts ride in every
+            // prompt; the rest stay searchable through the memory tools.
+            if let Ok(essential) = super::memory::essential(
+                &self.inner.tools.store,
+                ctx.user_id,
+                &ctx.project_id,
+                &ctx.agent.id,
+            )
+            .await
+            {
+                if let Some(block) = super::memory::essential_prompt(&essential) {
+                    system.push_str("\n\n");
+                    system.push_str(&block);
+                }
+            }
             let attachment_dir = cli::work_dir(&ctx.run.session_id).join("attachments");
             let attachment_files = cli::attachment_files(&attachment_dir, attachments).await?;
             let prompt = format!(
@@ -1527,6 +1542,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
             // A per-run MCP endpoint exposes ask_user: the CLI keeps its native
             // tools and gains one that waits for the user instead of dead-ending.
             let mut gateway_tools = vec![tools::ask_user_definition()];
+            gateway_tools.extend(tools::memory_definitions());
             gateway_tools.extend(tools::browser_definitions());
             gateway_tools.extend(tools::terminal_definitions());
             let mut gateway_handle = None;
