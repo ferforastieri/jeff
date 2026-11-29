@@ -45,6 +45,7 @@ import { AgentComposer } from "../conversations/components/AgentComposer";
 import SidebarHeader from "../../app/components/SidebarHeader";
 import { CategoryGlyph } from "./WorkspaceGlyph";
 import { ImageCropDialog } from "../onboarding/ImageCropDialog";
+import AgentFilesScreen from "./AgentFilesScreen";
 import WorkspaceMenu, { WorkspaceMenuSky } from "./WorkspaceMenu";
 import HomeDashboard from "./HomeDashboard";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "./TeamDialogs";
@@ -66,7 +67,6 @@ import { useIsMobile } from "../../shared/ui/useIsMobile";
 import WorkspaceMobile from "./mobile/WorkspaceMobile";
 import ChannelEditDialog from "./ChannelEditDialog";
 import SessionsChat from "./SessionsChat";
-import ThreadStrip from "../conversations/components/ThreadStrip";
 import { featureEnabled, useSettings } from "../settings/store";
 
 const ExplorerPanel = lazy(() => import("../../features/explorer/components/ExplorerPanel"));
@@ -74,7 +74,7 @@ const DatabasesPanel = lazy(() => import("../../features/databases/components/Da
 const EditorPanel = lazy(() => import("../../features/editor/components/EditorPanel"));
 const DbPanelTab = lazy(() => import("../../features/databases/components/DbPanelTab"));
 
-type View = "home" | "chat" | "tasks" | "calendar" | "settings";
+type View = "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings";
 type RightView = "team" | "files" | "db";
 
 function isView(value: string | undefined): value is View {
@@ -92,6 +92,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Início", icon: "home", view: "home" },
   { id: "tasks", label: "Tarefas", icon: "checks", view: "tasks" },
   { id: "calendar", label: "Calendário", icon: "calendar", view: "calendar" },
+  { id: "agentfiles", label: "Arquivos", icon: "file", view: "agentfiles" },
 ];
 
 const NAV_DEFAULT = NAV_ITEMS.map((item) => item.id);
@@ -1202,22 +1203,6 @@ export default function Workspace({ status }: Props) {
     setEditorTarget(null);
   }
 
-  function selectThread(chatId: string | null) {
-    if (!chatId) {
-      setActiveThreadId(null);
-      setThreadTarget(null);
-      return;
-    }
-    const projectId = channelDevProjectId;
-    if (!projectId) return;
-    useChats.getState().setActiveChat(projectId, chatId);
-    useChats.getState().touchConversation(projectId, chatId);
-    useApp.getState().markChatNotificationsRead(chatId);
-    setThreadTarget({ chatId });
-    setActiveThreadId(chatId);
-    setSessionsEpoch((value) => value + 1);
-  }
-
   function openThread(
     targetRoom: Room | null = selectedRoom,
     repoPath?: string,
@@ -1253,7 +1238,7 @@ export default function Workspace({ status }: Props) {
           aria-pressed={activeThreadId === null}
           aria-label="Canal"
           title="Canal"
-          onClick={() => selectThread(null)}
+          onClick={() => { setActiveThreadId(null); setThreadTarget(null); }}
         >
           <Icon name="message" size={16} />
         </button>
@@ -1986,13 +1971,6 @@ export default function Workspace({ status }: Props) {
         ) : null}
         {view === "chat" ? (
           <>
-          {channelDevProjectId ? (
-            <ThreadStrip
-              projectId={channelDevProjectId}
-              selectedChatId={activeThreadId !== null ? threadTarget?.chatId ?? useChats.getState().byProject[channelDevProjectId]?.activeChatId ?? null : null}
-              onSelect={selectThread}
-            />
-          ) : null}
           {activeThreadId !== null ? (
             sessionsProject ? (
               <SessionsChat
@@ -2085,6 +2063,9 @@ export default function Workspace({ status }: Props) {
             const room = allRooms.find((item) => item.id === id);
             if (room) selectRoom(room);
           }} /></div>
+        ) : null}
+        {view === "agentfiles" ? (
+          <AgentFilesScreen projectId={boardProject.id} />
         ) : null}
         {view === "calendar" ? (
           <div className="ws-panel ws-calendar-panel">

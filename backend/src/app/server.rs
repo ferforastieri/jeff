@@ -1304,6 +1304,10 @@ fn router(state: Arc<AppState>) -> Router {
             "/api/projects/{project_id}/agent/scoped-files",
             get(scoped_files),
         )
+        .route(
+            "/api/projects/{project_id}/skills/{skill}/agents",
+            post(set_skill_agent),
+        )
         .route("/api/projects/{project_id}/agent/usage", get(agent_usage))
         .route(
             "/api/projects/{project_id}/agent/artifacts/{artifact_id}",

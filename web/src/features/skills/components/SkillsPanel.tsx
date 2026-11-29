@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BookOpen, Check, ChevronDown, ChevronRight, Globe2, History, Pencil, Plus, Search, Sparkles, TerminalSquare, Trash2 } from "@jeff/icons";
-import { PixelSpinner } from "@jeff/ui";
+import { PixelSpinner, cx } from "@jeff/ui";
 import { useApp } from "../../../app/store";
 import { useConfirm } from "../../../shared/ui/confirm";
 import { Button } from "@jeff/ui/app";
@@ -8,6 +8,7 @@ import { Input } from "@jeff/ui/app";
 import { SearchField } from "faang-ui";
 import { Modal } from "@jeff/ui/app";
 import { Textarea } from "@jeff/ui/app";
+import { useChats } from "../../conversations/store";
 import { skillApi, type LocalSkill, type SkillDraft, type SkillRecord, type SkillVersion, type SuggestedSkill } from "../api";
 
 const RECOMMENDED = 10_000;
@@ -105,6 +106,9 @@ export default function SkillsPanel({ projectId }: Props) {
   const [discoverError, setDiscoverError] = useState("");
   const [pickedLocal, setPickedLocal] = useState<LocalSkill | null>(null);
   const [linking, setLinking] = useState(false);
+  const jeffs = useChats((state) => (projectId ? state.byProject[projectId]?.jeffs ?? [] : []));
+  const [selectedAgent, setSelectedAgent] = useState("");
+  const agentId = jeffs.find((item) => item.id === selectedAgent)?.id ?? jeffs[0]?.id ?? "";
 
   const load = useCallback(async () => {
     if (!projectId) {
@@ -187,6 +191,19 @@ export default function SkillsPanel({ projectId }: Props) {
       setFormError(caught instanceof Error ? caught.message : "Não foi possível salvar a skill.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function toggleAgent(skill: SkillRecord) {
+    if (!projectId || !agentId || skill.builtin) return;
+    const enabled = !skill.agents.includes(agentId);
+    try {
+      await skillApi.setAgent(projectId, skill.id, agentId, enabled);
+      setSkills((current) => current?.map((item) => item.id === skill.id
+        ? { ...item, agents: enabled ? [...item.agents, agentId] : item.agents.filter((id) => id !== agentId) }
+        : item) ?? null);
+    } catch (caught) {
+      notify("error", caught instanceof Error ? caught.message : "Não foi possível atribuir a skill.");
     }
   }
 
@@ -285,7 +302,7 @@ export default function SkillsPanel({ projectId }: Props) {
         <div className="min-w-0">
           <p className="text-title-3-medium text-text-primary">Receitas</p>
           <p className="mt-0.5 text-caption-1-regular text-text-secondary">
-            Receitas que o Jeff segue para um tipo de tarefa. Elas valem em todos os seus repos: só o nome e o “quando usar” entram no prompt, e a receita é lida quando precisa. Escreva, escolha uma sugerida ou vincule uma skill do Claude Code, Codex, OpenCode ou do computador.
+            Receitas atribuídas ao Jeff selecionado. Escolha o Jeff abaixo e habilite só as receitas que ele usa: só o nome e o “quando usar” entram no prompt, e a receita é lida quando precisa. Escreva, escolha uma sugerida ou vincule uma skill do Claude Code, Codex, OpenCode ou do computador.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
@@ -294,6 +311,23 @@ export default function SkillsPanel({ projectId }: Props) {
           <Button variant="primary" size="small" leadingIcon={Plus} onClick={() => { setDraft(emptyDraft()); setFormError(""); }}>Nova skill</Button>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-caption-2-semibold uppercase tracking-wide text-text-tertiary">Jeff</span>
+        {jeffs.map((jeff) => (
+          <button
+            type="button"
+            key={jeff.id}
+            onClick={() => setSelectedAgent(jeff.id)}
+            className={cx(
+              "rounded-full border px-2.5 py-1 text-caption-1-regular",
+              agentId === jeff.id ? "border-accent-500 text-text-primary" : "border-border-button-default text-text-secondary",
+            )}
+          >
+            {jeff.name}
+          </button>
+        ))}
+      </div>
 
       {error ? <p role="alert" className="rounded-xl bg-status-rose-bg px-3 py-2 text-caption-1-regular text-status-rose-text">{error}</p> : null}
       {loading && !skills ? <p className="text-caption-1-regular text-text-tertiary">Carregando skills…</p> : null}
@@ -325,18 +359,26 @@ export default function SkillsPanel({ projectId }: Props) {
             />
           </div>
           {shownActive.map((skill) => (
-            <button key={skill.id} type="button" onClick={() => open(skill)} className="flex items-center gap-3 rounded-xl border border-border-button-default bg-background-primary-default px-3 py-2.5 text-start transition-colors hover:bg-background-primary-hover">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-500/10 text-accent-500">{skillIcon(skill)}</span>
-              <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-caption-1-semibold text-text-primary">{skill.name}</span>
-                  {skill.builtin ? <span className="shrink-0 rounded-full bg-accent-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent-600">Integrada</span> : null}
+            <div key={skill.id} className="flex items-center gap-3 rounded-xl border border-border-button-default bg-background-primary-default px-3 py-2.5">
+              <button type="button" onClick={() => open(skill)} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-500/10 text-accent-500">{skillIcon(skill)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-caption-1-semibold text-text-primary">{skill.name}</span>
+                    {skill.builtin ? <span className="shrink-0 rounded-full bg-accent-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-accent-600">Integrada</span> : null}
+                  </span>
+                  <span className="block truncate text-caption-2-regular text-text-tertiary">{skill.description}</span>
                 </span>
-                <span className="block truncate text-caption-2-regular text-text-tertiary">{skill.description}</span>
-                <span className="mt-0.5 block truncate text-caption-2-regular text-text-tertiary">{skillOrigin(skill)} · {skill.body.length.toLocaleString("pt-BR")} caracteres</span>
-              </span>
+              </button>
+              {skill.builtin ? (
+                <span className="shrink-0 text-caption-2-regular text-text-tertiary">Sempre</span>
+              ) : (
+                <Button size="small" variant={skill.agents.includes(agentId) ? "primary" : "ghost"} onClick={() => void toggleAgent(skill)}>
+                  {skill.agents.includes(agentId) ? "Neste Jeff" : "Atribuir"}
+                </Button>
+              )}
               <ChevronRight size={15} className="shrink-0 text-text-tertiary" />
-            </button>
+            </div>
           ))}
           {shownActive.length === 0 ? <p className="px-1 py-3 text-caption-1-regular text-text-tertiary">Nenhuma skill encontrada para “{query}”.</p> : null}
         </section>

@@ -78,6 +78,8 @@ export const skillApi = {
     request<SkillRecord>(`${root(project)}/${encodeURIComponent(id)}/restore`, post({ versionId })),
   local: (project: string) => request<LocalSkill[]>(`${root(project)}/local`),
   catalog: (project: string) => request<SuggestedSkill[]>(`${root(project)}/catalog`),
+  setAgent: (project: string, id: string, agentId: string, enabled: boolean) =>
+    request<{ id: string; agents: string[] }>(`${root(project)}/${encodeURIComponent(id)}/agents`, post({ agentId, enabled })),
   link: (project: string, source: string, agents: string[]) =>
     request<SkillRecord>(`${root(project)}/link`, post({ source, agents })),
 };

@@ -374,7 +374,7 @@ impl Runtime {
             .workspace
             .validate_root(std::path::Path::new(&project.root))?;
         let config = self.inner.ai.resolve(&agent.model).await?;
-        let skills = self.inner.skills.available().await?;
+        let skills = self.inner.skills.available_for(&agent.id).await?;
         let prompt = format!(
             "O servidor foi reiniciado durante esta execução. Verifique o estado atual do repo e continue a tarefa de onde parou. Não repita ações já concluídas.\n\nA mensagem original do usuário foi:\n{}\n\nSe o histórico da sessão já contém essa mensagem, não a trate como um novo pedido; apenas continue o trabalho.",
             item.prompt.trim()
@@ -736,7 +736,7 @@ impl Runtime {
                 .lock()
                 .unwrap()
                 .insert(run.id.clone(), token.clone());
-            let skills = self.inner.skills.available().await?;
+            let skills = self.inner.skills.available_for(&responder.id).await?;
             let ctx = RunContext {
                 run: run.clone(),
                 user_id: user,
@@ -2439,7 +2439,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                     &target,
                 )
                 .await?;
-            let skills = self.inner.skills.available().await?;
+            let skills = self.inner.skills.available_for(&target.id).await?;
             let ctx = RunContext {
                 run: run.clone(),
                 user_id: parent.user_id,

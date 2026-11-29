@@ -668,3 +668,23 @@ pub(super) async fn scoped_files(
     });
     Ok(Json(json!({"files": files})))
 }
+
+#[derive(Deserialize)]
+pub(super) struct SkillAgentInput {
+    agent_id: String,
+    enabled: bool,
+}
+
+pub(super) async fn set_skill_agent(
+    State(state): State<Arc<AppState>>,
+    Path((project, skill)): Path<(String, String)>,
+    Json(input): Json<SkillAgentInput>,
+) -> AppResult<Json<Value>> {
+    let _ = project;
+    let updated = state
+        .agents
+        .skills()
+        .set_agent(&skill, &input.agent_id, input.enabled)
+        .await?;
+    Ok(Json(json!({"id": updated.id, "agents": updated.agents})))
+}

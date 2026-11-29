@@ -218,11 +218,58 @@ impl Service {
             .collect())
     }
 
-    /// The managed skill with this name or id, when it is active.
+    /// Active skills assigned to one Jeff. Integrated skills are always there;
+    /// managed recipes only reach the agent that has them enabled.
+    pub async fn available_for(&self, agent_id: &str) -> AppResult<Vec<ManagedSkill>> {
+        Ok(self
+            .list()
+            .await?
+            .into_iter()
+            .filter(|skill| {
+                skill.state == "active"
+                    && (skill.builtin || skill.agents.iter().any(|item| item == agent_id))
+            })
+            .collect())
+    }
+
     pub async fn read(&self, name: &str) -> AppResult<Option<ManagedSkill>> {
         Ok(self.available().await?.into_iter().find(|skill| {
             skill.name.eq_ignore_ascii_case(name) || skill.id.eq_ignore_ascii_case(name)
         }))
+    }
+
+    pub async fn read_for(&self, name: &str, agent_id: &str) -> AppResult<Option<ManagedSkill>> {
+        Ok(self
+            .available_for(agent_id)
+            .await?
+            .into_iter()
+            .find(|skill| {
+                skill.name.eq_ignore_ascii_case(name) || skill.id.eq_ignore_ascii_case(name)
+            }))
+    }
+
+    /// Enables or disables one managed skill for a single Jeff.
+    pub async fn set_agent(
+        &self,
+        id: &str,
+        agent_id: &str,
+        enabled: bool,
+    ) -> AppResult<ManagedSkill> {
+        let mut skill = self.get(id).await?;
+        if skill.builtin {
+            return Ok(skill);
+        }
+        skill.agents.retain(|item| item != agent_id);
+        if enabled {
+            skill.agents.push(agent_id.to_string());
+        }
+        sqlx::query("UPDATE agent_skills SET agents=$1,updated_at=$2 WHERE id=$3")
+            .bind(json!(skill.agents).to_string())
+            .bind(now())
+            .bind(id)
+            .execute(self.0.pool())
+            .await?;
+        Ok(skill)
     }
 
     async fn keep(&self, skill: &ManagedSkill, by: &str) -> AppResult<()> {

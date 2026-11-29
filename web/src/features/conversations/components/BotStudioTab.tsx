@@ -3,8 +3,9 @@ import { ArrowDown, Bot, Globe2, Timer, X } from "@jeff/icons";
 import { PixelSpinner } from "@jeff/ui";
 import type { Project } from "../../../shared/api";
 import { ApiError } from "../../../shared/api";
-import { chatDisplayName, chatJeffs, sessionSubject, useChats } from "../store";
+import { chatDisplayName, chatJeffs, chatSessionTitle, sessionSubject, useChats, type JeffChat } from "../store";
 import { defaultModel, useAI } from "../../providers/store";
+import { useApp } from "../../../app/store";
 import { useJeffDrafts } from "../../agents/drafts";
 import { agentApi, isActive, type NativeMessage } from "../../agents/api";
 import { useAgentChat } from "../../agents/useAgentChat";
@@ -35,7 +36,8 @@ interface Props {
 
 export default function BotStudioTab({ project, conversationId, channelId, mobile = false, embedded = false, compact = false, headerControl }: Props) {
   const stored = useChats((s) => s.byProject[project.id]);
-  const chat = stored?.chats.find((item) => item.id === conversationId) ?? null;
+  const [threadId, setThreadId] = useState(conversationId);
+  const chat = stored?.chats.find((item) => item.id === threadId) ?? null;
   const jeffs = useMemo(() => chatJeffs(stored, conversationId), [stored?.jeffs, stored?.chats, conversationId]);
   const config = useAI((s) => s.config);
   const models = useAI((s) => s.models);
@@ -47,6 +49,10 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
   const [browserOpen, setBrowserOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  useEffect(() => {
+    setThreadId(conversationId);
+  }, [conversationId]);
+
   const draftKey = `${project.id}:dev:${chat?.id ?? "new"}`;
   const text = useJeffDrafts((s) => s.drafts[draftKey] ?? "");
   const setDraft = useJeffDrafts((s) => s.setDraft);
@@ -269,6 +275,44 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
   const browserUsed = Boolean(browserToolMessage);
   const browserAgents = jeffs.map((jeff) => ({ id: jeff.id, name: jeff.name }));
   const browserAgentId = browserToolMessage?.jeffId ?? jeffs[0]?.id;
+  const leadAgent = jeffs[0];
+  const threads: JeffChat[] = leadAgent && stored
+    ? stored.chats.filter((item) => item.participantIds?.includes(leadAgent.id))
+    : [];
+
+  function selectThread(id: string) {
+    setThreadId(id);
+    useChats.getState().setActiveChat(project.id, id);
+    useChats.getState().touchConversation(project.id, id);
+    useApp.getState().markChatNotificationsRead(id);
+  }
+
+  function newThread() {
+    if (!leadAgent) return;
+    const created = useChats.getState().createConversation(project.id, [leadAgent.id]);
+    if (created) selectThread(created.id);
+  }
+
+  function branchHere() {
+    if (!threadId || !stored || !leadAgent) return;
+    const created = useChats.getState().createConversation(project.id, [leadAgent.id], {
+      name: `${chatSessionTitle(stored, chat!)} (branch)`,
+    });
+    if (!created) return;
+    const messages = stored.messages
+      .filter((message) => message.chatId === threadId)
+      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    for (const message of messages) {
+      useChats.getState().addMessage(project.id, {
+        ...message,
+        id: `branch-${created.id}-${message.id}`,
+        chatId: created.id,
+        pending: false,
+      });
+    }
+    selectThread(created.id);
+  }
+
   const framed = !embedded;
   const chatView = <div className={cx("flex h-full min-h-0 w-full flex-1 gap-0 overflow-hidden", mobile && "m-devchat")} onPointerDown={unlockBotSound}>
     <section className={cx(
@@ -277,6 +321,27 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
     )}>
       {embedded && headerControl ? <div className="absolute end-2 top-2 z-20">{headerControl}</div> : null}
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {threads.length > 0 || leadAgent ? (
+          <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-separator-border px-2 py-1.5" role="tablist" aria-label="Threads desta conversa">
+            {threads.map((thread) => (
+              <button
+                type="button"
+                role="tab"
+                key={thread.id}
+                aria-selected={thread.id === threadId}
+                onClick={() => selectThread(thread.id)}
+                className={cx(
+                  "max-w-[180px] shrink-0 truncate rounded-full px-2.5 py-1 text-caption-1-regular",
+                  thread.id === threadId ? "bg-accent-500/15 text-text-primary" : "text-text-secondary hover:bg-background-secondary-hover",
+                )}
+              >
+                {chatSessionTitle(stored, thread)}
+              </button>
+            ))}
+            <button type="button" onClick={newThread} aria-label="Nova thread" title="Nova thread" className="shrink-0 rounded-full px-2 text-text-secondary hover:text-text-primary">+</button>
+            <button type="button" onClick={branchHere} aria-label="Branch daqui" title="Branch daqui" className="shrink-0 rounded-full px-2 text-text-secondary hover:text-text-primary">⑂</button>
+          </div>
+        ) : null}
         <div
           ref={scroller}
           data-jeff-scroller

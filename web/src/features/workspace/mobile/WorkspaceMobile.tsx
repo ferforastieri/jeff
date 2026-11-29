@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../../../app/store";
 import {
+  FolderOpen,
   Home,
   MessageSquare,
   Rows3,
@@ -29,11 +30,11 @@ import { CategoryGlyph } from "../WorkspaceGlyph";
 import HomeDashboard from "../HomeDashboard";
 import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
+import AgentFilesScreen from "../AgentFilesScreen";
 import WorkspaceSearch from "../WorkspaceSearch";
 import ConversasScreen, { type MobileTeamMember } from "./ConversasScreen";
 import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
-import ThreadStrip from "../../conversations/components/ThreadStrip";
 import AlertsScreen from "./AlertsScreen";
 import YouScreen from "./YouScreen";
 import ChannelDevMobile from "./ChannelDevMobile";
@@ -43,7 +44,7 @@ import { MobileEmpty, MobileWorkspaceButton } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
 
 export type MobileTab = "home" | "conversas" | "alertas" | "voce";
-type MobilePane = "root" | "chat" | "tasks" | "calendar" | "settings" | "search";
+type MobilePane = "root" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings" | "search";
 
 interface Props {
   status: OnboardingStatus;
@@ -90,7 +91,7 @@ interface Props {
   onConnectAI: () => void;
   onAgentUpdated: (agent: Principal) => void;
   onOpenNotification: (notification: AppNotification) => void;
-  onView: (view: "home" | "chat" | "tasks" | "calendar" | "settings") => void;
+  onView: (view: "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings") => void;
   onInvite: () => void;
 }
 
@@ -98,6 +99,7 @@ const SEARCH_VIEWS: { id: string; label: string; icon: IconName }[] = [
   { id: "home", label: "Início", icon: "home" },
   { id: "tasks", label: "Tarefas", icon: "checks" },
   { id: "calendar", label: "Calendário", icon: "calendar" },
+  { id: "agentfiles", label: "Arquivos", icon: "file" },
 ];
 
 const SECTION_LABEL: Record<Section, string> = {
@@ -314,7 +316,7 @@ export default function WorkspaceMobile(props: Props) {
     setDrawerOpen(false);
   }
 
-  function openTool(view: "tasks" | "calendar") {
+  function openTool(view: "tasks" | "calendar" | "agentfiles") {
     onView(view);
     setPane(view);
     setDrawerOpen(false);
@@ -395,22 +397,6 @@ export default function WorkspaceMobile(props: Props) {
     } finally {
       setChannelDevBusy(false);
     }
-  }
-
-  function selectThread(chatId: string | null) {
-    if (!chatId) {
-      resetToChannel();
-      return;
-    }
-    const projectId = channelDevProjectId;
-    if (!projectId) return;
-    useChats.getState().setActiveChat(projectId, chatId);
-    useChats.getState().touchConversation(projectId, chatId);
-    useApp.getState().markChatNotificationsRead(chatId);
-    setChannelDevTarget({ chatId });
-    setActiveThreadId(chatId);
-    setPane("chat");
-    setDrawerOpen(false);
   }
 
   function resetToChannel() {
@@ -585,6 +571,7 @@ export default function WorkspaceMobile(props: Props) {
         drawerRow("conversas", "Conversas", <MessageSquare className="m-drawer__glyph" />, () => selectTab("conversas"), { active: (pane === "root" || pane === "chat") && tab === "conversas", badge: roomUnread }),
         drawerRow("alertas", "Alertas", <JeffBell className="m-drawer__glyph" />, () => selectTab("alertas"), { active: pane === "root" && tab === "alertas", badge: unread }),
         drawerRow("tasks", "Tarefas", <Rows3 className="m-drawer__glyph" />, () => openTool("tasks"), { active: pane === "tasks" }),
+        drawerRow("agentfiles", "Arquivos", <FolderOpen className="m-drawer__glyph" />, () => openTool("agentfiles"), { active: pane === "agentfiles" }),
         drawerRow("calendar", "Calendário", <Timer className="m-drawer__glyph" />, () => openTool("calendar"), { active: pane === "calendar" }),
       ],
     },
@@ -723,13 +710,6 @@ export default function WorkspaceMobile(props: Props) {
     );
     return (
       <>
-        {channelDevProjectId ? (
-          <ThreadStrip
-            projectId={channelDevProjectId}
-            selectedChatId={activeThreadId !== null ? channelDevTarget?.chatId ?? useChats.getState().byProject[channelDevProjectId]?.activeChatId ?? null : null}
-            onSelect={selectThread}
-          />
-        ) : null}
         <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
         <button
           type="button"
@@ -943,7 +923,7 @@ export default function WorkspaceMobile(props: Props) {
                 if (view === "home") {
                   setTab("home");
                   onView("home");
-                } else if (view === "tasks" || view === "calendar") {
+                } else if (view === "tasks" || view === "calendar" || view === "agentfiles") {
                   openTool(view);
                 }
               }}
@@ -960,9 +940,12 @@ export default function WorkspaceMobile(props: Props) {
     const titles: Record<Exclude<MobilePane, "root" | "chat" | "settings" | "search" | "dev">, string> = {
       tasks: "Tarefas",
       calendar: "Calendário",
+      agentfiles: "Arquivos",
         };
     const body =
-      pane === "tasks" ? (
+      pane === "agentfiles" ? (
+        <AgentFilesScreen projectId={boardProject.id} />
+      ) : pane === "tasks" ? (
         <Board
           project={boardProject}
           people={people.size ? [...people.values()] : []}
