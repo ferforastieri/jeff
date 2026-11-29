@@ -345,9 +345,13 @@ export const useApp = create<AppState>((set, get) => ({
           ? { ...normalized, id: local.id, read: local.read || item.read }
           : normalized;
       });
-      const pending = state.notifications.filter(
-        (item) => !item.notificationId && Date.now() - item.createdAt < 60_000,
-      );
+      const serverKeys = new Set(items.map((item) => item.notificationId || item.id));
+      const pending = state.notifications.filter((item) => {
+        if (!serverKeys.has(item.notificationId || item.id)) {
+          return Boolean(item.notificationId?.startsWith("update:")) || Date.now() - item.createdAt < 60_000;
+        }
+        return false;
+      });
       const seen = new Set<string>();
       const next = [...merged, ...pending]
         .filter((item) => {

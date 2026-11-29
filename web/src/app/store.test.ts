@@ -40,6 +40,18 @@ describe("workbench store", () => {
     expect(useApp.getState().terminalIds).toEqual({ p1: "t1", p2: "t2" });
   });
 
+  it("keeps a local update notification when the server inbox does not have it", () => {
+    useApp.getState().addNotification({
+      kind: "aviso",
+      title: "Jeff v1.36.0 disponível",
+      body: "Clique para atualizar o Jeff.",
+      notificationId: "update:v1.36.0",
+    });
+    useApp.getState().markAllNotificationsRead();
+    useApp.getState().hydrateNotifications([]);
+    expect(useApp.getState().notifications.map((item) => item.notificationId)).toContain("update:v1.36.0");
+  });
+
   it("keeps every open project", () => {
     useApp.setState({ openProjectIds: [], activeProjectId: null });
     for (let index = 0; index < 8; index += 1) {
