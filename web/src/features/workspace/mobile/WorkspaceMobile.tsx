@@ -180,7 +180,7 @@ export default function WorkspaceMobile(props: Props) {
   const [channelDevProjectId, setChannelDevProjectId] = useState<string | null>(null);
   const [channelDevRepoPath, setChannelDevRepoPath] = useState<string | null>(null);
   const [channelDevTarget, setChannelDevTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
-  const [messageMode, setMessageMode] = useState<"channel" | "sessions">("channel");
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [channelDevBusy, setChannelDevBusy] = useState(false);
   const [projectLayout, setProjectLayout] = useState<{ sidebar?: string; terminalOpen?: boolean } | null>(null);
   const [layoutReady, setLayoutReady] = useState(false);
@@ -254,9 +254,9 @@ export default function WorkspaceMobile(props: Props) {
       setChannelDevTool(null);
       return true;
     }
-    if (messageMode === "sessions") {
+    if (activeThreadId !== null) {
       if (channelSessionsBack.current?.()) return true;
-      changeMessageMode("channel");
+      resetToChannel();
       return true;
     }
     if (pane !== "root") {
@@ -302,11 +302,9 @@ export default function WorkspaceMobile(props: Props) {
     resetChannelDev();
     setChannelDevTarget(null);
     loadedModeRoom.current = room.id;
-    const mode = savedChannelMode(room);
-    localStorage.setItem(channelModeKey(room.id), mode);
-    setMessageMode(mode);
+    setActiveThreadId(null);
+    setChannelDevTarget(null);
     if (room.kind === "room" && room.repos.length > 0) setChannelDevRepoPath(room.repos[0]);
-    if (mode === "sessions") void openChannelSessions(room);
   }
 
   async function openAgent(bot: Principal) {
@@ -381,7 +379,7 @@ export default function WorkspaceMobile(props: Props) {
   }
 
   /** Private sessions are part of Mensagens and only for dev people. */
-  async function openChannelSessions(
+  async function openThread(
     room: Room | null = selectedRoom,
     repoPath?: string,
     target: { chatId?: string; botId?: string } | null = null,
@@ -390,34 +388,24 @@ export default function WorkspaceMobile(props: Props) {
     setChannelDevBusy(true);
     try {
       await resolveChannelProject(room, repoPath);
-      localStorage.setItem(channelModeKey(room.id), "sessions");
       setChannelDevTool(null);
       setChannelDevTarget(target);
-      setMessageMode("sessions");
+      setActiveThreadId(target?.chatId ?? null);
       setPane("chat");
       setDrawerOpen(false);
     } catch (cause) {
       useApp.getState().notify(
         "error",
-        cause instanceof Error ? cause.message : "Não foi possível abrir as sessões do canal.",
+        cause instanceof Error ? cause.message : "Não foi possível abrir a conversa do canal.",
       );
     } finally {
       setChannelDevBusy(false);
     }
   }
 
-  function channelModeKey(roomId: string): string {
-    return `jeff:channel-mode:${roomId}`;
-  }
-
-  function savedChannelMode(room: Room): "channel" | "sessions" {
-    if (!status.devMode || room.kind !== "room" || room.repos.length === 0) return "channel";
-    return localStorage.getItem(channelModeKey(room.id)) === "sessions" ? "sessions" : "channel";
-  }
-
   function selectThread(chatId: string | null) {
     if (!chatId) {
-      changeMessageMode("channel");
+      resetToChannel();
       return;
     }
     const projectId = channelDevProjectId;
@@ -426,31 +414,16 @@ export default function WorkspaceMobile(props: Props) {
     useChats.getState().touchConversation(projectId, chatId);
     useApp.getState().markChatNotificationsRead(chatId);
     setChannelDevTarget({ chatId });
-    setMessageMode("sessions");
+    setActiveThreadId(chatId);
     setPane("chat");
     setDrawerOpen(false);
   }
 
-  function changeMessageMode(mode: "channel" | "sessions") {
-    if (selectedRoom) localStorage.setItem(channelModeKey(selectedRoom.id), mode);
-    if (mode === "sessions") {
-      void openChannelSessions();
-      return;
-    }
-    setMessageMode("channel");
+  function resetToChannel() {
+    setActiveThreadId(null);
     setChannelDevTool(null);
     setChannelDevTarget(null);
   }
-
-  useEffect(() => {
-    const room = selectedRoom;
-    if (!room || room.kind !== "room" || loadedModeRoom.current === room.id) return;
-    loadedModeRoom.current = room.id;
-    const mode = savedChannelMode(room);
-    localStorage.setItem(channelModeKey(room.id), mode);
-    setMessageMode(mode);
-    if (mode === "sessions") void openChannelSessions(room);
-  }, [selectedRoom?.id]);
 
   // A native push opened the app: land on the room, or on the exact dev chat.
   useEffect(() => {
@@ -477,7 +450,7 @@ export default function WorkspaceMobile(props: Props) {
           const target = rooms.find((item) => item.kind === "room" && item.repos.includes(project.root));
           if (!target) return;
           openRoom(target);
-          await openChannelSessions(target, project.root, { chatId: detail.chatId, botId: detail.botId });
+          await openThread(target, project.root, { chatId: detail.chatId, botId: detail.botId });
         })();
       }
     };
@@ -761,16 +734,16 @@ export default function WorkspaceMobile(props: Props) {
         {channelDevProjectId ? (
           <ThreadStrip
             projectId={channelDevProjectId}
-            selectedChatId={messageMode === "sessions" ? channelDevTarget?.chatId ?? useChats.getState().byProject[channelDevProjectId]?.activeChatId ?? null : null}
+            selectedChatId={activeThreadId !== null ? channelDevTarget?.chatId ?? useChats.getState().byProject[channelDevProjectId]?.activeChatId ?? null : null}
             onSelect={selectThread}
           />
         ) : null}
         <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
         <button
           type="button"
-          className={`m-view-tab${messageMode === "channel" ? " is-active" : ""}`}
-          aria-pressed={messageMode === "channel"}
-          onClick={() => changeMessageMode("channel")}
+          className={`m-view-tab${activeThreadId === null ? " is-active" : ""}`}
+          aria-pressed={activeThreadId === null}
+          onClick={() => resetToChannel()}
         >
           <Icon name="message" size={16} />
           <span>Canal</span>
@@ -808,7 +781,7 @@ export default function WorkspaceMobile(props: Props) {
                 if (path === repo) return;
                 setChannelDevRepoPath(path);
                 setChannelDevProjectId(null);
-                if (messageMode === "sessions") void openChannelSessions(selectedRoom, path);
+                if (activeThreadId !== null) void openThread(selectedRoom, path);
               }}
               options={selectedRoom.repos.map((path) => ({
                 value: path,
@@ -837,7 +810,7 @@ export default function WorkspaceMobile(props: Props) {
         return (
           <div className="m-screen">
             <MobileScreenHeader title="Abrindo…" onBack={() => setChannelDevTool(null)} backLabel="Voltar ao canal" />
-            <MobileEmpty title="Carregando o projeto">Buscando abas e sessões do repositório.</MobileEmpty>
+            <MobileEmpty title="Carregando o projeto">Buscando as conversas do repositório.</MobileEmpty>
           </div>
         );
       }
@@ -859,12 +832,12 @@ export default function WorkspaceMobile(props: Props) {
           </div>
         );
       }
-      if (messageMode === "sessions") {
+      if (activeThreadId !== null) {
         const project = projects.find((item) => item.id === channelDevProjectId);
         if (!project || !layoutReady) {
           return (
             <div className="m-screen">
-              <MobileScreenHeader title="Threads" onBack={() => changeMessageMode("channel")} backLabel="Voltar ao canal" />
+              <MobileScreenHeader title="Threads" onBack={() => resetToChannel()} backLabel="Voltar ao canal" />
               <MobileEmpty title="Abrindo…">Carregando as threads do repo.</MobileEmpty>
             </div>
           );
@@ -879,8 +852,9 @@ export default function WorkspaceMobile(props: Props) {
             }
             initialChatId={channelDevTarget?.chatId}
             initialBotId={channelDevTarget?.botId}
-            onBack={() => changeMessageMode("channel")}
+            onBack={() => resetToChannel()}
             onBackRef={channelSessionsBack}
+            channelId={selectedRoom?.id}
             viewTabs={channelViewTabs()}
           />
         );

@@ -367,6 +367,7 @@ impl AppState {
             &config.firebase_project,
         );
         let events = EventHub::new();
+        crate::features::agents::codegraph_sync::spawn(store.clone(), events.subscribe());
         let agents = AgentRuntime::new(
             store.clone(),
             AgentTools {

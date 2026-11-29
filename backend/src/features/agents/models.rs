@@ -53,6 +53,9 @@ pub struct RunInput {
     pub chat_id: String,
     #[serde(default)]
     pub chat_description: String,
+    /// Room/channel that owns this conversation, when it came from a channel.
+    #[serde(default)]
+    pub channel_id: String,
     pub agent_id: String,
     pub text: String,
     #[serde(default)]
@@ -118,6 +121,8 @@ pub struct RunContext {
     /// into the prompt; the body is read on demand through `jeff_read_skill`.
     pub skills: Vec<super::skill_service::ManagedSkill>,
     pub chat_description: String,
+    /// Room/channel scope for shared channel memory (empty outside a room).
+    pub channel_id: String,
     pub depth: usize,
     /// A second responder chosen by the router. Its copy of the user message
     /// stays hidden in the UI; the primary responder owns the visible bubble.

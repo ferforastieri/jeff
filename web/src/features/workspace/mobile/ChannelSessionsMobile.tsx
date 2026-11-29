@@ -21,6 +21,7 @@ interface Props {
   initialBotId?: string | null;
   onBack: () => void;
   onBackRef: { current: (() => boolean) | null };
+  channelId?: string;
   viewTabs?: ReactNode;
 }
 
@@ -30,6 +31,7 @@ export default function ChannelSessionsMobile({
   category,
   initialChatId,
   initialBotId,
+  channelId,
   onBack,
   onBackRef,
   viewTabs,
@@ -87,7 +89,7 @@ export default function ChannelSessionsMobile({
       <div className="m-screen">
         <MobileScreenHeader
           onBack={() => setChatId(null)}
-          backLabel="Voltar às sessões"
+          backLabel="Voltar ao canal"
           lead={<span className="m-devface"><BrandGlyph size={22} /></span>}
           title={chat?.name?.trim() || "Nova tarefa"}
           subtitle={project.name}
@@ -98,6 +100,7 @@ export default function ChannelSessionsMobile({
             key={chatId}
             project={project}
             conversationId={chatId}
+            channelId={channelId}
             mobile
           />
         ) : (

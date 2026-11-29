@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod channel_memory;
 pub mod cli;
+pub mod codegraph_sync;
 pub mod context;
 pub mod engines;
 pub mod event;

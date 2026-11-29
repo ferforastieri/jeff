@@ -49,7 +49,7 @@ interface Props {
   onOpenAgent: (agent: Principal) => void;
   onOpenMember: (user: User) => void;
   renderFace: (principal: Principal | null | undefined, size?: number) => ReactNode;
-  /** The Canal/Sessões and tool tabs under the channel name. */
+  /** The Canal/Threads and tool tabs under the channel name. */
   viewTabs?: ReactNode;
 }
 

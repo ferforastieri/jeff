@@ -88,7 +88,7 @@ export default function BotsSidebar({ project, headerControl, headerActions, onS
   // The harness owns the session list and the title it generates. Local chats
   // the harness does not know are drafts, not sessions, so they stay out.
   const sessions = useMemo(() => {
-    // In the in-place Mensagens → Sessões view, drafts are real sessions too.
+    // In the in-place conversation view, drafts are real sessions too.
     if (onOpenChat || !harness) return allSessions;
     const byChat = new Map(allSessions.map((session) => [session.chat.id, session]));
     return harness.flatMap((item) => {
@@ -134,7 +134,7 @@ export default function BotsSidebar({ project, headerControl, headerActions, onS
           sessions.length > 0 ? (
             <span
               className="rounded-full bg-background-tertiary-default px-1.5 text-caption-2-regular text-text-tertiary"
-              title={sessions.length === 1 ? "1 sessão" : `${sessions.length} sessões`}
+              title={sessions.length === 1 ? "1 thread" : `${sessions.length} threads`}
             >
               {sessions.length}
             </span>
@@ -175,7 +175,7 @@ export default function BotsSidebar({ project, headerControl, headerActions, onS
           </button>
         ) : null}
         {sessions.length > 0 ? (
-          <ul className="flex flex-col gap-0.5" aria-label="Sessões">
+          <ul className="flex flex-col gap-0.5" aria-label="Threads">
             {sessions.map((session) => (
               <li key={session.chat.id}>
                 <SessionRow

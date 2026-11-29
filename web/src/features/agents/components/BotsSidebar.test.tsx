@@ -65,7 +65,7 @@ describe("BotsSidebar", () => {
 
     expect(screen.getByRole("button", { name: "Nova tarefa" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Abrir sessão" })).not.toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Sessões" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Threads" })).toBeInTheDocument();
     expect(screen.getByText("Ajustar o build")).toBeInTheDocument();
     expect(screen.getByText("Revisar login")).toBeInTheDocument();
     expect(screen.getByLabelText("Resposta não lida")).toBeInTheDocument();

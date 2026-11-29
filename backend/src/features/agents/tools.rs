@@ -215,6 +215,10 @@ pub async fn codegraph_index(root: &Path) -> AppResult<Value> {
     Ok(result)
 }
 
+pub async fn codegraph_sync_cli(root: &Path) -> AppResult<Value> {
+    codegraph_call(root, &["sync"], 300).await
+}
+
 pub async fn codegraph_sync(root: &Path) -> AppResult<Value> {
     codegraph_ensure(root).await?;
     let result = codegraph_call(root, &["sync"], 300).await?;

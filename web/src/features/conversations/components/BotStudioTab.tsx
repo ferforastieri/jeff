@@ -25,13 +25,14 @@ const AgentTerminalPanel = lazy(() => import("./AgentTerminalPanel"));
 interface Props {
   project: Project;
   conversationId: string;
+  channelId?: string;
   mobile?: boolean;
   embedded?: boolean;
   compact?: boolean;
   headerControl?: ReactNode;
 }
 
-export default function BotStudioTab({ project, conversationId, mobile = false, embedded = false, compact = false, headerControl }: Props) {
+export default function BotStudioTab({ project, conversationId, channelId, mobile = false, embedded = false, compact = false, headerControl }: Props) {
   const stored = useChats((s) => s.byProject[project.id]);
   const chat = stored?.chats.find((item) => item.id === conversationId) ?? null;
   const jeffs = useMemo(() => chatJeffs(stored, conversationId), [stored?.jeffs, stored?.chats, conversationId]);
@@ -176,6 +177,7 @@ export default function BotStudioTab({ project, conversationId, mobile = false, 
       await agentApi.start(project.id, {
         requestId,
         chatId: chat.id,
+          channelId,
         agentId: "router",
         text: value,
         agents: jeffs.map((jeff) => ({
@@ -184,6 +186,7 @@ export default function BotStudioTab({ project, conversationId, mobile = false, 
           effort: settings[jeff.id]?.effort ?? jeff.effort,
           engine: settings[jeff.id]?.engine || jeff.engine || "opencode",
           chatId: chat.id,
+          channelId,
         })),
         attachments,
       });

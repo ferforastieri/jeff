@@ -394,6 +394,7 @@ impl Runtime {
             roster: vec![agent.clone()],
             skills,
             chat_description: String::new(),
+            channel_id: String::new(),
             depth: 0,
             secondary: false,
             routed: vec![agent.id.clone()],
@@ -591,6 +592,7 @@ impl Runtime {
             request_id,
             chat_id,
             chat_description,
+            channel_id,
             text,
             agent_id,
             session_id,
@@ -744,6 +746,7 @@ impl Runtime {
                 roster: roster.clone(),
                 skills,
                 chat_description: chat_description.clone(),
+                channel_id: channel_id.clone(),
                 depth: 0,
                 secondary: !primary_responder,
                 routed: routed_ids.clone(),
@@ -2202,29 +2205,29 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                         ).await.map(|_| json!({"ok": true}))
                     } else if name == "pin_message" {
                         super::thread_state::pin_message(
-                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, if ctx.channel_id.trim().is_empty() { &ctx.run.chat_id } else { &ctx.channel_id },
                             args["messageId"].as_str().unwrap_or(""), "agent",
                         ).await.map(|_| json!({"ok": true}))
                     } else if name == "unpin_message" {
                         super::thread_state::unpin_message(
-                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, if ctx.channel_id.trim().is_empty() { &ctx.run.chat_id } else { &ctx.channel_id },
                             args["messageId"].as_str().unwrap_or(""), "agent",
                         ).await.map(|_| json!({"ok": true}))
                     } else if name == "review_memories" {
                         self.review_memories(ctx).await
                     } else if name == "channel_remember" {
                         crate::features::agents::channel_memory::remember(
-                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, if ctx.channel_id.trim().is_empty() { &ctx.run.chat_id } else { &ctx.channel_id },
                             args["text"].as_str().unwrap_or(""), "agent",
                         ).await.map(|id| json!({"id": id, "saved": true}))
                     } else if name == "channel_memories" {
                         let facts = crate::features::agents::channel_memory::list(
-                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, if ctx.channel_id.trim().is_empty() { &ctx.run.chat_id } else { &ctx.channel_id },
                         ).await?;
                         Ok(json!({"facts": facts}))
                     } else if name == "channel_forget" {
                         crate::features::agents::channel_memory::forget(
-                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, &ctx.run.chat_id,
+                            &self.inner.tools.store, ctx.user_id, &ctx.project_id, if ctx.channel_id.trim().is_empty() { &ctx.run.chat_id } else { &ctx.channel_id },
                             args["id"].as_str().unwrap_or(""), "agent",
                         ).await.map(|_| json!({"ok": true}))
                     } else if name == "wiki_fact" {
@@ -2273,18 +2276,19 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                             &self.inner.tools.http, &self.inner.tools.store,
                             args["url"].as_str().unwrap_or(""),
                         ).await
-                    } else if name == "codebase_index" {
-                        super::tools::codegraph_index(&ctx.root).await
-                    } else if name == "codebase_sync" {
-                        super::tools::codegraph_sync(&ctx.root).await
-                    } else if name == "codebase_explore" {
-                        super::tools::codegraph_run(&ctx.root, &["explore", args["query"].as_str().unwrap_or("")]).await
-                    } else if name == "codebase_query" {
-                        super::tools::codegraph_run(&ctx.root, &["query", args["query"].as_str().unwrap_or(""), "--json"]).await
-                    } else if name == "codebase_impact" {
-                        super::tools::codegraph_run(&ctx.root, &["impact", args["symbol"].as_str().unwrap_or(""), "--json"]).await
-                    } else if name == "codebase_status" {
-                        super::tools::codegraph_run(&ctx.root, &["status", "--json"]).await
+                    } else if name.starts_with("codebase_") {
+                        crate::features::agents::codegraph_sync::sync_if_needed(
+                            &self.inner.tools.store, &ctx.root, &ctx.project_id,
+                        ).await;
+                        match name {
+                            "codebase_explore" => super::tools::codegraph_run(&ctx.root, &["explore", args["query"].as_str().unwrap_or("")]).await,
+                            "codebase_query" => super::tools::codegraph_run(&ctx.root, &["query", args["query"].as_str().unwrap_or(""), "--json"]).await,
+                            "codebase_impact" => super::tools::codegraph_run(&ctx.root, &["impact", args["symbol"].as_str().unwrap_or(""), "--json"]).await,
+                            "codebase_status" => super::tools::codegraph_run(&ctx.root, &["status", "--json"]).await,
+                            "codebase_index" => super::tools::codegraph_index(&ctx.root).await,
+                            "codebase_sync" => super::tools::codegraph_sync(&ctx.root).await,
+                            _ => Err(bad_request("ferramenta de código desconhecida")),
+                        }
                     } else {
                         self.inner.tools.execute(ctx, name, &args).await
                     }
@@ -2444,6 +2448,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                 roster: parent.roster.clone(),
                 skills,
                 chat_description: parent.chat_description.clone(),
+                channel_id: parent.channel_id.clone(),
                 depth: parent.depth + 1,
                 secondary: false,
                 routed: parent.routed.clone(),

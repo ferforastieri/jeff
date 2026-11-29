@@ -91,7 +91,7 @@ export default function Tabs() {
     if (tab.kind !== "ai" || !tab.chatId) return;
     const ok = await confirm({
       title: "Apagar conversa?",
-      message: "As mensagens e as sessões desta tarefa serão removidas. Os Jeffs continuam no repo.",
+      message: "As mensagens e as threads desta tarefa serão removidas. Os Jeffs continuam no repo.",
       confirmLabel: "Apagar conversa",
       danger: true,
     });

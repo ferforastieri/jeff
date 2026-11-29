@@ -709,3 +709,11 @@ CREATE TABLE IF NOT EXISTS channel_memories (
 );
 CREATE INDEX IF NOT EXISTS channel_memories_scope
     ON channel_memories(user_id, project_id, chat_id, updated_at DESC);
+
+-- Dirty flag for CodeGraph indexes, set by the project file watcher.
+CREATE TABLE IF NOT EXISTS codegraph_sync_state (
+    project_id TEXT PRIMARY KEY,
+    dirty INTEGER NOT NULL DEFAULT 1,
+    last_event INTEGER NOT NULL DEFAULT 0,
+    last_sync INTEGER NOT NULL DEFAULT 0
+);

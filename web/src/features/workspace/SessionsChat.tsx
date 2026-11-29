@@ -11,10 +11,11 @@ interface Props {
   ready: boolean;
   initialChatId?: string | null;
   initialBotId?: string | null;
+  channelId?: string;
 }
 
 /** The conversation thread view: the selected private thread. */
-export default function SessionsChat({ project, ready, initialChatId, initialBotId }: Props) {
+export default function SessionsChat({ project, ready, initialChatId, initialBotId, channelId }: Props) {
   const chats = useChats((state) => state.byProject[project.id]);
   const activeChatId = chats?.activeChatId ?? null;
   const openedTarget = useRef<string | null>(null);
@@ -35,7 +36,7 @@ export default function SessionsChat({ project, ready, initialChatId, initialBot
   if (!ready) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-caption-1-regular text-text-tertiary">
-        <PixelSpinner size={16} /> Carregando sessões…
+        <PixelSpinner size={16} /> Carregando conversa…
       </div>
     );
   }
@@ -54,5 +55,5 @@ export default function SessionsChat({ project, ready, initialChatId, initialBot
     );
   }
 
-  return <BotStudioTab key={activeChatId} project={project} conversationId={activeChatId} embedded />;
+  return <BotStudioTab key={activeChatId} project={project} conversationId={activeChatId} channelId={channelId} embedded />;
 }
