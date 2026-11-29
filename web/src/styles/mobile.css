@@ -1531,6 +1531,22 @@
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+.m-alert__type {
+  margin-inline-end: 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-family: var(--default-mono-font-family, monospace);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.m-alert__type[data-kind="push"] {
+  border-color: var(--agent);
+  color: var(--agent);
+}
 
 .m-alert__body {
   display: -webkit-box;

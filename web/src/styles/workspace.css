@@ -2616,6 +2616,22 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
 .notification-row[data-unread] .notification-row__title {
   font-weight: 650;
 }
+.notification-row__type {
+  margin-inline-end: 6px;
+  border: 1px solid var(--border, #3a3a3a);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--muted, #a3a39e);
+  font-family: var(--default-mono-font-family, monospace);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.notification-row__type[data-kind="push"] {
+  border-color: var(--agent, #5aa8ff);
+  color: var(--agent, #5aa8ff);
+}
 
 .notification-row__body {
   display: -webkit-box;

@@ -11,7 +11,7 @@ describe("workbench store", () => {
       tabs: [],
       activeTabId: null,
       terminalIds: {},
-      toasts: [],
+      notifications: [],
     });
   });
 

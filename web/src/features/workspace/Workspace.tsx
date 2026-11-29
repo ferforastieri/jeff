@@ -65,7 +65,6 @@ import NotificationBell from "../notifications/components/NotificationBell";
 import { useNotificationStream } from "../notifications/stream";
 import { useJeffDrafts } from "../agents/drafts";
 import { ThemeToggle } from "../../shared/ui/ThemeToggle";
-import Toasts from "../notifications/components/Toasts";
 import { useIsMobile } from "../../shared/ui/useIsMobile";
 import WorkspaceMobile from "./mobile/WorkspaceMobile";
 import ChannelEditDialog from "./ChannelEditDialog";
@@ -2320,7 +2319,6 @@ export default function Workspace({ status }: Props) {
       </>
       )}
 
-      <Toasts />
 
       <Dialog
         open={channelOpen}

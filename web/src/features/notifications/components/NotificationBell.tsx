@@ -48,6 +48,8 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
   }, [open, hydrate]);
 
   function show(next: boolean) {
+    // Opening the inbox reads everything: no "mark all" button is needed.
+    if (next) markAll();
     setOpen(next);
     if (!next) setView("list");
   }
@@ -55,6 +57,10 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
   function openNotification(notification: AppNotification) {
     markRead(notification.id);
     setOpen(false);
+    if (notification.notificationId?.startsWith("update:")) {
+      window.dispatchEvent(new Event("jeff:run-update"));
+      return;
+    }
     if (onOpenNotification) {
       onOpenNotification(notification);
       return;
@@ -157,17 +163,6 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
               </li>
             ))}
           </ul>
-          {unread > 0 ? (
-            <footer className="notification-menu__foot">
-              <button
-                type="button"
-                className="ac-link ac-link--action"
-                onClick={() => markAll()}
-              >
-                Marcar todas como lidas
-              </button>
-            </footer>
-          ) : null}
         </>
       )}
     </Popover>

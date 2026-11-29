@@ -89,7 +89,7 @@ describe("useNotificationStream", () => {
 
     expect(useApp.getState().notifications).toHaveLength(1);
     expect(useApp.getState().notifications[0]).toMatchObject({
-      kind: "ai",
+      kind: "push",
       projectId: "p1",
       chatId: "c1",
       notificationId: "n1",
@@ -114,7 +114,7 @@ describe("useNotificationStream", () => {
 
     expect(useApp.getState().notifications).toHaveLength(1);
     expect(useApp.getState().notifications[0]).toMatchObject({
-      kind: "system",
+      kind: "push",
       roomId: "r1",
       notificationId: "n2",
       title: "Beto respondeu em #eng",

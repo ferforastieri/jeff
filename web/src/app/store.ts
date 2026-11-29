@@ -48,15 +48,9 @@ export interface AiMessage {
   durationMs?: number;
 }
 
-interface Toast {
-  id: number;
-  kind: "info" | "success" | "error";
-  message: string;
-}
-
 export interface AppNotification {
   id: string;
-  kind: "ai" | "system";
+  kind: "ai" | "system" | "push" | "aviso";
   title: string;
   body: string;
   createdAt: number;
@@ -168,7 +162,6 @@ interface AppState {
   mobileScreen: MobileScreen;
   terminalOpen: boolean;
   terminalIds: Record<string, string>;
-  toasts: Toast[];
   notifications: AppNotification[];
   workspaceTimezone: string;
   setUser: (user: User | null) => void;
@@ -189,8 +182,7 @@ interface AppState {
   setTerminalOpen: (open: boolean) => void;
   toggleTerminal: () => void;
   setTerminalId: (projectId: string, terminalId: string) => void;
-  notify: (kind: Toast["kind"], message: string) => void;
-  dismissToast: (id: number) => void;
+  notify: (kind: "info" | "success" | "error", message: string) => void;
   addNotification: (notification: NewNotification) => boolean;
   /** Merge the notifications persisted on the server. */
   hydrateNotifications: (items: AppNotification[]) => void;
@@ -213,7 +205,6 @@ export const useApp = create<AppState>((set, get) => ({
   mobileScreen: "bots",
   terminalOpen: initialTerminalOpen,
   terminalIds: {},
-  toasts: [],
   notifications: readNotifications(),
   workspaceTimezone: (() => {
     try {
@@ -332,12 +323,12 @@ export const useApp = create<AppState>((set, get) => ({
   setTerminalId: (projectId, terminalId) =>
     set((state) => ({ terminalIds: { ...state.terminalIds, [projectId]: terminalId } })),
   notify: (kind, message) => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    set((state) => ({ toasts: [...state.toasts, { id, kind, message }] }));
-    window.setTimeout(() => get().dismissToast(id), 5000);
+    get().addNotification({
+      kind: "aviso",
+      title: kind === "error" ? "Erro" : kind === "success" ? "Concluído" : "Aviso",
+      body: message,
+    });
   },
-  dismissToast: (id) =>
-    set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) })),
   hydrateNotifications: (items) =>
     set((state) => {
       // The server list is authoritative (it is what every other device sees),
@@ -349,9 +340,10 @@ export const useApp = create<AppState>((set, get) => ({
       }
       const merged = items.map((item) => {
         const local = item.notificationId ? previous.get(item.notificationId) : undefined;
+        const normalized = { ...item, kind: item.kind === "ai" || item.kind === "system" ? "push" : item.kind };
         return local
-          ? { ...item, id: local.id, read: local.read || item.read }
-          : item;
+          ? { ...normalized, id: local.id, read: local.read || item.read }
+          : normalized;
       });
       const pending = state.notifications.filter(
         (item) => !item.notificationId && Date.now() - item.createdAt < 60_000,

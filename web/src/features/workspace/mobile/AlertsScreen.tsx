@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronRight, MenuBars } from "@jeff/icons";
+import { ChevronRight, MenuBars } from "@jeff/icons";
 import { api } from "../../../shared/api";
 import { useApp, type AppNotification } from "../../../app/store";
 import { formatTime } from "../../../shared/time";
@@ -19,12 +19,13 @@ interface Props {
 export default function AlertsScreen({ onOpen, onMenu }: Props) {
   const notifications = useApp((state) => state.notifications);
   const hydrate = useApp((state) => state.hydrateNotifications);
-  const markRead = useApp((state) => state.markNotificationRead);
   const markAll = useApp((state) => state.markAllNotificationsRead);
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useState<"all" | "push" | "aviso">("all");
 
   useEffect(() => {
     let cancelled = false;
+    // Opening the inbox marks everything read; no button for that.
+    markAll();
     void api
       .notifications()
       .then((items) => {
@@ -34,17 +35,19 @@ export default function AlertsScreen({ onOpen, onMenu }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [hydrate]);
+  }, [hydrate, markAll]);
 
   const sorted = useMemo(
     () => [...notifications].sort((a, b) => b.createdAt - a.createdAt),
     [notifications],
   );
-  const unread = sorted.filter((notification) => !notification.read).length;
-  const list = filter === "unread" ? sorted.filter((notification) => !notification.read) : sorted;
+  const list = filter === "all" ? sorted : sorted.filter((notification) => notification.kind === filter);
 
   function open(notification: AppNotification) {
-    markRead(notification.id);
+    if (notification.notificationId?.startsWith("update:")) {
+      window.dispatchEvent(new Event("jeff:run-update"));
+      return;
+    }
     onOpen(notification);
   }
 
@@ -52,29 +55,24 @@ export default function AlertsScreen({ onOpen, onMenu }: Props) {
     <div className="m-screen">
       <MobileScreenHeader
         title="Alertas"
-        subtitle={unread > 0 ? `${unread} ${unread === 1 ? "não lido" : "não lidos"}` : "Tudo em dia"}
+        subtitle={`${sorted.length} ${sorted.length === 1 ? "notificação" : "notificações"}`}
         lead={<MobileIconButton icon={MenuBars} label="Abrir navegação" onClick={onMenu} />}
-        actions={
-          <MobileIconButton
-            icon={Check}
-            label="Marcar todas como lidas"
-            onClick={() => markAll()}
-            disabled={unread === 0}
-          />
-        }
       />
       <div className="m-segmented" role="tablist" aria-label="Filtrar alertas">
         <button type="button" role="tab" aria-selected={filter === "all"} className={cx(filter === "all" && "is-active")} onClick={() => setFilter("all")}>
           Todas
         </button>
-        <button type="button" role="tab" aria-selected={filter === "unread"} className={cx(filter === "unread" && "is-active")} onClick={() => setFilter("unread")}>
-          Não lidas {unread > 0 ? <span>{unread > 99 ? "99+" : unread}</span> : null}
+        <button type="button" role="tab" aria-selected={filter === "push"} className={cx(filter === "push" && "is-active")} onClick={() => setFilter("push")}>
+          PUSH
+        </button>
+        <button type="button" role="tab" aria-selected={filter === "aviso"} className={cx(filter === "aviso" && "is-active")} onClick={() => setFilter("aviso")}>
+          Avisos
         </button>
       </div>
       <div className="m-scroll">
         {list.length === 0 ? (
-          <MobileEmpty icon={<JeffBell className="m-empty__glyph" />} title={filter === "unread" ? "Nenhum alerta não lido" : "Nenhum alerta ainda"}>
-            {filter === "unread" ? "Você está em dia." : "Respostas dos agentes e avisos do workspace aparecem aqui."}
+          <MobileEmpty icon={<JeffBell className="m-empty__glyph" />} title="Nenhuma notificação">
+            Respostas dos agentes e avisos do workspace aparecem aqui.
           </MobileEmpty>
         ) : (
           <ul className="m-alertlist">
@@ -86,7 +84,12 @@ export default function AlertsScreen({ onOpen, onMenu }: Props) {
                   </span>
                   <span className="m-alert__copy">
                     <span className="m-alert__top">
-                      <strong>{notification.title}</strong>
+                      <strong>
+                        <span className="m-alert__type" data-kind={notification.kind}>
+                          {notification.kind === "push" ? "PUSH" : "AVISO"}
+                        </span>
+                        {notification.title}
+                      </strong>
                       <time>{formatTime(notification.createdAt)}</time>
                     </span>
                     {notification.body ? <span className="m-alert__body">{notification.body}</span> : null}
@@ -99,17 +102,6 @@ export default function AlertsScreen({ onOpen, onMenu }: Props) {
                   </span>
                 </button>
                 <span className="m-alert__actions">
-                  {!notification.read ? (
-                    <button
-                      type="button"
-                      className="m-alert__action"
-                      aria-label={`Marcar ${notification.title} como lida`}
-                      title="Marcar como lida"
-                      onClick={() => markRead(notification.id)}
-                    >
-                      <Check size={14} />
-                    </button>
-                  ) : null}
                   <button
                     type="button"
                     className="m-alert__action"

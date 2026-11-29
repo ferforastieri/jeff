@@ -1,31 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type UpdateInstaller, type UpdateStatus } from "../../../shared/api";
-import { Icon } from "@jeff/ui";
-import { Button, ProgressBar } from "@jeff/ui/app";
 import { isMobileViewport } from "../../../shared/ui/useIsMobile";
 import { useApp } from "../../../app/store";
 import { isDesktopClient } from "../../settings/store";
 
 type Phase = "idle" | "updating" | "error";
-
-const DISMISSED_KEY = "jeff_update_dismissed";
-
-/** A dismissed release stays dismissed on this device until a newer one ships. */
-function readDismissedVersion(): string {
-  try {
-    return localStorage.getItem(DISMISSED_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function persistDismissedVersion(version: string): void {
-  try {
-    localStorage.setItem(DISMISSED_KEY, version);
-  } catch {
-    // Private mode or a full quota: the toast still works for this session.
-  }
-}
 
 interface TauriInternals {
   invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -184,9 +163,7 @@ async function downloadInstaller(installer: UpdateInstaller): Promise<string> {
 export default function UpdateToast() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
-  const [detail, setDetail] = useState("");
   const [error, setError] = useState("");
-  const [dismissed, setDismissed] = useState(readDismissedVersion);
   const native = Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
   const mobileClient = native && isMobile();
   const desktopClient = !mobileClient && (isDesktopClient() || native);
@@ -230,7 +207,6 @@ export default function UpdateToast() {
     // server it is served from, never the desktop installer.
     setPhase("updating");
     setError("");
-    setDetail(mobileClient || !installer ? "Atualizando o servidor…" : "Baixando o instalador…");
     try {
       if (mobileClient) {
         // The server always updates, even when this release carries no APK:
@@ -271,7 +247,6 @@ export default function UpdateToast() {
           );
         }
         setPhase("idle");
-        setDetail("");
         setStatus(null);
         return;
       }
@@ -283,7 +258,6 @@ export default function UpdateToast() {
             "Instalador baixado. Feche o Jeff e instale a nova versão.",
           );
           setPhase("idle");
-          setDetail("");
           setStatus(null);
           return;
         }
@@ -302,7 +276,6 @@ export default function UpdateToast() {
 
     const startedAt = Date.now();
     try {
-      setDetail("Instalando a atualização…");
       const start = await api.startUpdate();
       if (start.status === "current") {
         setStatus((current) => current ? {
@@ -312,7 +285,6 @@ export default function UpdateToast() {
           latestVersion: start.version,
         } : current);
         setPhase("idle");
-        setDetail("");
         return;
       }
       // The status poll can be older than the release the server actually
@@ -327,7 +299,6 @@ export default function UpdateToast() {
         setError(err instanceof Error ? err.message : "Não foi possível iniciar a atualização.");
         return;
       }
-      setDetail("Outra atualização já está em andamento; acompanhando…");
     }
 
     const deadline = startedAt + 180_000;
@@ -336,7 +307,6 @@ export default function UpdateToast() {
       const update = await poll(() => api.updateStatus());
       if (!update) continue;
       const elapsed = Date.now() - startedAt;
-      if (update.busy) setDetail("O servidor está aplicando a atualização…");
       if (!update.busy && update.error && elapsed > 5_000 && versions(update.currentVersion, target) < 0) {
         setPhase("error");
         setError(update.error);
@@ -345,7 +315,6 @@ export default function UpdateToast() {
       if (!update.busy && elapsed > 20_000 && versions(update.currentVersion, target) < 0) {
         // The updater may be waiting for its path unit. Say so instead of
         // spinning silently until the deadline.
-        setDetail("Aguardando o serviço de atualização…");
       }
       if (!update.busy && elapsed > 45_000 && versions(update.currentVersion, target) < 0) {
         setPhase("error");
@@ -354,7 +323,6 @@ export default function UpdateToast() {
       }
       const health = await poll(() => api.health());
       if (health && (versions(health.version, target) >= 0 || versions(update.currentVersion, target) >= 0)) {
-        setDetail("Reiniciando com a nova versão…");
         await clearClientCaches();
         window.location.replace(window.location.href);
         return;
@@ -364,76 +332,39 @@ export default function UpdateToast() {
     setError("A atualização não terminou a tempo. Recarregue a página para ver a versão atual; se continuar na antiga, reinicie o serviço.");
   }
 
-  function dismiss() {
-    if (status?.latestVersion) {
-      setDismissed(status.latestVersion);
-      persistDismissedVersion(status.latestVersion);
-    }
-    setPhase("idle");
-    setDetail("");
-    setStatus(null);
-  }
+  const visible = Boolean(status?.available) && (Boolean(status?.supported) || clientCanUpdate);
 
-  const visible = Boolean(status?.available) && (Boolean(status?.supported) || clientCanUpdate) && dismissed !== status?.latestVersion;
-  const updating = phase === "updating";
-  const failed = phase === "error";
-  // An update is a call to action: the toast stays until it is closed or the
-  // update starts, unlike the short-lived notices.
-  if (!visible && !updating && !failed) return null;
-  return (
-    <div className="ac-toasts" aria-live="polite">
-      <div
-        className={`ac-toast ac-toast--${failed ? "error" : updating ? "info" : "success"} ac-toast--update cursor-pointer`}
-        role={failed ? "alert" : "status"}
-        onClick={() => { if (!updating) void update(); }}
-        aria-label={failed ? `Falha na atualização: ${error}` : "Clique para atualizar o Jeff"}
-      >
-        <Icon name={failed ? "alert" : "download"} />
-        <span className="ac-toast__text flex min-w-0 flex-col gap-1">
-          <b className="ac-toast__title">
-            {updating ? (
-              <span className="flex items-center gap-1.5">
-                <Icon name="spinner" size={14} />
-                Atualizando Jeff
-              </span>
-            ) : failed ? "Falha na atualização" : `Jeff v${status?.latestVersion ?? ""} disponível`}
-          </b>
-          {updating ? (
-            <>
-              <small className="ac-toast__detail">{detail || "Preparando a atualização…"}</small>
-              <ProgressBar size="sm" isIndeterminate aria-label="Atualizando Jeff" />
-            </>
-          ) : failed && error ? (
-            <small className="ac-toast__detail">{error}</small>
-          ) : null}
-          {!updating ? (
-            <span className="ac-toast__actions">
-              <Button
-                variant={failed ? "secondary" : "primary"}
-                size="small"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void update();
-                }}
-              >
-                {failed ? "Tentar de novo" : "Atualizar agora"}
-              </Button>
-            </span>
-          ) : null}
-        </span>
-        <button
-          type="button"
-          className="ac-btn ac-btn--ghost ac-btn--sm ac-btn--icon ac-toast__close"
-          aria-label="Atualizar depois"
-          title="Atualizar depois"
-          onClick={(event) => {
-            event.stopPropagation();
-            dismiss();
-          }}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-    </div>
-  );
+  useEffect(() => {
+    if (!visible || !status) return;
+    useApp.getState().addNotification({
+      kind: "aviso",
+      title: `Jeff v${status.latestVersion} disponível`,
+      body: "Clique para atualizar o Jeff.",
+      notificationId: `update:${status.latestVersion}`,
+    });
+  }, [status, visible]);
+
+  useEffect(() => {
+    if (phase !== "error" || !status) return;
+    useApp.getState().addNotification({
+      kind: "aviso",
+      title: "Falha na atualização",
+      body: error || "Não foi possível atualizar o Jeff.",
+      notificationId: `update:error:${status.latestVersion}`,
+    });
+  }, [error, phase, status]);
+
+  const updateRef = useRef<() => void>(() => undefined);
+  updateRef.current = () => void update();
+
+  useEffect(() => {
+    // The update card lives in the notification inbox; clicking it asks this
+    // always-mounted checker to run the same update flow the toast used to run.
+    const run = () => updateRef.current();
+    window.addEventListener("jeff:run-update", run);
+    return () => window.removeEventListener("jeff:run-update", run);
+  }, []);
+
+  // All feedback is delivered through the notification inbox now.
+  return null;
 }

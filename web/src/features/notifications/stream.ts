@@ -73,7 +73,7 @@ export function useNotificationStream({ onOpened }: Options = {}): void {
       try {
         const payload = JSON.parse(event.data) as RoomPayload;
         useApp.getState().addNotification({
-          kind: "system",
+          kind: "push",
           title: payload.title ?? "Sala",
           body: payload.body ?? "",
           projectId: payload.projectId,

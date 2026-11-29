@@ -43,7 +43,7 @@ export function handleAiCompletion(payload: AiCompletionPayload): void {
   const projectName = payload.projectName?.trim() || state.projects.find((project) => project.id === projectId)?.name;
   const who = payload.botName?.trim() || payload.title?.trim() || "Jeff";
   const added = state.addNotification({
-    kind: "ai",
+    kind: "push",
     // "repos respondeu" reads better than a bare agent name in the phone's banner.
     title: projectName ? `${who} respondeu em ${projectName}` : `${who} respondeu`,
     body: payload.body?.trim() || "A IA terminou de responder.",
