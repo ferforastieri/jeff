@@ -4,10 +4,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
+use tokio::process::Command;
 use walkdir::WalkDir;
 
 use crate::errors::{AppError, AppResult};
-use crate::model::{FileContent, FileEntry, Repository, SearchMatch};
+use crate::model::{FileContent, FileEntry, GitChange, Repository, SearchMatch};
 
 const MAX_READ_SIZE: u64 = 5 * 1024 * 1024;
 
@@ -480,6 +481,43 @@ impl WorkspaceService {
         repos.sort_by(|a, b| a.relative.cmp(&b.relative));
         repos
     }
+
+    /// Read-only diff data: working tree (staged included) against HEAD. No
+    /// staging, committing or branch operations are exposed through the app.
+    pub async fn git_changes(&self, root: &Path) -> Vec<GitChange> {
+        let status = git_output(
+            root,
+            &["status", "--porcelain=v1", "--untracked-files=normal"],
+        )
+        .await
+        .unwrap_or_default();
+        let mut changes = Vec::new();
+        for line in status.lines().take(200) {
+            if line.len() < 3 {
+                continue;
+            }
+            let code = line[..2].trim().to_string();
+            let mut path = line[2..].trim().to_string();
+            if let Some((_, target)) = path.rsplit_once(" -> ") {
+                path = target.to_string();
+            }
+            if path.ends_with('/') {
+                continue;
+            }
+            let original = git_show(root, &format!("HEAD:{path}")).await;
+            let modified = fs::read_to_string(root.join(&path)).unwrap_or_default();
+            if original == modified || original.len() > 512 * 1024 || modified.len() > 512 * 1024 {
+                continue;
+            }
+            changes.push(GitChange {
+                path,
+                status: code,
+                original,
+                modified,
+            });
+        }
+        changes
+    }
 }
 
 fn resolve_roots(roots: &[PathBuf]) -> AppResult<Vec<PathBuf>> {
@@ -693,6 +731,22 @@ fn validate_repo_name(name: &str) -> AppResult<String> {
     Ok(value)
 }
 
+async fn git_output(root: &Path, args: &[&str]) -> AppResult<String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(root).args(args);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    let output = command.output().await?;
+    if !output.status.success() {
+        return Ok(String::new());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+async fn git_show(root: &Path, spec: &str) -> String {
+    git_output(root, &["show", spec]).await.unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -766,5 +820,40 @@ mod tests {
             !paths.contains(&"pessoal/sem-manifesto".to_string()),
             "{paths:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn git_changes_compares_the_working_tree_with_head() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(root.join("a.txt"), "old").unwrap();
+        git(&["add", "--", "a.txt"]);
+        git(&[
+            "-c",
+            "user.email=jeff@example.com",
+            "-c",
+            "user.name=Jeff",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ]);
+        std::fs::write(root.join("a.txt"), "new").unwrap();
+        let service = WorkspaceService::new(vec![root.to_path_buf()]).unwrap();
+        let changes = service.git_changes(root).await;
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].path, "a.txt");
+        assert_eq!(changes[0].original, "old");
+        assert_eq!(changes[0].modified, "new");
     }
 }

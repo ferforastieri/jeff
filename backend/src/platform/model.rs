@@ -119,3 +119,12 @@ pub struct Repository {
     pub root: String,
     pub relative: String,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitChange {
+    pub path: String,
+    pub status: String,
+    pub original: String,
+    pub modified: String,
+}

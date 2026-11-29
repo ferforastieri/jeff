@@ -389,6 +389,18 @@ pub(super) async fn search(
     ))
 }
 
+pub(super) async fn git_changes(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.project(&project_id).await?;
+    let changes = state
+        .workspace
+        .git_changes(FsPath::new(&project.root))
+        .await;
+    Ok(Json(json!({ "changes": changes })))
+}
+
 pub(super) async fn list_repos(
     State(state): State<Arc<AppState>>,
     Query(query): Query<HashMap<String, String>>,

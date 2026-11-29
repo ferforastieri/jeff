@@ -131,6 +131,13 @@ export interface FileContent {
 
 
 
+export interface GitChange {
+  path: string;
+  status: string;
+  original: string;
+  modified: string;
+}
+
 export interface SearchMatch {
   path: string;
   line: number;
@@ -849,6 +856,13 @@ export const api = {
       method: "POST",
       ...json({ parent, name }),
     });
+  },
+
+  /** Read-only changes against HEAD, used by the Explorer diff list. */
+  async gitChanges(projectId: string): Promise<{ changes: GitChange[] }> {
+    return request<{ changes: GitChange[] }>(
+      `/projects/${encodeURIComponent(projectId)}/git/changes`,
+    );
   },
 
   async files(projectId: string, query = ""): Promise<string[]> {

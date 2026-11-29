@@ -1115,6 +1115,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/projects/{project_id}/upload", post(upload_file))
         .route("/api/projects/{project_id}/raw", get(raw_file))
         .route("/api/projects/{project_id}/search", post(search))
+        .route("/api/projects/{project_id}/git/changes", get(git_changes))
         .route(
             "/api/projects/{project_id}/workspace",
             get(get_layout)
