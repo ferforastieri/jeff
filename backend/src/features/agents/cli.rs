@@ -134,6 +134,10 @@ pub fn native_server(accounts: &[String], data_dir: &std::path::Path) -> Option<
 
 /// A stable UUID for a Jeff conversation, used by Claude Code's native
 /// session id/resume flags.
+pub fn opencode_session_id(value: &str) -> String {
+    format!("ses_{}", session_uuid(value))
+}
+
 pub fn session_uuid(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
     let mut bytes = [0u8; 16];
@@ -613,7 +617,7 @@ pub async fn run_claude(
     session: &str,
     resume: bool,
     cancel: &CancellationToken,
-    _on_tool: &mut (dyn FnMut(NativeTool) + Send),
+    on_tool: &mut (dyn FnMut(NativeTool) + Send),
 ) -> AppResult<(String, CliUsage)> {
     let binary = super::engines::find_binary("claude").ok_or_else(|| {
         bad_request(
@@ -673,6 +677,33 @@ pub async fn run_claude(
             .map(|(key, value)| (key.as_str(), value.clone())),
     );
     let (stdout, stderr) = run_capture(&binary, &args, &environment, cwd, prompt, cancel).await?;
+    for line in stdout.lines() {
+        let Ok(event) = serde_json::from_str::<Value>(line) else { continue };
+        let node = if event["message"]["content"].is_array() {
+            &event["message"]["content"]
+        } else {
+            &event["content"]
+        };
+        let Some(content) = node.as_array() else { continue };
+        for item in content {
+            if item["type"].as_str() != Some("tool_use") {
+                continue;
+            }
+            let name = item["name"].as_str().unwrap_or("").to_string();
+            if name.is_empty() {
+                continue;
+            }
+            on_tool(NativeTool {
+                id: item["id"].as_str().unwrap_or("").to_string(),
+                name,
+                input: item["input"].clone(),
+                output: Value::Null,
+                error: None,
+                started_at: None,
+                finished_at: None,
+            });
+        }
+    }
     let value = serde_json::from_str::<Value>(stdout.trim())
         .ok()
         .or_else(|| {
@@ -1438,7 +1469,14 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::server_secret;
+    use super::{opencode_session_id, server_secret, session_uuid};
+
+    #[test]
+    fn opencode_session_id_starts_with_the_required_prefix() {
+        let id = opencode_session_id("room:1:bot:2");
+        assert!(id.starts_with("ses_"), "{id}");
+        assert_eq!(id, format!("ses_{}", session_uuid("room:1:bot:2")));
+    }
 
     #[test]
     fn only_jeff_secrets_are_hidden_from_the_harness() {

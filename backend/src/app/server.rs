@@ -966,6 +966,7 @@ fn router(state: Arc<AppState>) -> Router {
         )
         .route("/api/channels/{room_id}/access", put(set_channel_access))
         .route("/api/projects", get(list_projects).post(create_project))
+        .route("/api/tools", get(crate::features::tools::catalog))
         .route("/api/principals", get(list_principals).post(create_bot))
         .route("/api/principals/{agent_id}", patch(update_bot))
         .route(
@@ -976,6 +977,10 @@ fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/projects/{project_id}/rooms/{room_id}/events",
             get(room_events),
+        )
+        .route(
+            "/api/projects/{project_id}/rooms/{room_id}/events/stream",
+            get(room_event_stream),
         )
         .route(
             "/api/projects/{project_id}/cards/{card_id}/events",

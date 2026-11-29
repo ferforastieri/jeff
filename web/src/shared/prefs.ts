@@ -30,7 +30,7 @@ interface PrefsStore {
   prefs: WorkspacePreferences;
   loaded: boolean;
   loading: boolean;
-  load: () => Promise<void>;
+  load: (force?: boolean) => Promise<void>;
   update: (patch: Partial<WorkspacePreferences>) => void;
 }
 
@@ -45,8 +45,8 @@ export const usePrefs = create<PrefsStore>((set, get) => ({
   prefs: DEFAULTS,
   loaded: false,
   loading: false,
-  async load() {
-    if (get().loading || get().loaded) return;
+  async load(force = false) {
+    if (!force && (get().loading || get().loaded)) return;
     set({ loading: true });
     try {
       const result = await api.preferences();

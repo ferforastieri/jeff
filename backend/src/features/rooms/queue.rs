@@ -20,6 +20,21 @@ use crate::features::rooms::models::*;
 use crate::platform::store::Store;
 use crate::workspace::WorkspaceService;
 
+fn spawn_room_event(
+    store: Store,
+    project_id: String,
+    room_id: String,
+    actor_id: String,
+    kind: String,
+    detail: String,
+) {
+    tokio::spawn(async move {
+        let _ = store
+            .log_room_event(&project_id, Some(&room_id), None, Some(&actor_id), &kind, &detail)
+            .await;
+    });
+}
+
 /// Stops the per-run gateway when the delivery ends, however it ends.
 struct GatewayHandle(Option<tokio::task::JoinHandle<()>>);
 impl Drop for GatewayHandle {
@@ -179,6 +194,21 @@ impl RoomQueue {
                 tracing::warn!(%error, "room queue: mark starting");
             }
             self.emit(&delivery, "starting", "");
+            let turn_project = self
+                .inner
+                .store
+                .room_by_id(&delivery.room_id)
+                .await
+                .map(|room| room.project_id)
+                .unwrap_or_default();
+            spawn_room_event(
+                self.inner.store.clone(),
+                turn_project.clone(),
+                delivery.room_id.clone(),
+                delivery.recipient_id.clone(),
+                "turn.started".into(),
+                delivery.id.clone(),
+            );
 
             let result = self.run_delivery(&delivery, &cancel).await;
 
@@ -196,6 +226,14 @@ impl RoomQueue {
                         .finish_routine_run(&delivery.id, "succeeded", "")
                         .await;
                     self.emit(&delivery, "completed", "");
+                    spawn_room_event(
+                        self.inner.store.clone(),
+                        turn_project.clone(),
+                        delivery.room_id.clone(),
+                        delivery.recipient_id.clone(),
+                        "turn.completed".into(),
+                        delivery.id.clone(),
+                    );
                 }
                 Err(error) => {
                     let interrupted = cancel.is_cancelled();
@@ -213,6 +251,14 @@ impl RoomQueue {
                         .finish_routine_run(&delivery.id, routine_status, &message)
                         .await;
                     self.emit(&delivery, status, &message);
+                    spawn_room_event(
+                        self.inner.store.clone(),
+                        turn_project,
+                        delivery.room_id.clone(),
+                        delivery.recipient_id.clone(),
+                        format!("turn.{status}"),
+                        message.clone(),
+                    );
                     if !interrupted {
                         let _ = self.post_failure(&delivery, &message).await;
                         self.notify_completion(&delivery, true, &message).await;
@@ -293,26 +339,83 @@ impl RoomQueue {
         let prompt = user_prompt(&history, &message);
         let engine = config.engine();
 
+        let event_store = self.inner.store.clone();
+        let event_project = project.id.clone();
+        let event_room = room.id.clone();
+        let event_actor = principal.id.clone();
+
+        let (tool_store, tool_project, tool_room, tool_actor) = (
+            event_store.clone(),
+            event_project.clone(),
+            event_room.clone(),
+            event_actor.clone(),
+        );
+        let mut on_tool = move |tool: cli::NativeTool| {
+            let kind = crate::features::tools::category(&tool.name);
+            spawn_room_event(
+                tool_store.clone(),
+                tool_project.clone(),
+                tool_room.clone(),
+                tool_actor.clone(),
+                format!("tool.{kind}"),
+                tool.name.clone(),
+            );
+        };
+        let (text_store, text_project, text_room, text_actor) = (
+            event_store.clone(),
+            event_project.clone(),
+            event_room.clone(),
+            event_actor.clone(),
+        );
+        let mut on_text = move |chunk: &str| {
+            if chunk.trim().is_empty() {
+                return;
+            }
+            let detail: String = chunk.chars().take(4000).collect();
+            spawn_room_event(
+                text_store.clone(),
+                text_project.clone(),
+                text_room.clone(),
+                text_actor.clone(),
+                "assistant.delta".into(),
+                detail,
+            );
+        };
+        let (reasoning_store, reasoning_project, reasoning_room, reasoning_actor) = (
+            event_store.clone(),
+            event_project.clone(),
+            event_room.clone(),
+            event_actor.clone(),
+        );
+        let mut on_reasoning = move |chunk: &str| {
+            if chunk.trim().is_empty() {
+                return;
+            }
+            let detail: String = chunk.chars().take(2000).collect();
+            spawn_room_event(
+                reasoning_store.clone(),
+                reasoning_project.clone(),
+                reasoning_room.clone(),
+                reasoning_actor.clone(),
+                "assistant.reasoning".into(),
+                detail,
+            );
+        };
+
         self.inner
             .store
             .mark_room_delivery(&delivery.id, "running", "")
             .await?;
         self.emit(delivery, "running", "");
 
-        let stored = self
+        let session = self
             .inner
             .store
-            .room_session(&principal.id, &room.id)
+            .room_session_for_engine(&principal.id, &room.id, &engine)
             .await?;
-        let same_engine = stored
-            .as_ref()
-            .map(|(stored_engine, _)| stored_engine.eq_ignore_ascii_case(&engine))
-            .unwrap_or(false);
-        let session = stored
-            .as_ref()
-            .filter(|_| same_engine)
-            .map(|(_, id)| id.clone());
+        let same_engine = session.is_some();
         let seed = format!("room:{}:bot:{}", room.id, principal.id);
+        let session = session.filter(|id| engine != "opencode" || id.starts_with("ses_"));
 
         let routine = self
             .inner
@@ -363,7 +466,6 @@ impl RoomQueue {
             "claude" => {
                 let session = session.unwrap_or_else(|| cli::session_uuid(&seed));
                 let resume = same_engine;
-                let mut on_tool = |_tool: cli::NativeTool| {};
                 let (text, _) = cli::run_claude(
                     &config.model,
                     &config.effort,
@@ -388,7 +490,6 @@ impl RoomQueue {
                 if config.model.trim().is_empty() {
                     return Err(bad_request("Configure o modelo do bot antes de usá-lo."));
                 }
-                let mut on_tool = |_tool: cli::NativeTool| {};
                 let (text, _, returned) = cli::run_codex(
                     &config.model,
                     &system,
@@ -413,7 +514,7 @@ impl RoomQueue {
                 if config.model.trim().is_empty() {
                     return Err(bad_request("Configure o modelo do bot antes de usá-lo."));
                 }
-                let session = session.unwrap_or_else(|| cli::session_uuid(&seed));
+                let session = session.unwrap_or_else(|| cli::opencode_session_id(&seed));
                 let (text, _) = cli::run_opencode(
                     &config.model,
                     &system,
@@ -425,9 +526,9 @@ impl RoomQueue {
                     &[],
                     &mcp_servers,
                     cancel,
-                    |_: &str| {},
-                    |_: &str| {},
-                    |_: cli::NativeTool| {},
+                    &mut on_text,
+                    &mut on_reasoning,
+                    &mut on_tool,
                 )
                 .await?;
                 self.inner

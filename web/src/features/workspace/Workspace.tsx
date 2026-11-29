@@ -24,6 +24,10 @@ import {
   type IconName,
 } from "faang-ui";
 import { PixelSpinner } from "@jeff/ui";
+import DiscordMessages from "../rooms/DiscordMessages";
+import ConversationToolBar from "../conversations/components/ConversationToolBar";
+import type { AgentAttachment } from "../conversations/components/AgentComposer";
+import { streamRoomEvents } from "../rooms/stream";
 import { api, type OnboardingStatus, type Project, type Repository, type User, type WorkspaceLayout, type SchemaTable } from "../../shared/api";
 import { useApp, type AppNotification, type Tab } from "../../app/store";
 import { SettingsView, type Section } from "../settings/components/JeffSettings";
@@ -203,6 +207,9 @@ export default function Workspace({ status }: Props) {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [threadTarget, setThreadTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
   const [activeAgents, setActiveAgents] = useState<import("../rooms/api").AgentActivity[]>([]);
+  const [toolActivity, setToolActivity] = useState({ browser: false, terminal: false, files: false });
+  const [liveText, setLiveText] = useState("");
+  const liveTimers = useRef<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [channelDevRoomId, setChannelDevRoomId] = useState<string | null>(null);
   const [channelDevProjectId, setChannelDevProjectId] = useState<string | null>(null);
@@ -556,9 +563,7 @@ export default function Workspace({ status }: Props) {
   };
 
   const channels = allRooms.filter((room) => room.kind === "room");
-  const directMessages = allRooms.filter(
-    (room) => room.kind === "dm" && !room.members.some((member) => member.kind === "bot"),
-  );
+  const directMessages = allRooms.filter((room) => room.kind === "dm");
   const visibleChannels = channels;
   const visibleDms = directMessages;
   const uncategorizedChannels = visibleChannels.filter((room) => !room.categoryId);
@@ -681,6 +686,59 @@ export default function Workspace({ status }: Props) {
   }, [selectedRoomId]);
 
   useEffect(() => {
+    if (!selectedRoomId || !boardProject?.id) return;
+    let cancelled = false;
+    const botIds = new Set(bots.map((bot) => bot.id));
+    async function load() {
+      try {
+        const result = await api.roomEvents(boardProject.id, selectedRoomId);
+        if (cancelled) return;
+        const recent = result.events.filter(
+          (event) => event.kind.startsWith("tool.") && Date.now() - event.createdAt < 20_000 && botIds.has(event.actorId ?? ""),
+        );
+        setToolActivity({
+          browser: recent.some((event) => event.kind === "tool.browser"),
+          terminal: recent.some((event) => event.kind === "tool.terminal"),
+          files: recent.some((event) => event.kind === "tool.files"),
+        });
+      } catch {
+        /* the next poll tries again */
+      }
+    }
+    void load();
+    const timer = window.setInterval(() => void load(), 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [selectedRoomId, boardProject?.id, bots]);
+
+  useEffect(() => {
+    if (!selectedRoomId || !boardProject?.id) return;
+    const botIds = new Set(bots.map((bot) => bot.id));
+    const close = streamRoomEvents(boardProject.id, selectedRoomId, (event) => {
+      if (!botIds.has(event.actorId ?? "")) return;
+      if (event.kind.startsWith("tool.")) {
+        const category = event.kind.slice(5);
+        setToolActivity((current) => ({ ...current, [category]: true }));
+        window.clearTimeout(liveTimers.current[category]);
+        liveTimers.current[category] = window.setTimeout(() => {
+          setToolActivity((current) => ({ ...current, [category]: false }));
+        }, 5000);
+      } else if (event.kind === "turn.started") {
+        setLiveText("");
+      } else if (event.kind === "assistant.delta") {
+        setLiveText((current) => (current + event.detail).slice(-400));
+      }
+    });
+    return () => {
+      close();
+      for (const timer of Object.values(liveTimers.current)) window.clearTimeout(timer);
+      liveTimers.current = {};
+    };
+  }, [selectedRoomId, boardProject?.id, bots]);
+
+  useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
@@ -757,12 +815,23 @@ export default function Workspace({ status }: Props) {
     }
   }
 
-  async function send(text: string) {
+  async function send(text: string, attachments: AgentAttachment[] = []) {
     const value = text.trim();
-    if (!value || !selectedRoomId) return;
+    if ((!value && attachments.length === 0) || !selectedRoomId) return;
     clearDraft(draftKey);
     try {
-      await channelsApi.send(selectedRoomId, { text: value });
+      const links: string[] = [];
+      for (const file of attachments) {
+        const binary = file.uri.split(",")[1] ?? "";
+        const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
+        const path = `jeff-attachments/${Date.now()}-${safe}`;
+        await api.uploadFile(boardProject.id, path, binary);
+        links.push(`[${file.name}](${path})`);
+      }
+      const body = links.length > 0
+        ? `${value || "Arquivos anexados"}\n\n${links.join("\n")}`
+        : value;
+      await channelsApi.send(selectedRoomId, { text: body });
       const result = await channelsApi.messages(selectedRoomId);
       setMessages(result.messages);
     } catch (cause) {
@@ -1178,6 +1247,24 @@ export default function Workspace({ status }: Props) {
       setChannelDevBusy(false);
     }
   }
+
+  useEffect(() => {
+    const open = (event: Event) => {
+      const tool = (event as CustomEvent<string>).detail;
+      if (tool === "db" || tool === "files") void openRightTool(tool);
+    };
+    window.addEventListener("jeff:open-tool", open);
+    return () => window.removeEventListener("jeff:open-tool", open);
+  }, [devMode, selectedRoom]);
+
+  useEffect(() => {
+    const open = (event: Event) => {
+      const section = (event as CustomEvent<{ section?: Section }>).detail?.section;
+      if (section) openSettingsScreen(section);
+    };
+    window.addEventListener("jeff:open-settings", open);
+    return () => window.removeEventListener("jeff:open-settings", open);
+  }, []);
 
   function openEditorFile(path: string, line?: number) {
     if (!sessionsProject) return;
@@ -1847,6 +1934,15 @@ export default function Workspace({ status }: Props) {
             </span>
           </span>
           <span className="ws-main-actions">
+            <ConversationToolBar
+              browserActive={toolActivity.browser}
+              terminalActive={toolActivity.terminal}
+              filesActive={toolActivity.files}
+              onBrowser={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "browser" }))}
+              onTerminal={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "terminal" }))}
+              onFiles={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "files" }))}
+              onDatabase={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "db" }))}
+            />
             {channelTabs()}
             {devMode && selectedRoom?.kind === "room" && selectedRoom.repos.length > 1 ? (
               <Menu
@@ -2002,45 +2098,23 @@ export default function Workspace({ status }: Props) {
                     </MessageText>
                   </Message>
                 ) : null}
-                <WelcomeCard
-                  agentName={agent?.name || "Jeff"}
-                  teamName={status.teamName}
-                  aiReady={aiModels.length > 0}
-                  aiModelCount={aiModels.length}
-                  onConnect={() => openSettingsScreen("harness")}
-                  onInvite={() => setInviteOpen(true)}
-                  onSettings={() => openSettingsScreen("connectors")}
+                <DiscordMessages
+                  messages={visibleMessages.filter((message) => message.text.trim())}
+                  people={[...people.values()]}
+                  me={me}
                 />
-                {visibleMessages
-                  .filter((message) => message.text.trim())
-                  .map((message, index, list) => {
-                    const author = people.get(message.author.id);
-                    const previous = list[index - 1];
-                    return (
-                      <Message
-                        key={message.id}
-                        avatar={faceOf(author, 28)}
-                        author={message.author.name}
-                        time={formatTime(message.createdAt)}
-                        own={message.author.id === me?.id}
-                        agent={message.author.kind === "bot"}
-                        grouped={previous?.author.id === message.author.id}
-                      >
-                        <MessageText>{message.text}</MessageText>
-                      </Message>
-                    );
-                  })}
                 <div ref={bottom} />
               </div>
             </div>
+            {liveText ? <div className="ws-live-delta" aria-live="polite">{liveText}</div> : null}
             <footer className="ws-composer">
               <AgentComposer
                 value={draft}
                 onChange={(value) => setDraft(draftKey, value)}
-                onSend={(text) => void send(text)}
+                onSend={(text, files) => void send(text, files)}
                 busy={false}
-                placeholder={`Mensagem para ${roomTitle} · nada muda sem você`}
-                allowAttachments={false}
+                placeholder={selectedRoom?.kind === "dm" ? `Conversar com ${roomTitle}` : `Conversar em #${roomTitle}`}
+                allowAttachments
                 history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
                 ariaLabel={`Mensagem para ${roomTitle}`}
                 leadingControls={agent ? (
@@ -2083,6 +2157,7 @@ export default function Workspace({ status }: Props) {
             <SettingsView
               user={user}
               projectId={boardProject.id}
+              bots={bots}
               section={settingsSection}
               onSection={setSettingsSection}
               onBack={() => setWorkspaceMenuOpen(true)}

@@ -5,6 +5,18 @@ use crate::errors::{bad_request, AppError, AppResult};
 use crate::features::rooms::models::*;
 use crate::platform::store::Store;
 
+fn session_id_from_row(stored_engine: &str, stored: &str, wanted_engine: &str) -> Option<String> {
+    if stored.trim_start().starts_with('{') {
+        let map: std::collections::HashMap<String, String> =
+            serde_json::from_str(stored).unwrap_or_default();
+        return map.get(wanted_engine).cloned().filter(|id| !id.is_empty());
+    }
+    if stored_engine.eq_ignore_ascii_case(wanted_engine) && !stored.is_empty() {
+        return Some(stored.to_string());
+    }
+    None
+}
+
 fn principal_from_row(row: &sqlx::sqlite::SqliteRow) -> AppResult<Principal> {
     let avatar: String = row.try_get("avatar")?;
     let bot: Option<String> = row.try_get("bot")?;
@@ -1039,7 +1051,31 @@ impl Store {
         .fetch_optional(&self.pool)
         .await?;
         let Some(row) = row else { return Ok(None) };
-        Ok(Some((row.try_get("engine")?, row.try_get("session_id")?)))
+        let engine: String = row.try_get("engine")?;
+        let session_id: String = row.try_get("session_id")?;
+        let id = session_id_from_row(&engine, &session_id, &engine).unwrap_or(session_id);
+        Ok(Some((engine, id)))
+    }
+
+    /// A bot keeps one session per harness. Switching engines resumes the
+    /// session of the new engine instead of discarding the conversation.
+    pub async fn room_session_for_engine(
+        &self,
+        principal_id: &str,
+        room_id: &str,
+        engine: &str,
+    ) -> AppResult<Option<String>> {
+        let row = sqlx::query(
+            "SELECT engine, session_id FROM room_sessions WHERE principal_id = $1 AND room_id = $2",
+        )
+        .bind(principal_id)
+        .bind(room_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        let stored_engine: String = row.try_get("engine")?;
+        let session_id: String = row.try_get("session_id")?;
+        Ok(session_id_from_row(&stored_engine, &session_id, engine))
     }
 
     pub async fn save_room_session(
@@ -1049,6 +1085,10 @@ impl Store {
         engine: &str,
         session_id: &str,
     ) -> AppResult<()> {
+        let previous = self.room_session_map(principal_id, room_id).await?;
+        let mut sessions = previous;
+        sessions.insert(engine.to_string(), session_id.to_string());
+        let value = serde_json::to_string(&sessions).unwrap_or_else(|_| "{}".into());
         sqlx::query(
             "INSERT INTO room_sessions(principal_id,room_id,engine,session_id,updated_at) VALUES($1,$2,$3,$4,$5)
              ON CONFLICT(principal_id,room_id) DO UPDATE SET engine = excluded.engine, session_id = excluded.session_id, updated_at = excluded.updated_at",
@@ -1056,11 +1096,27 @@ impl Store {
         .bind(principal_id)
         .bind(room_id)
         .bind(engine)
-        .bind(session_id)
+        .bind(value)
         .bind(now_ms())
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    async fn room_session_map(
+        &self,
+        principal_id: &str,
+        room_id: &str,
+    ) -> AppResult<std::collections::HashMap<String, String>> {
+        let raw: Option<String> = sqlx::query_scalar(
+            "SELECT session_id FROM room_sessions WHERE principal_id = $1 AND room_id = $2",
+        )
+        .bind(principal_id)
+        .bind(room_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(raw) = raw else { return Ok(Default::default()) };
+        Ok(serde_json::from_str(&raw).unwrap_or_default())
     }
 
     /// Bots that are members of the room, capped so a room cannot fan out to

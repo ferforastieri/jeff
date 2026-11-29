@@ -43,6 +43,26 @@ The installed server does not serve the landing page or documentation. The landi
 - Discover agent capabilities through a compact tool catalog (`tool_search`, `tool_describe`, `tool_call`) instead of dumping every schema into the prompt.
 - Personalize the web app with light/dark themes, the Jeff blue accent, sidebar width, editor and terminal typography, tab styles, and three global icon sets: Material, Phosphor Fill and Remix Fill. The icon choice applies to the entire interface and the file tree. Drag the sidebar, agent dock and terminal edges to resize them.
 
+## Fases do port do OpenBot
+
+O plano completo está em [`docs/plano-bot-orquestrador.md`](docs/plano-bot-orquestrador.md). Estado atual:
+
+| Fase | Entrega | Estado |
+| --- | --- | --- |
+| 0 | DM com OpenCode funcional; fim das threads na UI; ícones de browser/terminal/arquivos/banco no topo da conversa, com brilho quando o bot usa | ✅ |
+| 1 | Visual único de conversa no estilo Discord para DMs e canais de texto | ✅ (parcial: cartão de setup ainda aparece) |
+| 2 | Atividade do bot em tempo real: cada ferramenta usada vira um evento na sala; ícones do topo acendem enquanto browser/terminal/arquivos estão em uso | ✅ |
+| 3 | Tela **Meu Jeff**: perfil, skills, ferramentas, memória, rotinas e painéis de cada bot | ✅ |
+| 4 | Bot cria rotinas e painéis como ferramentas (`create_routine`, `create_panel`) | ✅ |
+| 5 | Browser/terminal/arquivos com catálogo unificado (`GET /api/tools`), sessões estáveis por engine e indicadores no cabeçalho | ✅ |
+
+O catálogo único fica em `backend/src/features/tools/mod.rs`; todos os engines informam ao Jeff quais ferramentas usaram, e cada bot mantém uma sessão por harness mesmo depois de trocar de engine.
+
+Cada entrega gera um turno com eventos `turn.started`, `assistant.delta`, `assistant.reasoning`, `tool.*` e `turn.completed`/`turn.failed`, transmitidos ao navegador por `GET /api/projects/{id}/rooms/{room}/events/stream`. A interface mostra o texto e as ferramentas enquanto o bot trabalha. Os prints de todas as telas desktop ficam em `docs/screenshots/`. A tela **Meu Jeff** abre modais de criação e edição no mesmo padrão do onboarding; a conversa mostra avatar e nome sem prefixo “BOT”, e o composer aceita anexos (salvos no projeto e referenciados na mensagem).
+| 6 | Verificação com dev, screenshots, rotinas e conversa real com o bot | ✅ |
+
+O erro `Expected a string starting with "ses" at ["sessionID"]` nas DMs vinha de um UUID v4 passado ao OpenCode. O Jeff agora gera IDs de sessão com o prefixo exigido pelo harness (`cli::opencode_session_id`) e normaliza sessões antigas inválidas.
+
 ## Repository layout
 
 ```text

@@ -1,11 +1,10 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, Bot, Globe2, Timer, X } from "@jeff/icons";
+import { ArrowDown, Bot, Timer, X } from "@jeff/icons";
 import { PixelSpinner } from "@jeff/ui";
 import type { Project } from "../../../shared/api";
 import { ApiError } from "../../../shared/api";
-import { chatDisplayName, chatJeffs, chatSessionTitle, sessionSubject, useChats, type JeffChat } from "../store";
+import { chatDisplayName, chatJeffs, sessionSubject, useChats } from "../store";
 import { defaultModel, useAI } from "../../providers/store";
-import { useApp } from "../../../app/store";
 import { useJeffDrafts } from "../../agents/drafts";
 import { agentApi, isActive, type NativeMessage } from "../../agents/api";
 import { useAgentChat } from "../../agents/useAgentChat";
@@ -19,7 +18,7 @@ import { unlockBotSound } from "../sound";
 import { Button } from "@jeff/ui/app";
 import { Dialog, DialogBody } from "faang-ui";
 import { cx } from "@jeff/ui";
-import AgentToolPicker from "./AgentToolPicker";
+import ConversationToolBar from "./ConversationToolBar";
 import ScopedFiles from "../../agents/components/ScopedFiles";
 const BotBrowserPanel = lazy(() => import("../../rooms/BotBrowserPanel"));
 const AgentTerminalPanel = lazy(() => import("./AgentTerminalPanel"));
@@ -36,8 +35,7 @@ interface Props {
 
 export default function BotStudioTab({ project, conversationId, channelId, mobile = false, embedded = false, compact = false, headerControl }: Props) {
   const stored = useChats((s) => s.byProject[project.id]);
-  const [threadId, setThreadId] = useState(conversationId);
-  const chat = stored?.chats.find((item) => item.id === threadId) ?? null;
+  const chat = stored?.chats.find((item) => item.id === conversationId) ?? null;
   const jeffs = useMemo(() => chatJeffs(stored, conversationId), [stored?.jeffs, stored?.chats, conversationId]);
   const config = useAI((s) => s.config);
   const models = useAI((s) => s.models);
@@ -49,10 +47,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
   const [browserOpen, setBrowserOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
-  useEffect(() => {
-    setThreadId(conversationId);
-  }, [conversationId]);
-
   const draftKey = `${project.id}:dev:${chat?.id ?? "new"}`;
   const text = useJeffDrafts((s) => s.drafts[draftKey] ?? "");
   const setDraft = useJeffDrafts((s) => s.setDraft);
@@ -271,47 +265,12 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
     );
   }
 
-  const browserToolMessage = [...native.messages].reverse().find((message) => /^browser_/.test(message.title ?? ""));
-  const browserUsed = Boolean(browserToolMessage);
+  const toolTitles = native.messages.map((message) => message.title ?? "");
+  const browserActive = toolTitles.some((title) => /^browser_/.test(title));
+  const terminalActive = toolTitles.some((title) => /^(terminal_|shell$)/.test(title));
+  const filesActive = toolTitles.some((title) => /^(read_file|write_file|edit_file)$/.test(title));
   const browserAgents = jeffs.map((jeff) => ({ id: jeff.id, name: jeff.name }));
-  const browserAgentId = browserToolMessage?.jeffId ?? jeffs[0]?.id;
-  const leadAgent = jeffs[0];
-  const threads: JeffChat[] = leadAgent && stored
-    ? stored.chats.filter((item) => item.participantIds?.includes(leadAgent.id))
-    : [];
-
-  function selectThread(id: string) {
-    setThreadId(id);
-    useChats.getState().setActiveChat(project.id, id);
-    useChats.getState().touchConversation(project.id, id);
-    useApp.getState().markChatNotificationsRead(id);
-  }
-
-  function newThread() {
-    if (!leadAgent) return;
-    const created = useChats.getState().createConversation(project.id, [leadAgent.id]);
-    if (created) selectThread(created.id);
-  }
-
-  function branchHere() {
-    if (!threadId || !stored || !leadAgent) return;
-    const created = useChats.getState().createConversation(project.id, [leadAgent.id], {
-      name: `${chatSessionTitle(stored, chat!)} (branch)`,
-    });
-    if (!created) return;
-    const messages = stored.messages
-      .filter((message) => message.chatId === threadId)
-      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-    for (const message of messages) {
-      useChats.getState().addMessage(project.id, {
-        ...message,
-        id: `branch-${created.id}-${message.id}`,
-        chatId: created.id,
-        pending: false,
-      });
-    }
-    selectThread(created.id);
-  }
+  const browserAgentId = [...native.messages].reverse().find((message) => /^browser_/.test(message.title ?? ""))?.jeffId ?? jeffs[0]?.id;
 
   const framed = !embedded;
   const chatView = <div className={cx("flex h-full min-h-0 w-full flex-1 gap-0 overflow-hidden", mobile && "m-devchat")} onPointerDown={unlockBotSound}>
@@ -321,27 +280,15 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
     )}>
       {embedded && headerControl ? <div className="absolute end-2 top-2 z-20">{headerControl}</div> : null}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {threads.length > 0 || leadAgent ? (
-          <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-separator-border px-2 py-1.5" role="tablist" aria-label="Threads desta conversa">
-            {threads.map((thread) => (
-              <button
-                type="button"
-                role="tab"
-                key={thread.id}
-                aria-selected={thread.id === threadId}
-                onClick={() => selectThread(thread.id)}
-                className={cx(
-                  "max-w-[180px] shrink-0 truncate rounded-full px-2.5 py-1 text-caption-1-regular",
-                  thread.id === threadId ? "bg-accent-500/15 text-text-primary" : "text-text-secondary hover:bg-background-secondary-hover",
-                )}
-              >
-                {chatSessionTitle(stored, thread)}
-              </button>
-            ))}
-            <button type="button" onClick={newThread} aria-label="Nova thread" title="Nova thread" className="shrink-0 rounded-full px-2 text-text-secondary hover:text-text-primary">+</button>
-            <button type="button" onClick={branchHere} aria-label="Branch daqui" title="Branch daqui" className="shrink-0 rounded-full px-2 text-text-secondary hover:text-text-primary">⑂</button>
-          </div>
-        ) : null}
+        <ConversationToolBar
+          browserActive={browserActive}
+          terminalActive={terminalActive}
+          filesActive={filesActive}
+          onBrowser={() => setBrowserOpen(true)}
+          onTerminal={() => setTerminalOpen(true)}
+          onFiles={() => setFilesOpen(true)}
+          onDatabase={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "db" }))}
+        />
         <div
           ref={scroller}
           data-jeff-scroller
@@ -379,19 +326,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
         </div>
         {jeffs.length > 0 && !atBottom && <button type="button" onClick={() => { follow.current = true; setAtBottom(true); scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); }} className="absolute bottom-3 left-1/2 z-10 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border-button-default bg-background-secondary-default text-text-secondary shadow-sidebar" aria-label="Ir para o fim da conversa"><ArrowDown size={15} /></button>}
       </div>
-      {browserUsed ? (
-        <div className="mx-auto flex w-full max-w-[860px] items-center gap-2 px-3 pt-1.5">
-          <button
-            type="button"
-            onClick={() => setBrowserOpen(true)}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border-button-default bg-background-secondary-default px-2.5 py-1.5 text-start text-caption-1-regular text-text-secondary transition-colors hover:bg-background-secondary-hover"
-          >
-            <Globe2 size={14} className="shrink-0 text-accent-500" />
-            <span className="min-w-0 flex-1 truncate">O agente está usando o navegador</span>
-            <span className="shrink-0 font-medium text-accent-600">Ver ao vivo</span>
-          </button>
-        </div>
-      ) : null}
       {queued.length > 0 ? (
         <div className="mx-auto w-full max-w-[860px] px-3 pt-1.5">
           <div className="flex min-w-0 items-center gap-2 rounded-xl border border-border-button-default bg-background-secondary-default px-2.5 py-1.5 text-caption-2-regular text-text-secondary">
@@ -409,7 +343,7 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
         <AgentComposer value={text} onChange={(value) => setDraft(draftKey, value)} onSend={(value, files) => void send(value, files)} onStop={() => void stop()} busy={busy}
           placeholder="Pergunte ao Jeff…"
           history={native.messages.filter((m) => m.role === "user").map((m) => m.content)}
-          leadingControls={<><ChatModelUsage projectId={project.id} chat={chat!} jeffs={jeffs} chatName={title} /><ConversationEffortPicker projectId={project.id} chat={chat!} jeffs={jeffs} /><AgentToolPicker tool="browser" onOpen={() => setBrowserOpen(true)} /><AgentToolPicker tool="terminal" onOpen={() => setTerminalOpen(true)} /><Button variant="ghost" size="small" onClick={() => setFilesOpen(true)}>Arquivos</Button></>}
+          leadingControls={<><ChatModelUsage projectId={project.id} chat={chat!} jeffs={jeffs} chatName={title} /><ConversationEffortPicker projectId={project.id} chat={chat!} jeffs={jeffs} /></>}
           members={jeffs} />
       </div>}
       <Dialog open={filesOpen} onOpenChange={setFilesOpen} title="Arquivos desta conversa e do Jeff" closeLabel="Fechar" width={560}>

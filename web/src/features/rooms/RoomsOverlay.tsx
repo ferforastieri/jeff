@@ -7,6 +7,7 @@ import { useApp } from "../../app/store";
 import { Bell, History, X as CloseIcon } from "@jeff/icons";
 import { roomsApi, type Principal, type Room, type RoomMessage } from "./api";
 import Board from "./Board";
+import DiscordMessages from "./DiscordMessages";
 import BotBrowserPanel from "./BotBrowserPanel";
 import MemoryPanel from "./MemoryPanel";
 import RoutinesPanel from "./RoutinesPanel";
@@ -14,8 +15,6 @@ import TeamPanel from "./TeamPanel";
 import VaultPanel from "./VaultPanel";
 import VoicePanel from "./VoicePanel";
 import { useRoomsUI } from "./store";
-import { formatTime } from "../../shared/time";
-
 type RoomSearchResults = Awaited<ReturnType<typeof api.roomSearch>>;
 
 const field =
@@ -24,10 +23,6 @@ const quietButton =
   "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-caption-1-medium text-text-secondary hover:bg-background-tertiary-default hover:text-text-primary";
 const primaryButton =
   "inline-flex items-center gap-1 rounded-lg bg-accent-500 px-3 py-1.5 text-caption-1-medium text-white disabled:opacity-40";
-
-function clock(value: number): string {
-  return formatTime(value);
-}
 
 function initials(name: string): string {
   return name
@@ -576,7 +571,7 @@ export default function RoomsOverlay({ project }: { project: Project }) {
               ) : null}
             </header>
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
               {messages.length === 0 ? (
                 <p className="py-10 text-center text-caption-1-regular text-text-tertiary">
                   {roomBots.length > 0
@@ -584,37 +579,7 @@ export default function RoomsOverlay({ project }: { project: Project }) {
                     : "Adiciona um bot para começar."}
                 </p>
               ) : (
-                messages.map((message) => {
-                  const mine = message.author.id === me?.id;
-                  const system = message.kind !== "message";
-                  return (
-                    <div
-                      key={message.id}
-                      className={`flex ${mine ? "justify-end" : "justify-start"}`}
-                    >
-                      <div
-                        className={`max-w-[72ch] rounded-2xl px-3 py-2 ${
-                          system
-                            ? "bg-background-tertiary-default text-text-secondary"
-                            : mine
-                              ? "bg-accent-500 text-white"
-                              : "bg-background-secondary-default text-text-primary"
-                        }`}
-                      >
-                        <div className="mb-1 flex items-center gap-2 text-caption-2-regular opacity-70">
-                          <span className="font-medium">
-                            {message.author.name}
-                            {message.author.kind === "bot" ? " · bot" : ""}
-                          </span>
-                          <span>{clock(message.createdAt)}</span>
-                        </div>
-                        <p className="whitespace-pre-wrap break-words text-body-2-regular">
-                          {message.text}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })
+                <DiscordMessages messages={messages} people={people} me={me} />
               )}
               <div ref={bottom} />
             </div>
@@ -623,7 +588,7 @@ export default function RoomsOverlay({ project }: { project: Project }) {
               <div className="flex items-end gap-2">
                 <KitTextarea raw
                   className={`${field} max-h-40 min-h-[44px] resize-none`}
-                  placeholder={`Mensagem em ${room.name}`}
+                  placeholder={room.kind === "dm" ? `Conversar com ${room.name}` : `Conversar em #${room.name}`}
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {

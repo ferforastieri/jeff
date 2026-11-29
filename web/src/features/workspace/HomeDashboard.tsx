@@ -314,6 +314,13 @@ export default function HomeDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
 
+  useEffect(() => {
+    const load = () => void usePrefs.getState().load(true);
+    load();
+    const timer = window.setInterval(load, 8_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const channels = rooms.filter((room) => room.kind === "room");
   const dms = rooms.filter((room) => room.kind === "dm");
   const open = cards.filter((card) => card.column !== "done");

@@ -186,6 +186,7 @@ impl RoomGateway {
                 Ok(json!({ "ok": true, "column": column }))
             }
             "list_cards" => Ok(json!({ "cards": self.store.list_cards(&self.project_id).await? })),
+            "create_panel" => self.create_panel(&args).await,
             "remember" => {
                 let text = args["text"].as_str().unwrap_or("");
                 let memory = self
@@ -579,6 +580,45 @@ impl RoomGateway {
         }
     }
 
+    async fn create_panel(&self, args: &Value) -> AppResult<Value> {
+        let key = args["key"].as_str().unwrap_or("").trim();
+        let allowed = [
+            "summary", "tasksOpen", "agents", "routines", "channels", "taskBars", "activity",
+            "routineList", "doneGoal", "teamOnline", "loadByOwner",
+        ];
+        if !allowed.contains(&key) {
+            return Err(bad_request("Painel desconhecido."));
+        }
+        let members = self.store.room_members(&self.room_id).await?;
+        let owner = members
+            .iter()
+            .find(|member| member.kind == "human" && member.user_id.is_some())
+            .ok_or_else(|| bad_request("Não há pessoa nesta sala para receber o painel."))?;
+        let user_id = owner.user_id.unwrap_or_default();
+        let pref_key = format!("workspace.preferences:{user_id}");
+        let raw = self.store.setting(&pref_key).await.unwrap_or_else(|_| "{}".into());
+        let mut prefs: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
+        let object = prefs
+            .as_object_mut()
+            .ok_or_else(|| bad_request("As preferências do workspace são inválidas."))?;
+        let widgets = object
+            .entry("homeWidgets")
+            .or_insert_with(|| json!([]));
+        if !widgets.is_array() {
+            *widgets = json!([]);
+        }
+        let list = widgets.as_array_mut().ok_or_else(|| bad_request("A lista de painéis é inválida."))?;
+        if list.iter().any(|item| item["key"] == key) {
+            return Ok(json!({ "panel": key, "alreadyPresent": true }));
+        }
+        if list.len() >= 12 {
+            return Err(bad_request("A tela inicial já está cheia de painéis."));
+        }
+        list.push(json!({ "key": key, "w": 1, "h": 1 }));
+        self.store.set_setting(&pref_key, &prefs.to_string()).await?;
+        Ok(json!({ "panel": key, "alreadyPresent": false }))
+    }
+
     async fn session(&self) -> AppResult<Arc<crate::browser::BrowserSession>> {
         self.browser
             .session(&format!("bot-{}", self.principal.id), &self.root)
@@ -633,7 +673,7 @@ fn text_tool(name: &str, description: &str, properties: Value, required: Vec<&st
     })
 }
 
-fn definitions(routine: bool, admin: bool) -> Vec<Value> {
+pub(crate) fn definitions(routine: bool, admin: bool) -> Vec<Value> {
     let mut tools = vec![
         text_tool(
             "create_card",
@@ -661,6 +701,18 @@ fn definitions(routine: bool, admin: bool) -> Vec<Value> {
             "Lista os cards do repo.",
             json!({}),
             vec![],
+        ),
+        text_tool(
+            "create_panel",
+            "Adiciona um painel à tela inicial do workspace. Use quando a pessoa pedir um painel, um resumo ou um acompanhamento visual.",
+            json!({
+                "key": {
+                    "type": "string",
+                    "enum": ["summary","tasksOpen","agents","routines","channels","taskBars","activity","routineList","doneGoal","teamOnline","loadByOwner"],
+                    "description": "Qual painel mostrar na tela inicial."
+                }
+            }),
+            vec!["key"],
         ),
         text_tool(
             "remember",

@@ -22152,6 +22152,279 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   }
 }
 
+.bot-console__bots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.bot-console__bots button {
+  border-radius: 999px;
+  border: 1px solid var(--color-border-button-default);
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.bot-console__bots button.is-active {
+  border-color: var(--color-accent-500);
+  background-color: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+  color: var(--color-accent-500);
+}
+
+.bot-console__summary {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
+
+.bot-console__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.bot-console__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.bot-console__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.bot-console__tabs button {
+  border-radius: 999px;
+  border: 1px solid var(--color-border-button-default);
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.bot-console__tabs button.is-active {
+  border-color: var(--color-accent-500);
+  background-color: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+  color: var(--color-accent-500);
+}
+
+.bot-console__profile h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.bot-console__profile p {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin: 2px 0;
+}
+
+.bot-console__persona {
+  margin-top: 10px !important;
+  white-space: pre-wrap;
+  color: var(--color-text-primary) !important;
+}
+
+.bot-console__body {
+  min-height: 120px;
+}
+
+.bot-console__loading,
+.bot-console__empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+}
+
+.bot-console__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bot-console__list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--color-border-button-default);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.bot-console__list span {
+  color: var(--color-text-tertiary);
+}
+
+.ws-live-delta {
+  max-height: 84px;
+  overflow: auto;
+  border-top: 1px solid var(--color-separator-border, var(--color-border-button-default));
+  padding: 8px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--color-text-secondary);
+  background-color: color-mix(in oklab, var(--color-accent-500) 4%, transparent);
+}
+
+.discord-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.discord-row {
+  display: flex;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.discord-row:hover {
+  background-color: color-mix(in oklab, var(--color-background-secondary-default) 35%, transparent);
+  border-radius: 6px;
+}
+
+.discord-row.is-grouped {
+  padding-left: 40px;
+}
+
+.discord-avatar {
+  flex: 0 0 32px;
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: var(--color-accent-500);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.discord-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.discord-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.discord-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.discord-name.is-bot {
+  color: #c084fc;
+}
+
+.discord-name.is-me {
+  color: var(--color-accent-500);
+}
+
+.discord-bot-tag {
+  border-radius: 3px;
+  background-color: #c084fc;
+  padding: 0 3px;
+  color: white;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.discord-meta time {
+  font-size: 10px;
+  color: var(--color-text-tertiary);
+}
+
+.discord-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+}
+
+.discord-reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-left: 2px solid var(--color-border-button-default);
+  padding-left: 8px;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
+
+.discord-reply-author {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.discord-reply-text {
+  overflow: hidden;
+  max-width: 420px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.discord-mention {
+  border-radius: 3px;
+  background-color: color-mix(in oklab, var(--color-accent-500) 20%, transparent);
+  padding: 0 3px;
+  color: var(--color-accent-500);
+  font-weight: 600;
+}
+
+.conv-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-separator-border, var(--color-border-button-default));
+  padding: 6px 12px;
+}
+
+.conv-toolbar__button {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  transition: color .15s, background-color .15s, box-shadow .15s;
+}
+
+.conv-toolbar__button:hover {
+  background-color: var(--color-background-secondary-hover, var(--color-background-secondary-default));
+  color: var(--color-text-primary);
+}
+
+.conv-toolbar__button.is-active {
+  color: var(--color-accent-500);
+  background-color: color-mix(in oklab, var(--color-accent-500) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent-500) 55%, transparent),
+              0 0 14px color-mix(in oklab, var(--color-accent-500) 45%, transparent);
+}
+
 .jeff-view-in {
   animation: .2s cubic-bezier(.22, 1, .36, 1) jeff-view-in;
 }

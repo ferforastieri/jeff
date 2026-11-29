@@ -12,6 +12,7 @@ pub mod providers;
 pub mod rooms;
 pub mod settings;
 pub mod terminals;
+pub mod tools;
 pub mod updates;
 pub mod voice;
 pub mod workspace;

@@ -1609,7 +1609,7 @@ Se a mensagem depender de uma ferramenta ou MCP, prefira quem tem acesso a ele; 
                 ctx.request,
                 cli::attachments_note(attachments, &attachment_files)
             );
-            let opencode_session = format!("ses_{}", ctx.run.session_id);
+            let opencode_session = cli::opencode_session_id(&ctx.run.session_id);
             // One Jeff per project and no per-Jeff account picker anymore: an
             // empty selection means every account configured in Settings → Email.
             let email_accounts: Vec<String> = if ctx.agent.email_account_ids.is_empty() {

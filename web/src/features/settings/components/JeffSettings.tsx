@@ -11,6 +11,7 @@ import {
 } from "@jeff/ui";
 import { Modal } from "@jeff/ui/app";
 import { api, getApiBase, probeServer, setApiBase, type User } from "../../../shared/api";
+import type { Principal } from "../../rooms/api";
 import { useApp } from "../../../app/store";
 import { ThemeToggle } from "../../../shared/ui/ThemeToggle";
 const WorkspaceSettings = lazy(() => import("./WorkspaceSettings"));
@@ -19,9 +20,10 @@ const HarnessSettings = lazy(() => import("./HarnessSettings"));
 const AgentMemoriesPanel = lazy(() => import("../../agents/components/AgentMemoriesPanel"));
 const AgentToolsPanel = lazy(() => import("../../agents/components/AgentToolsPanel"));
 const BotWorkspacePanel = lazy(() => import("../../agents/components/BotWorkspacePanel"));
+const BotConsole = lazy(() => import("./BotConsole"));
 const ConnectorsStore = lazy(() => import("./ConnectorsStore"));
 
-export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "bots" | "workspace";
+export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "bots" | "botconsole" | "workspace";
 
 interface Props {
   user: User | null;
@@ -46,6 +48,7 @@ const sections: SectionItem[] = [
   { id: "memory", label: "Memórias", icon: "book" },
   { id: "tools", label: "Ferramentas", icon: "plug" },
   { id: "bots", label: "Jeffs", icon: "agent" },
+  { id: "botconsole", label: "Meu Jeff", icon: "agent" },
   { id: "workspace", label: "Workspace", icon: "drive" },
 ];
 
@@ -57,6 +60,7 @@ const copy: Record<Section, { title: string; meta: string }> = {
   memory: { title: "Memórias", meta: "Fatos que cada Jeff guarda e o que entra em toda conversa." },
   tools: { title: "Ferramentas", meta: "O que cada Jeff pode descobrir e usar." },
   bots: { title: "Jeffs", meta: "Instruções, skills e arquivos criados por cada Jeff." },
+  botconsole: { title: "Meu Jeff", meta: "Skills, arquivos, conhecimento, ferramentas, rotinas e painéis de cada Jeff." },
   workspace: { title: "Workspace", meta: "Pastas acessíveis pelo Jeff." },
 };
 
@@ -69,6 +73,7 @@ export function SettingsView({
   user,
   projectRoot,
   projectId,
+  bots,
   section,
   onSection,
   onClose,
@@ -79,6 +84,7 @@ export function SettingsView({
   user: User | null;
   projectRoot?: string;
   projectId?: string;
+  bots?: Principal[];
   section: Section;
   onSection: (section: Section) => void;
   onClose?: () => void;
@@ -264,6 +270,8 @@ export function SettingsView({
             <Card padded><AgentToolsPanel projectId={projectId} /></Card>
           ) : section === "bots" ? (
             <Card padded><BotWorkspacePanel projectId={projectId} /></Card>
+          ) : section === "botconsole" ? (
+            <Card padded><BotConsole projectId={projectId} bots={bots} /></Card>
           ) : (
             <Card padded><WorkspaceSettings /></Card>
           )}

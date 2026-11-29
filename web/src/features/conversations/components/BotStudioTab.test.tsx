@@ -50,13 +50,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Jeff chat controls", () => {
-  it.each([false, true])("keeps the model, the plan limit and the send controls in the composer (mobile=%s)", (mobile) => {
+  it.each([false, true])("keeps the model and the resource controls at the top (mobile=%s)", (mobile) => {
     render(<BotStudioTab project={project} conversationId={chatId} mobile={mobile} />);
     expect(screen.getByRole("button", { name: "Modelo e consumo" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Esforço" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Modo do agente" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Navegador" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Terminal" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Navegador do bot" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Terminal do bot" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Arquivos do bot" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Banco de dados" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Navegador$/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Harness Jeff · execução no servidor")).not.toBeInTheDocument();
     expect(screen.queryByText(/Sua mensagem entra na fila/)).not.toBeInTheDocument();
   });

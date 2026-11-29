@@ -1,7 +1,14 @@
+use std::collections::HashSet;
+use std::convert::Infallible;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
+use async_stream::stream;
 use axum::extract::{Extension, Path, Query, State};
+use axum::response::sse::{Event, Sse};
 use axum::Json;
+use futures_util::Stream;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::Row;
@@ -1187,6 +1194,36 @@ pub(super) async fn room_events(
     Ok(Json(json!({
         "events": state.store.room_events(&room.id, query.limit.unwrap_or(50)).await?,
     })))
+}
+
+/// Server-sent room events: the turn lifecycle and each tool/text delta.
+pub(super) async fn room_event_stream(
+    State(state): State<Arc<AppState>>,
+    Path((project, room_id)): Path<(String, String)>,
+    Extension(auth): Extension<AuthContext>,
+) -> AppResult<Sse<Pin<Box<dyn Stream<Item = Result<Event, Infallible>> + Send>>>> {
+    let room = state.store.room(&project, &room_id).await?;
+    let me = state.store.ensure_human_principal(auth.user.id).await?;
+    if !room.members.iter().any(|member| member.id == me.id) {
+        return Err(AppError::Forbidden);
+    }
+    let store = state.store.clone();
+    let watched = room.id.clone();
+    let stream = stream! {
+        let mut seen = HashSet::new();
+        loop {
+            if let Ok(events) = store.room_events(&watched, 60).await {
+                for event in events.into_iter().rev() {
+                    if seen.insert(event.id.clone()) {
+                        let data = serde_json::to_string(&event).unwrap_or_default();
+                        yield Ok(Event::default().event("room").data(data));
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    };
+    Ok(Sse::new(Box::pin(stream)))
 }
 
 pub(super) async fn card_events(

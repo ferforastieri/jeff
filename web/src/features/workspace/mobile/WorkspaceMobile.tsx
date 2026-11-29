@@ -110,6 +110,7 @@ const SECTION_LABEL: Record<Section, string> = {
   memory: "Memórias",
   tools: "Ferramentas",
   bots: "Jeffs",
+  botconsole: "Meu Jeff",
   workspace: "Workspace",
 };
 
