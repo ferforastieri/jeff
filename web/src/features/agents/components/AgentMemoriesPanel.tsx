@@ -13,7 +13,7 @@ interface Props {
 export default function AgentMemoriesPanel({ projectId }: Props) {
   const activeProjectId = useApp((state) => state.activeProjectId);
   const project = projectId ?? activeProjectId ?? "";
-  const jeffs = useChats((state) => (project ? state.byProject[project]?.jeffs ?? [] : []));
+  const jeffs = useChats((state) => (project ? state.byProject[project]?.jeffs : undefined)) ?? [];
   const notify = useApp((state) => state.notify);
   const [agentId, setAgentId] = useState("");
   const [memories, setMemories] = useState<AgentMemory[]>([]);

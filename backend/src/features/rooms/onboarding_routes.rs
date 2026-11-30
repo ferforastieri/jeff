@@ -62,9 +62,9 @@ pub(super) async fn onboarding_status(
     })))
 }
 
-/// The user's workspace preferences (sidebar order, dashboard, task and drive
-/// views, status): one JSON document in the settings table, so every browser
-/// and the phone open the same workspace.
+/// The user's workspace preferences (sidebar order, task and drive views,
+/// status): one JSON document in the settings table, so every browser and the
+/// phone open the same workspace.
 pub(super) async fn workspace_preferences(
     State(state): State<Arc<AppState>>,
     Extension(auth): Extension<AuthContext>,
@@ -112,8 +112,8 @@ pub(super) async fn set_workspace_state(
     Json(input): Json<WorkspaceStateInput>,
 ) -> AppResult<Json<Value>> {
     let view = match input.view.as_str() {
-        "home" | "chat" | "tasks" | "calendar" => input.view,
-        _ => "home".into(),
+        "chat" | "tasks" | "calendar" => input.view,
+        _ => "chat".into(),
     };
     let value = json!({
         "projectId": input.project_id,
@@ -289,7 +289,7 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
     let workspace_state = json!({
         "projectId": project.id,
         "roomId": dm.id,
-        "view": "home",
+        "view": "chat",
     });
     state
         .store

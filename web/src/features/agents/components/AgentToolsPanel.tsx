@@ -16,7 +16,7 @@ const parse = (value: string): string[] =>
 export default function AgentToolsPanel({ projectId }: Props) {
   const activeProjectId = useApp((state) => state.activeProjectId);
   const project = projectId ?? activeProjectId ?? "";
-  const jeffs = useChats((state) => (project ? state.byProject[project]?.jeffs ?? [] : []));
+  const jeffs = useChats((state) => (project ? state.byProject[project]?.jeffs : undefined)) ?? [];
   const notify = useApp((state) => state.notify);
   const [selected, setSelected] = useState("");
   const agent = useMemo(() => jeffs.find((item) => item.id === selected) ?? jeffs[0], [jeffs, selected]);

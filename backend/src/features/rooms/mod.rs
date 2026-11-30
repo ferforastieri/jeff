@@ -1,3 +1,4 @@
+pub mod files;
 pub mod gateway;
 pub mod memory_store;
 pub mod models;

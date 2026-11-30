@@ -5,23 +5,19 @@ import { api } from "./api";
 export interface WorkspacePreferences {
   navOrder?: string[];
   devToolOrder?: string[];
-  homeWidgets?: unknown;
   userStatus?: string;
   taskLayout?: "board" | "list";
-  driveView?: "grid" | "list";
   sidebarSections?: Partial<Record<"channels" | "agents" | "dms", boolean>>;
   sidebarCategories?: Record<string, boolean>;
   sidebarSectionOrder?: ("channels" | "agents" | "dms")[];
 }
 
 const DEFAULTS: WorkspacePreferences = {
-  navOrder: ["home", "tasks", "calendar", "agentfiles"],
+  navOrder: [],
   devToolOrder: ["files", "bots", "db", "web"],
-  homeWidgets: null,
   userStatus: "online",
   sidebarSectionOrder: ["channels", "agents", "dms"],
   taskLayout: "board",
-  driveView: "grid",
 };
 
 let saveTimer: number | undefined;
@@ -58,7 +54,6 @@ export const usePrefs = create<PrefsStore>((set, get) => ({
           navOrder: Array.isArray(saved.navOrder) ? saved.navOrder : DEFAULTS.navOrder,
           devToolOrder: Array.isArray(saved.devToolOrder) ? saved.devToolOrder : DEFAULTS.devToolOrder,
           taskLayout: saved.taskLayout === "list" ? "list" : "board",
-          driveView: saved.driveView === "list" ? "list" : "grid",
           userStatus:
             saved.userStatus === "away" ||
             saved.userStatus === "busy" ||

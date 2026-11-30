@@ -7,9 +7,11 @@ import {
   MenuBars,
   Moon,
   PlugZap,
+  Rows3,
   Settings2,
   Sparkles,
   Sun,
+  Timer,
   UserRound,
 } from "@jeff/icons";
 import { Menu, MenuRadioGroup } from "faang-ui";
@@ -35,14 +37,19 @@ interface Props {
   agentCount: number;
   projectRoot: string;
   onOpenSettings: (section: Section) => void;
+  onOpenTool: (view: "tasks" | "calendar") => void;
   onMenu: () => void;
 }
 
-const SETTINGS: Array<{ section: Section; label: string; hint: string; icon: ReactNode }> = [
+type YouSection = Section | "tasks" | "calendar";
+
+const SETTINGS: Array<{ section: YouSection; label: string; hint: string; icon: ReactNode }> = [
   { section: "general", label: "Geral", hint: "Conta, servidor e modelos", icon: <Settings2 className="m-settingrow__glyph" /> },
   { section: "skills", label: "Skills", hint: "Receitas que o Jeff lê sob demanda", icon: <Sparkles className="m-settingrow__glyph" /> },
   { section: "connectors", label: "Conectores e MCP", hint: "Contas, OAuth e servidores MCP", icon: <Globe2 className="m-settingrow__glyph" /> },
   { section: "harness", label: "Harness", hint: "Os CLIs que conduzem o agente", icon: <PlugZap className="m-settingrow__glyph" /> },
+  { section: "tasks", label: "Tarefas", hint: "O quadro do projeto", icon: <Rows3 className="m-settingrow__glyph" /> },
+  { section: "calendar", label: "Calendário", hint: "Prazos, rotinas e o que vem", icon: <Timer className="m-settingrow__glyph" /> },
   { section: "workspace", label: "Workspace", hint: "Pastas acessíveis pelo Jeff", icon: <HardDrive className="m-settingrow__glyph" /> },
 ];
 
@@ -58,6 +65,7 @@ export default function YouScreen({
   agentCount,
   projectRoot,
   onOpenSettings,
+  onOpenTool,
   onMenu,
 }: Props) {
   const theme = useSettings((state) => state.theme);
@@ -167,7 +175,16 @@ export default function YouScreen({
           <h2 className="m-block__title">Configurações</h2>
           <div className="m-settinglist">
             {SETTINGS.map((item) => (
-              <button key={item.section} type="button" className="m-settingrow" onClick={() => onOpenSettings(item.section)}>
+              <button
+                key={item.section}
+                type="button"
+                className="m-settingrow"
+                onClick={() =>
+                  item.section === "tasks" || item.section === "calendar"
+                    ? onOpenTool(item.section)
+                    : onOpenSettings(item.section)
+                }
+              >
                 <span className="m-settingrow__icon">{item.icon}</span>
                 <span className="m-settingrow__copy">
                   <strong>{item.label}</strong>

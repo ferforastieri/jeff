@@ -6,8 +6,12 @@ import { api, getApiBase, probeServer, setApiBase, type User } from "../../share
 import { useApp } from "../../app/store";
 import type { Section } from "../settings/components/JeffSettings";
 
-export const WORKSPACE_MENU_ITEMS: { section: Section; label: string; icon: IconName }[] = [
+export type WorkspaceMenuSection = Section | "tasks" | "calendar";
+
+export const WORKSPACE_MENU_ITEMS: { section: WorkspaceMenuSection; label: string; icon: IconName }[] = [
   { section: "teams", label: "Equipes", icon: "members" },
+  { section: "tasks", label: "Tarefas", icon: "checks" },
+  { section: "calendar", label: "Calendário", icon: "calendar" },
   { section: "connectors", label: "Conectores e MCP", icon: "link" },
   { section: "skills", label: "Skills", icon: "routines" },
   { section: "harness", label: "Harness", icon: "plug" },
@@ -26,7 +30,7 @@ interface Props {
   user: User | null;
   isAdmin: boolean;
   onInvite: () => void;
-  onSettings: (section: Section) => void;
+  onSettings: (section: WorkspaceMenuSection) => void;
 }
 
 /** The same full-screen workspace menu used by the Slack shell. */

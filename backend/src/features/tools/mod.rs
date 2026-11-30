@@ -19,8 +19,6 @@ pub fn category(name: &str) -> &'static str {
         "files"
     } else if name.starts_with("routine") || name == "create_routine" || name == "list_routines" {
         "routines"
-    } else if name.starts_with("create_panel") || name == "panel" {
-        "panels"
     } else if name == "create_card" || name == "move_card" || name == "list_cards" {
         "board"
     } else {

@@ -4,13 +4,12 @@ import { Button, PixelSpinner } from "@jeff/ui";
 import { Input, Modal, Textarea } from "@jeff/ui/app";
 import { NativeSelect } from "@jeff/ui/kit";
 import { roomsApi, type CreateBotBody, type Principal, type Routine } from "../../rooms/api";
-import { usePrefs } from "../../../shared/prefs";
 
 const SkillsPanel = lazy(() => import("../../skills/components/SkillsPanel"));
 const AgentToolsPanel = lazy(() => import("../../agents/components/AgentToolsPanel"));
 const AgentMemoriesPanel = lazy(() => import("../../agents/components/AgentMemoriesPanel"));
 
-const TABS = ["Perfil", "Skills", "Ferramentas", "Memória", "Rotinas", "Painéis"] as const;
+const TABS = ["Perfil", "Skills", "Ferramentas", "Memória", "Rotinas"] as const;
 type Tab = (typeof TABS)[number];
 
 type Form = CreateBotBody & { id?: string };
@@ -27,7 +26,6 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
   const [form, setForm] = useState<Form | null>(null);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
-  const homeWidgets = usePrefs((state) => state.prefs.homeWidgets);
   const bot = list.find((item) => item.id === selected) ?? list[0] ?? null;
 
   useEffect(() => setList(bots), [bots]);
@@ -110,14 +108,10 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
     }
   }
 
-  const panels = Array.isArray(homeWidgets)
-    ? homeWidgets.map((item) => (item && typeof item === "object" ? String((item as { key?: unknown }).key ?? "") : "")).filter(Boolean)
-    : [];
-
   return (
     <div className="bot-console">
       <div className="bot-console__header">
-        <p className="bot-console__summary">Cada Jeff tem suas próprias skills, ferramentas, memórias, rotinas e painéis.</p>
+        <p className="bot-console__summary">Cada Jeff tem suas próprias skills, ferramentas, memórias e rotinas.</p>
         <div className="flex gap-2">
           {bot ? <Button variant="ghost" size="sm" onClick={openEdit}>Editar Jeff</Button> : null}
           <Button variant="primary" size="sm" onClick={openNew}>Novo Jeff</Button>
@@ -174,13 +168,6 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
                   <li key={routine.id}><strong>{routine.name}</strong><span>{routine.active ? "ativa" : "pausada"}</span></li>
                 ))}
               </ul>
-            )
-          ) : null}
-          {tab === "Painéis" ? (
-            panels.length === 0 ? (
-              <p className="bot-console__empty">Nenhum painel criado. Peça ao Jeff: “adicione um painel de resumo”.</p>
-            ) : (
-              <ul className="bot-console__list">{panels.map((panel, index) => <li key={`${panel}-${index}`}>{panel}</li>)}</ul>
             )
           ) : null}
         </div>

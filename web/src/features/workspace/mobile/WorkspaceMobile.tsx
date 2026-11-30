@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../../../app/store";
 import {
-  FolderOpen,
-  Home,
   MessageSquare,
-  Rows3,
   Search,
-  Timer,
 } from "@jeff/icons";
 import { api, type OnboardingStatus, type Project, type User } from "../../../shared/api";
 import type { AppNotification, Tab } from "../../../app/store";
@@ -28,10 +24,8 @@ import { useLayoutTabs, useWorkspacePersistence } from "../../projects/hooks/use
 import { featureEnabled, useSettings, type WorkspaceFeature } from "../../settings/store";
 import { faceOf } from "../face";
 import { CategoryGlyph } from "../WorkspaceGlyph";
-import HomeDashboard from "../HomeDashboard";
 import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
-import AgentFilesScreen from "../AgentFilesScreen";
 import WorkspaceSearch from "../WorkspaceSearch";
 import ConversasScreen, { type MobileTeamMember } from "./ConversasScreen";
 import MobileYouBar from "./MobileYouBar";
@@ -41,11 +35,11 @@ import YouScreen from "./YouScreen";
 import ChannelToolsMobile from "./ChannelToolsMobile";
 import ChannelSessionsMobile from "./ChannelSessionsMobile";
 import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
-import { MobileEmpty, MobileWorkspaceButton } from "./mobile-ui";
+import { MobileEmpty } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
 
-export type MobileTab = "home" | "conversas" | "alertas" | "voce";
-type MobilePane = "root" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings" | "search";
+export type MobileTab = "conversas" | "alertas" | "voce";
+type MobilePane = "root" | "chat" | "tasks" | "calendar" | "settings" | "search";
 
 interface Props {
   status: OnboardingStatus;
@@ -89,15 +83,13 @@ interface Props {
   onDraft: (value: string) => void;
   onSend: (text: string, attachments: AgentAttachment[]) => void;
   onOpenNotification: (notification: AppNotification) => void;
-  onView: (view: "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings") => void;
+  onView: (view: "chat" | "tasks" | "calendar" | "settings") => void;
   onInvite: () => void;
 }
 
 const SEARCH_VIEWS: { id: string; label: string; icon: IconName }[] = [
-  { id: "home", label: "Início", icon: "home" },
   { id: "tasks", label: "Tarefas", icon: "checks" },
   { id: "calendar", label: "Calendário", icon: "calendar" },
-  { id: "agentfiles", label: "Arquivos", icon: "file" },
 ];
 
 const SECTION_LABEL: Record<Section, string> = {
@@ -133,7 +125,6 @@ export default function WorkspaceMobile(props: Props) {
     unread,
     roomUnread,
     unreadRoomIds,
-    activeAgents,
     selectedRoomId,
     selectedRoom,
     agent,
@@ -158,7 +149,6 @@ export default function WorkspaceMobile(props: Props) {
     onSend,
     onOpenNotification,
     onView,
-    onInvite,
   } = props;
   const [tab, setTab] = useState<MobileTab>("conversas");
   const [pane, setPane] = useState<MobilePane>("root");
@@ -284,7 +274,6 @@ export default function WorkspaceMobile(props: Props) {
     setTab(next);
     setPane("root");
     setDrawerOpen(false);
-    if (next === "home") onView("home");
   }
 
   function openRoom(room: Room) {
@@ -313,7 +302,7 @@ export default function WorkspaceMobile(props: Props) {
     setDrawerOpen(false);
   }
 
-  function openTool(view: "tasks" | "calendar" | "agentfiles") {
+  function openTool(view: "tasks" | "calendar") {
     onView(view);
     setPane(view);
     setDrawerOpen(false);
@@ -564,12 +553,8 @@ export default function WorkspaceMobile(props: Props) {
     {
       id: "nav",
       rows: [
-        drawerRow("home", "Início", <Home className="m-drawer__glyph" />, () => selectTab("home"), { active: pane === "root" && tab === "home" }),
         drawerRow("conversas", "Conversas", <MessageSquare className="m-drawer__glyph" />, () => selectTab("conversas"), { active: (pane === "root" || pane === "chat") && tab === "conversas", badge: roomUnread }),
         drawerRow("alertas", "Alertas", <JeffBell className="m-drawer__glyph" />, () => selectTab("alertas"), { active: pane === "root" && tab === "alertas", badge: unread }),
-        drawerRow("tasks", "Tarefas", <Rows3 className="m-drawer__glyph" />, () => openTool("tasks"), { active: pane === "tasks" }),
-        drawerRow("agentfiles", "Arquivos", <FolderOpen className="m-drawer__glyph" />, () => openTool("agentfiles"), { active: pane === "agentfiles" }),
-        drawerRow("calendar", "Calendário", <Timer className="m-drawer__glyph" />, () => openTool("calendar"), { active: pane === "calendar" }),
       ],
     },
     {
@@ -609,41 +594,6 @@ export default function WorkspaceMobile(props: Props) {
   ];
 
   function rootScreen() {
-    if (tab === "home") {
-      return (
-        <div className="m-screen m-screen--home">
-          <MobileScreenHeader
-            variant="workspace"
-            lead={
-              <MobileWorkspaceButton
-                logo={workspaceLogo}
-                name={teamName}
-                meta={`${memberCount} ${memberCount === 1 ? "membro" : "membros"}`}
-                onClick={openDrawer}
-                compact
-              />
-            }
-            actions={
-              <MobileIconButton icon={Search} label="Buscar" onClick={() => setPane("search")} />
-            }
-          />
-          <div className="m-scroll m-scroll--dash">
-            <HomeDashboard
-              project={boardProject}
-              rooms={rooms}
-              bots={bots}
-              me={me}
-              userName={userName}
-              activeAgents={activeAgents}
-              onOpenAgent={(bot) => void openAgent(bot)}
-              onInviteUser={onInvite}
-              onOpenCalendar={() => openTool("calendar")}
-            />
-            <div className="m-scroll__end" />
-          </div>
-        </div>
-      );
-    }
     if (tab === "alertas") {
       return (
         <AlertsScreen
@@ -665,6 +615,7 @@ export default function WorkspaceMobile(props: Props) {
           agentCount={bots.length}
           projectRoot={status.workspaceRoot}
           onOpenSettings={openSettings}
+          onOpenTool={(view) => openTool(view)}
           onMenu={openDrawer}
         />
       );
@@ -914,10 +865,7 @@ export default function WorkspaceMobile(props: Props) {
               }}
               onOpenView={(view) => {
                 setPane("root");
-                if (view === "home") {
-                  setTab("home");
-                  onView("home");
-                } else if (view === "tasks" || view === "calendar" || view === "agentfiles") {
+                if (view === "tasks" || view === "calendar") {
                   openTool(view);
                 }
               }}
@@ -934,12 +882,9 @@ export default function WorkspaceMobile(props: Props) {
     const titles: Record<Exclude<MobilePane, "root" | "chat" | "settings" | "search">, string> = {
       tasks: "Tarefas",
       calendar: "Calendário",
-      agentfiles: "Arquivos",
-        };
+    };
     const body =
-      pane === "agentfiles" ? (
-        <AgentFilesScreen projectId={boardProject.id} />
-      ) : pane === "tasks" ? (
+      pane === "tasks" ? (
         <Board
           project={boardProject}
           people={people.size ? [...people.values()] : []}

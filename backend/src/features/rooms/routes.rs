@@ -609,6 +609,50 @@ pub(super) async fn send_channel_message(
     send_message_impl(&state, &project.id, &room_id, &auth, input).await
 }
 
+/// What the channel generated, regardless of which Jeff ran the tool. The
+/// paths come from the file events emitted by the room queue and gateway.
+pub(super) async fn list_channel_files(
+    State(state): State<Arc<AppState>>,
+    Path(room_id): Path<String>,
+    Extension(auth): Extension<AuthContext>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.workspace_project().await?;
+    let room = state.store.room(&project.id, &room_id).await?;
+    let me = state.store.ensure_human_principal(auth.user.id).await?;
+    if room.kind == "dm" && !room.members.iter().any(|member| member.id == me.id) {
+        return Err(AppError::Forbidden);
+    }
+    if room.kind != "dm"
+        && !auth.user.is_admin()
+        && !room.members.iter().any(|member| member.id == me.id)
+    {
+        return Err(AppError::Forbidden);
+    }
+    let rows = sqlx::query(
+        "SELECT detail AS path, MAX(created_at) AS created_at
+         FROM room_events
+         WHERE project_id=$1 AND room_id=$2 AND kind='file.generated' AND detail <> ''
+         GROUP BY detail
+         ORDER BY created_at DESC
+         LIMIT 300",
+    )
+    .bind(&project.id)
+    .bind(&room_id)
+    .fetch_all(state.store.pool())
+    .await?;
+    let files: Vec<Value> = rows
+        .iter()
+        .map(|row| {
+            json!({
+                "path": row.get::<String,_>("path"),
+                "source": "generated",
+                "createdAt": row.get::<i64,_>("created_at"),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "files": files })))
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct UpdateChannelInput {

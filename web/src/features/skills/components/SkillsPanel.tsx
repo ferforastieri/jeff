@@ -106,7 +106,7 @@ export default function SkillsPanel({ projectId }: Props) {
   const [discoverError, setDiscoverError] = useState("");
   const [pickedLocal, setPickedLocal] = useState<LocalSkill | null>(null);
   const [linking, setLinking] = useState(false);
-  const jeffs = useChats((state) => (projectId ? state.byProject[projectId]?.jeffs ?? [] : []));
+  const jeffs = useChats((state) => (projectId ? state.byProject[projectId]?.jeffs : undefined)) ?? [];
   const [selectedAgent, setSelectedAgent] = useState("");
   const agentId = jeffs.find((item) => item.id === selectedAgent)?.id ?? jeffs[0]?.id ?? "";
 

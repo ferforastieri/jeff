@@ -367,6 +367,16 @@ impl RoomQueue {
                 format!("tool.{kind}"),
                 tool.name.clone(),
             );
+            for path in crate::features::rooms::files::paths_from_tool(&tool.name, &tool.input) {
+                spawn_room_event(
+                    tool_store.clone(),
+                    tool_project.clone(),
+                    tool_room.clone(),
+                    tool_actor.clone(),
+                    "file.generated".into(),
+                    path,
+                );
+            }
         };
         let (text_store, text_project, text_room, text_actor) = (
             event_store.clone(),

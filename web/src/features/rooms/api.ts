@@ -209,6 +209,10 @@ export const channelsApi = {
     request<{ messages: RoomMessage[] }>(
       `${channels}/${encodeURIComponent(roomId)}/messages${before ? `?before=${before}` : ""}`,
     ),
+  files: (roomId: string) =>
+    request<{ files: Array<{ path: string; source: string; createdAt: number }> }>(
+      `${channels}/${encodeURIComponent(roomId)}/files`,
+    ),
   send: (roomId: string, body: { text: string; recipientIds?: string[] }) =>
     request<{ message: RoomMessage; deliveries: number }>(
       `${channels}/${encodeURIComponent(roomId)}/messages`,

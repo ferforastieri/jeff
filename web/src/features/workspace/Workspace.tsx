@@ -49,9 +49,8 @@ import { AgentComposer } from "../conversations/components/AgentComposer";
 import SidebarHeader from "../../app/components/SidebarHeader";
 import { CategoryGlyph } from "./WorkspaceGlyph";
 import { ImageCropDialog } from "../onboarding/ImageCropDialog";
-import AgentFilesScreen from "./AgentFilesScreen";
 import WorkspaceMenu, { WorkspaceMenuSky } from "./WorkspaceMenu";
-import HomeDashboard from "./HomeDashboard";
+import ChannelFilesDialog from "./ChannelFilesDialog";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "./TeamDialogs";
 import WorkspaceSearch from "./WorkspaceSearch";
 import CalendarPanel from "./CalendarPanel";
@@ -80,11 +79,11 @@ const DbPanelTab = lazy(() => import("../../features/databases/components/DbPane
 const BotBrowserPanel = lazy(() => import("../rooms/BotBrowserPanel"));
 const AgentTerminalPanel = lazy(() => import("../conversations/components/AgentTerminalPanel"));
 
-type View = "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings";
+type View = "chat" | "tasks" | "calendar" | "settings";
 type RightView = "team" | "files" | "db";
 
 function isView(value: string | undefined): value is View {
-  return value === "home" || value === "chat" || value === "tasks" || value === "calendar";
+  return value === "chat" || value === "tasks" || value === "calendar" || value === "settings";
 }
 
 interface NavItem {
@@ -94,12 +93,8 @@ interface NavItem {
   view: View;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: "home", label: "Início", icon: "home", view: "home" },
-  { id: "tasks", label: "Tarefas", icon: "checks", view: "tasks" },
-  { id: "calendar", label: "Calendário", icon: "calendar", view: "calendar" },
-  { id: "agentfiles", label: "Arquivos", icon: "file", view: "agentfiles" },
-];
+/** The channel list is the navigation now; the settings menu holds the rest. */
+const NAV_ITEMS: NavItem[] = [];
 
 const NAV_DEFAULT = NAV_ITEMS.map((item) => item.id);
 
@@ -123,12 +118,13 @@ export default function Workspace({ status }: Props) {
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [linkOnly, setLinkOnly] = useState(false);
   const [view, setView] = useState<View>(
-    isView(status.workspaceState?.view) ? status.workspaceState.view : "home",
+    isView(status.workspaceState?.view) ? status.workspaceState.view : "chat",
   );
   const [settingsSection, setSettingsSection] = useState<Section>("general");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuTrigger = useRef<HTMLButtonElement>(null);
   const [channelOpen, setChannelOpen] = useState(false);
+  const [channelFilesOpen, setChannelFilesOpen] = useState(false);
   const [channelEdit, setChannelEdit] = useState<Room | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
   const [reposOpen, setReposOpen] = useState(false);
@@ -329,7 +325,7 @@ export default function Workspace({ status }: Props) {
     [selectedRoom?.projectId, status.projectId, status.teamName],
   );
   // the silent workspace project so every configured root is in one place.
-  const draftKey = `${status.projectId}:slack:${selectedRoomId || "home"}`;
+  const draftKey = `${status.projectId}:slack:${selectedRoomId || "chat"}`;
   const draft = useJeffDrafts((state) => state.drafts[draftKey] ?? "");
   const setDraft = useJeffDrafts((state) => state.setDraft);
   const clearDraft = useJeffDrafts((state) => state.clearDraft);
@@ -466,8 +462,12 @@ export default function Workspace({ status }: Props) {
 
   const openNav = (item: NavItem) => changeView(item.view);
 
-  const openSettingsScreen = (section: Section) => {
+  const openSettingsScreen = (section: Section | "tasks" | "calendar") => {
     setWorkspaceMenuOpen(false);
+    if (section === "tasks" || section === "calendar") {
+      changeView(section);
+      return;
+    }
     setSettingsSection(section);
     changeView("settings");
   };
@@ -637,7 +637,7 @@ export default function Workspace({ status }: Props) {
   // Coming back from the AI connection page (or opening an agent) must show
   // models connected in the meantime.
   useEffect(() => {
-    if (view === "home" || view === "chat" || agentOpen || agentEdit) {
+    if (view === "chat" || agentOpen || agentEdit) {
       void loadAIModels();
     }
   }, [view, agentOpen, agentEdit, loadAIModels]);
@@ -812,6 +812,15 @@ export default function Workspace({ status }: Props) {
     if (room.kind === "room" && room.repos.length > 0) setChannelRepoRepoPath(room.repos[0]);
   }
 
+  useEffect(() => {
+    if (view !== "chat" || allRooms.length === 0) return;
+    if (allRooms.some((room) => room.id === selectedRoomId)) return;
+    const first = allRooms.find((room) => room.kind === "room") ?? allRooms[0];
+    selectRoom(first);
+    // The first channel is the landing screen whenever no valid one is saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, selectedRoomId, allRooms]);
+
   async function openAgent(bot: Principal) {
     const room = allRooms.find(
       (item) =>
@@ -909,7 +918,7 @@ export default function Workspace({ status }: Props) {
       setRooms((current) => [room, ...current]);
       setSelectedRoomId(room.id);
       setChannelOpen(false);
-      setView("home");
+      setView("chat");
       savePosition(room.id, "chat");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível criar o canal.");
@@ -1365,6 +1374,8 @@ export default function Workspace({ status }: Props) {
         onBrowser={() => void openToolModal("browser")}
         onTerminal={() => void openToolModal("terminal")}
         onFiles={() => (showFiles ? openTool("files") : undefined)}
+        onGenerated={() => setChannelFilesOpen(true)}
+        generatedActive={channelFilesOpen}
         onDatabase={() => (showDb ? openTool("db") : undefined)}
       />
     );
@@ -2044,21 +2055,6 @@ export default function Workspace({ status }: Props) {
         ) : null}
         <div className="ws-body">
         <section className="ws-main">
-        {view === "home" ? (
-          <div className="ws-panel ws-home-panel">
-            <HomeDashboard
-              project={boardProject}
-              rooms={allRooms}
-              bots={bots}
-              me={me}
-              userName={userName}
-              activeAgents={activeAgents.length}
-              onOpenAgent={(bot) => void openAgent(bot)}
-              onInviteUser={() => setInviteOpen(true)}
-              onOpenCalendar={() => changeView("calendar")}
-            />
-          </div>
-        ) : null}
         {view === "chat" ? (
           <>
           {activeThreadId !== null ? (
@@ -2137,14 +2133,11 @@ export default function Workspace({ status }: Props) {
           </>
         ) : null}
 
-        {view === "tasks" && selectedRoom ? (
+        {view === "tasks" ? (
           <div className="ws-panel ws-tasks"><Board project={boardProject} people={people.size ? [...people.values()] : []} onOpenRoom={(id) => {
             const room = allRooms.find((item) => item.id === id);
             if (room) selectRoom(room);
           }} /></div>
-        ) : null}
-        {view === "agentfiles" ? (
-          <AgentFilesScreen projectId={boardProject.id} />
         ) : null}
         {view === "calendar" ? (
           <div className="ws-panel ws-calendar-panel">
@@ -3053,6 +3046,13 @@ export default function Workspace({ status }: Props) {
           setInviteOpen(true);
         }}
         onSettings={openSettingsScreen}
+      />
+
+      <ChannelFilesDialog
+        open={channelFilesOpen}
+        onOpenChange={setChannelFilesOpen}
+        roomId={selectedRoom?.id ?? ""}
+        roomName={roomTitle}
       />
 
       <InviteUserDialog

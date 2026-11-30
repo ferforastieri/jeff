@@ -1,4 +1,4 @@
-import { Database, FolderOpen, Globe2, MessageSquare, TerminalSquare } from "@jeff/icons";
+import { Database, FolderOpen, Globe2, MessageSquare, Sparkles, TerminalSquare } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 
 interface Props {
@@ -6,11 +6,13 @@ interface Props {
   browserActive?: boolean;
   terminalActive?: boolean;
   filesActive?: boolean;
+  generatedActive?: boolean;
   databaseActive?: boolean;
   onChannel?: () => void;
   onBrowser: () => void;
   onTerminal: () => void;
   onFiles: () => void;
+  onGenerated?: () => void;
   onDatabase: () => void;
 }
 
@@ -20,17 +22,20 @@ export default function ConversationToolBar({
   browserActive = false,
   terminalActive = false,
   filesActive = false,
+  generatedActive = false,
   databaseActive = false,
   onChannel,
   onBrowser,
   onTerminal,
   onFiles,
+  onGenerated,
   onDatabase,
 }: Props) {
   const tools = [
     ...(onChannel ? [{ key: "channel", label: "Canal", icon: MessageSquare, active: channelActive === true, onClick: onChannel }] : []),
     { key: "browser", label: "Navegador do bot", icon: Globe2, active: browserActive, onClick: onBrowser },
     { key: "terminal", label: "Terminal do bot", icon: TerminalSquare, active: terminalActive, onClick: onTerminal },
+    ...(onGenerated ? [{ key: "generated", label: "Gerados no canal", icon: Sparkles, active: generatedActive, onClick: onGenerated }] : []),
     { key: "files", label: "Arquivos do bot", icon: FolderOpen, active: filesActive, onClick: onFiles },
     { key: "database", label: "Banco de dados", icon: Database, active: databaseActive, onClick: onDatabase },
   ];
