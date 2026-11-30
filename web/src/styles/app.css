@@ -22344,9 +22344,24 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 }
 
 .discord-row.is-mine {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.discord-row.is-mine .discord-body {
+  background: var(--chosen-bg, var(--raised));
+}
+.discord-row.is-mine .discord-card__head {
+  justify-content: flex-end;
+}
+.discord-row.is-mine .discord-card__foot {
+  justify-content: space-between;
+}
+.discord-sent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--faint, var(--color-text-tertiary));
+  font-size: 10px;
 }
 
 .discord-avatar {
@@ -22387,16 +22402,23 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 }
 
 .discord-model {
+  display: inline-flex;
+  max-width: 220px;
+  align-items: center;
+  gap: 4px;
   overflow: hidden;
-  max-width: 180px;
   border-radius: 6px;
   padding: 1px 6px;
   background: var(--plate-soft, var(--color-background-tertiary-default));
   color: var(--muted, var(--color-text-tertiary));
   font-size: 10px;
   line-height: 16px;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.discord-model__icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .discord-card__foot {
@@ -22417,31 +22439,6 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   color: var(--muted, var(--color-text-tertiary));
 }
 .discord-copy:hover { background: var(--plate-soft); color: var(--ink, var(--color-text-primary)); }
-
-.discord-pill {
-  max-width: min(560px, 70%);
-  border-radius: 14px 14px 4px 14px;
-  padding: 8px 12px;
-  background: var(--chosen-bg, var(--plate-soft));
-  color: var(--ink, var(--color-text-primary));
-  font-size: 13px;
-}
-.discord-pill > div > :first-child { margin-top: 0; }
-.discord-pill > div > :last-child { margin-bottom: 0; }
-.discord-pill p { font-size: 13px; }
-
-.discord-pill-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--faint, var(--color-text-tertiary));
-  font-size: 10px;
-}
-.discord-pill-meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
 
 .discord-text {
   overflow-wrap: anywhere;

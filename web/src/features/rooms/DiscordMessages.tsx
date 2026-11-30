@@ -5,6 +5,7 @@ import { cx } from "@jeff/ui";
 import type { Principal, RoomMessage } from "./api";
 import { formatTime } from "../../shared/time";
 import { faceOf } from "../workspace/face";
+import ProviderIcon from "../providers/components/ProviderIcon";
 import ChatMarkdown from "../conversations/components/ChatMarkdown";
 
 interface Props {
@@ -67,13 +68,20 @@ export default function DiscordMessages({ messages, people, me, projectId, proje
         if (mine) {
           return (
             <div key={message.id} className={cx("discord-row", "is-mine", system && "is-system")}>
-              <div className="discord-pill">
-                <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+              <div className="discord-body">
+                <div className="discord-card__head">
+                  <time>{formatTime(message.createdAt)}</time>
+                </div>
+                <div className="discord-text">
+                  <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+                </div>
+                <div className="discord-card__foot">
+                  <span className="discord-sent"><History size={12} /> Enviada</span>
+                  <CopyButton text={message.text} />
+                </div>
               </div>
-              <div className="discord-pill-meta">
-                <time>{formatTime(message.createdAt)}</time>
-                <span><History size={12} /> Enviada</span>
-                <CopyButton text={message.text} />
+              <div className="discord-avatar" aria-hidden="true">
+                {grouped ? null : messageFace(me, message.author.name)}
               </div>
             </div>
           );
@@ -88,7 +96,12 @@ export default function DiscordMessages({ messages, people, me, projectId, proje
               {!grouped || reply ? (
                 <div className="discord-card__head">
                   <strong>{message.author.name}</strong>
-                  {model ? <span className="discord-model" title={`Modelo: ${model}`}>{model.split("/").pop()}</span> : null}
+                  {model ? (
+            <span className="discord-model" title={`Modelo: ${model}`}>
+              <ProviderIcon provider={model} className="discord-model__icon" />
+              {model.split("/").pop()}
+            </span>
+          ) : null}
                   <time>{formatTime(message.createdAt)}</time>
                 </div>
               ) : null}

@@ -52,9 +52,10 @@ html[data-menu-overlay] .jeff-workspace-home {
   min-height: 0;
   flex: 1;
   overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
   border-radius: 20px;
   background: var(--side, #0b0d11);
-  box-shadow: 0 0 0 1px var(--line, rgba(255, 255, 255, 0.1));
 }
 
 .ws-shell {
