@@ -7,6 +7,7 @@ import { useApp } from "../../app/store";
 import type { Section } from "../settings/components/JeffSettings";
 
 export const WORKSPACE_MENU_ITEMS: { section: Section; label: string; icon: IconName }[] = [
+  { section: "teams", label: "Equipes", icon: "members" },
   { section: "connectors", label: "Conectores e MCP", icon: "link" },
   { section: "skills", label: "Skills", icon: "routines" },
   { section: "harness", label: "Harness", icon: "plug" },
