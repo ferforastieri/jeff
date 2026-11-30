@@ -22309,8 +22309,8 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 .ws-live__text > div > :first-child { margin-top: 0; }
 .ws-live__text > div > :last-child { margin-bottom: 0; }
 
-/* The transcript uses the left sidebar's dark surface: day divider, cards for
-   other people and a small pill for my own messages. */
+/* One balloon for everyone: it leaves the avatar, carries the time and a copy
+   button. Mine are right-aligned; everyone else's are left-aligned. */
 .discord-transcript {
   display: flex;
   flex-direction: column;
@@ -22336,32 +22336,20 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 .discord-row {
   display: flex;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: 10px;
+}
+
+.discord-row.is-mine {
+  justify-content: flex-end;
 }
 
 .discord-row.is-grouped {
   padding-left: 46px;
 }
-
-.discord-row.is-mine {
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-}
-.discord-row.is-mine .discord-body {
-  background: var(--chosen-bg, var(--raised));
-}
-.discord-row.is-mine .discord-card__head {
-  justify-content: flex-end;
-}
-.discord-row.is-mine .discord-card__foot {
-  justify-content: space-between;
-}
-.discord-sent {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--faint, var(--color-text-tertiary));
-  font-size: 10px;
+.discord-row.is-mine.is-grouped {
+  padding-left: 0;
+  padding-right: 46px;
 }
 
 .discord-avatar {
@@ -22374,7 +22362,7 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   border-radius: 10px;
 }
 
-.discord-body {
+.discord-bubble {
   display: flex;
   min-width: 0;
   max-width: min(720px, 78%);
@@ -22383,22 +22371,20 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   border-radius: 12px;
   background: var(--raised, #1c1c1b);
 }
+.discord-row.is-mine .discord-bubble {
+  background: var(--chosen-bg, var(--raised));
+}
 
-.discord-card__head {
+.discord-bubble__head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 10px 12px 0;
 }
-.discord-card__head strong {
+.discord-bubble__head strong {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink, var(--color-text-primary));
-}
-.discord-card__head time {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--faint, var(--color-text-tertiary));
 }
 
 .discord-model {
@@ -22421,11 +22407,17 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   flex: none;
 }
 
-.discord-card__foot {
+.discord-bubble__foot {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
   border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1));
   padding: 5px 10px;
+}
+.discord-bubble__foot time {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--faint, var(--color-text-tertiary));
 }
 
 .discord-copy {
@@ -22442,7 +22434,7 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 
 .discord-text {
   overflow-wrap: anywhere;
-  padding: 0 12px 10px;
+  padding: 8px 12px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted, var(--color-text-secondary));

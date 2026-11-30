@@ -55,7 +55,9 @@ describe("DiscordMessages", () => {
     const mine = { ...message("minha mensagem"), author: { id: "me", name: "Eu", handle: "eu", kind: "human" } };
     const me = { ...person, id: "me", kind: "human" as const };
     const { container } = render(<DiscordMessages messages={[mine]} people={[me]} me={me} />);
-    expect(container.querySelector(".discord-row")?.classList.contains("is-mine")).toBe(true);
+    const row = container.querySelector(".discord-row");
+    expect(row?.classList.contains("is-mine")).toBe(true);
+    expect(row?.lastElementChild?.classList.contains("discord-avatar")).toBe(true);
     expect(screen.queryByText("Eu")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
   });
