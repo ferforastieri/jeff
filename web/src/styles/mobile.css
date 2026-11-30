@@ -2030,6 +2030,14 @@
   font-size: 14.5px;
   line-height: 21px;
 }
+.m-chatlist .ac-msg__text > div > :first-child { margin-top: 0; }
+.m-chatlist .ac-msg__text > div > :last-child { margin-bottom: 0; }
+.m-chatlist .ac-msg__text p { font-size: 14px; }
+.m-chatlist .ac-msg__text pre {
+  background: color-mix(in srgb, var(--pane) 80%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 
 .m-chatlist .ac-msg__avatar {
   width: 36px;
@@ -3343,7 +3351,7 @@ body.keyboard-open .m-app {
 
 }
 
-.m-dev-surface {
+.m-tools-surface {
   display: flex;
   min-height: 0;
   flex: 1;
@@ -3426,7 +3434,7 @@ body.keyboard-open .m-app {
 }
 
 
-.m-dev-surface > .m-screen {
+.m-tools-surface > .m-screen {
   min-height: 0;
   flex: 1;
 }

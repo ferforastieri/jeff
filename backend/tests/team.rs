@@ -5,7 +5,7 @@ use jeff_server::config::Config;
 use serde_json::Value;
 
 #[tokio::test]
-async fn members_channels_and_dev_access() {
+async fn members_and_channel_visibility() {
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join("workspace");
     std::fs::create_dir_all(&workspace).unwrap();
@@ -49,9 +49,9 @@ async fn members_channels_and_dev_access() {
     let workspace_project = status["projectId"].as_str().unwrap().to_string();
     assert_eq!(status["done"], false);
     assert_eq!(status["isAdmin"], true);
-    assert_eq!(status["devMode"], true);
+    assert!(status["devMode"].is_null());
 
-    // The silent workspace project never appears as a dev repo.
+    // The silent workspace project never appears in the repo picker.
     let projects: Vec<Value> = admin
         .get(format!("{base}/api/projects"))
         .send()
@@ -106,9 +106,9 @@ async fn members_channels_and_dev_access() {
         .unwrap();
     let member_id = accepted["user"]["id"].as_i64().unwrap();
     assert_eq!(accepted["user"]["role"], "member");
-    assert_eq!(accepted["user"]["devAccess"], false);
+    assert!(accepted["user"]["devAccess"].is_null());
 
-    // A member starts with no visible channels and no dev access.
+    // A member starts with no visible channels.
     let visible: Value = member
         .get(format!("{base}/api/channels"))
         .send()
@@ -126,7 +126,7 @@ async fn members_channels_and_dev_access() {
         .json()
         .await
         .unwrap();
-    assert_eq!(member_status["devMode"], false);
+    assert!(member_status["devMode"].is_null());
 
     // Admin creates a channel; the member still cannot see it.
     let channel: Value = admin
@@ -170,25 +170,6 @@ async fn members_channels_and_dev_access() {
         .await
         .unwrap();
     assert_eq!(visible["rooms"].as_array().unwrap().len(), 1);
-
-    // Dev access is also per member.
-    let dev_granted = admin
-        .patch(format!("{base}/api/team/{member_id}"))
-        .header("X-Jeff-CSRF", &csrf)
-        .json(&serde_json::json!({"devAccess": true}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(dev_granted.status(), 200);
-    let member_status: Value = member
-        .get(format!("{base}/api/onboarding"))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(member_status["devMode"], true);
 
     // A member cannot invite, change the team, or create channels.
     let refused = member

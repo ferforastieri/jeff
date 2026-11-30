@@ -10,7 +10,6 @@ import {
   Input,
   Segmented,
   Select,
-  Switch,
   Textarea,
 } from "faang-ui";
 import { api, type AIModel, type User } from "../../shared/api";
@@ -100,7 +99,7 @@ export function InviteUserDialog({
         </Field>
         <p className="ws-invite-hint">
           {role === "admin"
-            ? "Admin vê tudo: pessoas, canais, modo dev e configurações."
+            ? "Admin vê tudo: pessoas, canais e configurações."
             : "Membro fica nas conversas e nos canais liberados para a pessoa."}
         </p>
         <Field label="O link vale por">
@@ -148,7 +147,7 @@ export function InviteUserDialog({
   );
 }
 
-/** A person's cargo, dev access and the channels they may see. Changes apply at once. */
+/** A person's cargo and the channels they may see. Changes apply at once. */
 export function EditPersonDialog({
   user,
   channels,
@@ -163,14 +162,12 @@ export function EditPersonDialog({
   onChanged: () => void;
 }) {
   const [role, setRole] = useState<"admin" | "member">("member");
-  const [dev, setDev] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!user) return;
     setRole(user.role === "admin" ? "admin" : "member");
-    setDev(Boolean(user.devAccess));
     setError("");
   }, [user]);
 
@@ -187,21 +184,6 @@ export function EditPersonDialog({
       onChanged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível mudar o cargo.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function setDevValue(value: boolean) {
-    if (!user) return;
-    setBusy("dev");
-    setError("");
-    try {
-      await api.setDevAccess(user.id, value);
-      setDev(value);
-      onChanged();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível mudar o acesso ao Dev.");
     } finally {
       setBusy("");
     }
@@ -267,13 +249,9 @@ export function EditPersonDialog({
         </Field>
         <p className="ws-invite-hint">
           {role === "admin"
-            ? "Admin vê tudo: pessoas, canais, modo dev e configurações."
+            ? "Admin vê tudo: pessoas, canais e configurações."
             : "Membro fica nas conversas e nos canais liberados para a pessoa."}
         </p>
-        <label className="ws-team-dev">
-          <Switch checked={dev} onCheckedChange={(value) => void setDevValue(value)} disabled={Boolean(busy)} />
-          Acesso ao modo dev
-        </label>
         <Field label="Canais que pode ver">
           <div className="ws-member-picker">
             {channels.map((room) => (

@@ -2,11 +2,14 @@ import { cx } from "@jeff/ui";
 import type { Principal, RoomMessage } from "./api";
 import { formatTime } from "../../shared/time";
 import { faceOf } from "../workspace/face";
+import ChatMarkdown from "../conversations/components/ChatMarkdown";
 
 interface Props {
   messages: RoomMessage[];
   people: Principal[];
   me: Principal | null;
+  projectId?: string;
+  projectRoot?: string;
 }
 
 function avatar(person: Principal | undefined, name: string) {
@@ -15,18 +18,8 @@ function avatar(person: Principal | undefined, name: string) {
   return <span>{initials || "?"}</span>;
 }
 
-function renderText(text: string, people: Principal[]) {
-  const parts = text.split(/(@[\w-]+)/g);
-  return parts.map((part, index) => {
-    if (!part.startsWith("@")) return part;
-    const handle = part.slice(1).toLowerCase();
-    const known = people.some((person) => person.handle.toLowerCase() === handle || person.name.toLowerCase() === handle);
-    return known ? <span key={index} className="discord-mention">{part}</span> : part;
-  });
-}
-
 /** Flat Discord-style transcript for DMs and text channels. */
-export default function DiscordMessages({ messages, people, me }: Props) {
+export default function DiscordMessages({ messages, people, me, projectId, projectRoot }: Props) {
   const byId = new Map(people.map((person) => [person.id, person]));
   const quoted = new Map(messages.map((message) => [message.id, message]));
   let lastAuthor = "";
@@ -56,7 +49,9 @@ export default function DiscordMessages({ messages, people, me }: Props) {
                   <time>{formatTime(message.createdAt)}</time>
                 </div>
               ) : null}
-              <div className="discord-text">{renderText(message.text, people)}</div>
+              <div className="discord-text">
+                <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+              </div>
             </div>
           </div>
         );

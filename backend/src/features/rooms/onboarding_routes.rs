@@ -49,8 +49,6 @@ pub(super) async fn onboarding_status(
         "tools": read(&state, "onboarding.tools").await,
         "teamName": read(&state, "onboarding.team").await,
         "timezone": read(&state, "onboarding.timezone").await,
-        "devMode": auth.user.is_admin() || auth.user.dev_access,
-        "devAccess": auth.user.dev_access,
         "workspaceLogo": read(&state, "workspace.logo").await,
         "avatar": me.avatar,
         "workspaceState": workspace_state,

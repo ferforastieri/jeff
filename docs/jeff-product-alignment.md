@@ -23,7 +23,7 @@ aberto. Não é spec de implementação; é o contrato de produto.
 6. Modo time: pede o **nome do time** e mostra o **link de convite** no fim.
 7. Termina na tela de salas, com a sala **"Geral"** (renomeável) já criada, contendo só pessoas.
 
-- Acesso ao **modo dev** não é perguntado no onboarding: é ligado nas configurações.
+- Ferramentas de repositório (arquivos, banco, terminal, browser) não dependem de permissão especial: qualquer membro as usa nos canais com repositório.
 - Modo time: contas reais, entrada por **convite por link**, papéis **admin** e **membro**.
 
 ## 3. Hierarquia
@@ -126,12 +126,11 @@ Modelo do OpenBot, portado:
 - **Qualquer membro do projeto** e **qualquer bot do projeto** pode mover, fechar e reatribuir.
 - Rotina **não** cria card.
 
-## 10. Modo dev
+## 10. Ferramentas de repositório
 
-- **Intocado.** Nenhuma tela atual muda.
-- Quem tem acesso vê dev e salas ao mesmo tempo.
-- Acesso ligado nas configurações.
-- Kanban, salas e bots são superfícies novas; reaproveitam o que der sem confundir com o dev.
+- Kanban, salas e bots são superfícies únicas: não há modo alternativo.
+- Num canal com repositório, qualquer membro abre Explorer, Databases, terminal e browser na barra da direita.
+- A tela **Equipes** em Configurações reúne pessoas, bots, convites e a visibilidade de cada canal.
 
 ## 11. Notificações, mobile, busca e auditoria
 

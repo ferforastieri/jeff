@@ -72,8 +72,8 @@ pub(super) async fn list_projects(
     Extension(auth): Extension<AuthContext>,
     Query(query): Query<HashMap<String, String>>,
 ) -> AppResult<Json<Vec<Project>>> {
-    // The Slack shell hides the workspace project from the picker; the dev
-    // workbench asks for it because that project *is* the repo being edited.
+    // The Slack shell hides the workspace project from the picker; callers
+    // that need it ask for it because that project *is* the repo being edited.
     let include_workspace = matches!(
         query.get("includeWorkspace").map(String::as_str),
         Some("1" | "true")
@@ -89,7 +89,7 @@ pub(super) async fn list_projects(
         .await?;
     if include_workspace {
         // The shared workspace project is not in project_members; it belongs
-        // to the whole workspace, so dev mode always opens it first.
+        // to the whole workspace, so it leads the list here.
         if let Some(project) = workspace {
             projects.retain(|item| item.id != project.id);
             projects.insert(0, project);
@@ -105,9 +105,6 @@ pub(super) async fn create_project(
     Extension(auth): Extension<AuthContext>,
     Json(input): Json<ProjectRequest>,
 ) -> AppResult<Response> {
-    if !auth.user.is_admin() && !auth.user.dev_access {
-        return Err(AppError::Forbidden);
-    }
     let root = state
         .workspace
         .validate_root(PathBuf::from(&input.root).as_path())?;

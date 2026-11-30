@@ -214,9 +214,9 @@ export const channelsApi = {
       `${channels}/${encodeURIComponent(roomId)}/messages`,
       json(body),
     ),
-  /** One of the channel's repos as an accessible project for the dev tools. */
-  devProject: (roomId: string, repo?: string) =>
-    request<{ project: Project }>(`${channels}/${encodeURIComponent(roomId)}/dev-project`, {
+  /** One of the channel's repos as an accessible project for the repo tools. */
+  repoProject: (roomId: string, repo?: string) =>
+    request<{ project: Project }>(`${channels}/${encodeURIComponent(roomId)}/repo-project`, {
       method: "POST",
       body: JSON.stringify({ repo: repo ?? "" }),
     }),
@@ -276,6 +276,8 @@ export const roomsApi = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  deleteBot: (id: string) =>
+    request<{ ok: boolean }>(`/principals/${encodeURIComponent(id)}`, { method: "DELETE" }),
   list: (project: string) => request<{ rooms: Room[] }>(base(project)),
   create: (project: string, body: CreateRoomBody) =>
     request<Room>(base(project), json(body)),

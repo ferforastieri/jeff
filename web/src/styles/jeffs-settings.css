@@ -728,3 +728,59 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 .settings--dialog .settings-row {
   min-height: 56px;
 }
+
+/* Equipes: people and bots in the same rows as the rest of Settings. */
+.settings-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.settings-team__list {
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--card-pad));
+}
+.settings-team__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 8px var(--card-pad);
+  border-top: 1px solid var(--line);
+}
+.settings-team__row:first-child {
+  border-top: 0;
+}
+.settings-team__face {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--ink-muted) 35%, transparent);
+  color: var(--ink1, var(--color-text-primary));
+  font-size: 12px;
+  font-weight: 600;
+}
+.settings-team__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-team__copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.settings-team__copy > span {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

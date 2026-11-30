@@ -1036,6 +1036,17 @@ async fn handle(
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             tracing::debug!(name, "room gateway call");
+            // Emit the start before the tool runs so the room sees activity even
+            // when the tool takes a long time (browser, shell, web search).
+            let kind = crate::features::tools::category(name);
+            crate::features::rooms::queue::spawn_room_event(
+                state.store.clone(),
+                state.project_id.clone(),
+                state.room_id.clone(),
+                state.principal.id.clone(),
+                format!("tool.{kind}"),
+                name.to_string(),
+            );
             match state.call(name, args).await {
                 Ok(result) => {
                     if let Some(image) = result.get("__image") {

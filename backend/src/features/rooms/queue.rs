@@ -20,7 +20,7 @@ use crate::features::rooms::models::*;
 use crate::platform::store::Store;
 use crate::workspace::WorkspaceService;
 
-fn spawn_room_event(
+pub(crate) fn spawn_room_event(
     store: Store,
     project_id: String,
     room_id: String,
@@ -624,7 +624,9 @@ fn system_prompt(
         text.push_str(&format!("Membros: {roster}.\n"));
     }
     text.push_str(
-        "\nResponda à mensagem mais recente como esse bot, em texto simples e direto, no idioma do usuário. \
+        "\nResponda à mensagem mais recente como esse bot, no idioma do usuário. \
+         Use Markdown simples quando ajudar: **negrito**, `código`, listas com - e blocos ```para código```. \
+         Não use apóstrofos para destacar texto; use os marcadores acima. \
          Não invente falas de outros membros e não descreva o que você faria: faça. \
          Se a mensagem não for para você, responda apenas \"\".",
     );

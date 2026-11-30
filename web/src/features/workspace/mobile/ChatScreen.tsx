@@ -20,6 +20,7 @@ import type { AIModel, User } from "../../../shared/api";
 import type { ChannelCategory, Principal, Room, RoomMessage } from "../../rooms/api";
 import AgentComposerControls from "../AgentComposerControls";
 import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
+import ChatMarkdown from "../../conversations/components/ChatMarkdown";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import { formatTime } from "../../../shared/time";
@@ -195,7 +196,9 @@ export default function ChatScreen({
                 agent={message.author.kind === "bot"}
                 grouped={previous?.author.id === message.author.id}
               >
-                <MessageText>{message.text}</MessageText>
+                <MessageText>
+                  <ChatMarkdown text={message.text} />
+                </MessageText>
               </Message>
             );
           })}

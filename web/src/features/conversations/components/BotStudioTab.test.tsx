@@ -50,8 +50,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Jeff chat controls", () => {
-  it.each([false, true])("keeps the model and the resource controls at the top (mobile=%s)", (mobile) => {
-    render(<BotStudioTab project={project} conversationId={chatId} mobile={mobile} />);
+  it("keeps the model and the resource controls at the top of a standalone chat", () => {
+    render(<BotStudioTab project={project} conversationId={chatId} />);
     expect(screen.getByRole("button", { name: "Modelo e consumo" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Esforço" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Modo do agente" })).not.toBeInTheDocument();
@@ -62,6 +62,13 @@ describe("Jeff chat controls", () => {
     expect(screen.queryByRole("button", { name: /^Navegador$/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Harness Jeff · execução no servidor")).not.toBeInTheDocument();
     expect(screen.queryByText(/Sua mensagem entra na fila/)).not.toBeInTheDocument();
+  });
+
+  it("does not repeat the resource toolbar when the chat is embedded or on mobile", () => {
+    const { rerender } = render(<BotStudioTab project={project} conversationId={chatId} embedded />);
+    expect(screen.queryByRole("toolbar", { name: "Ferramentas da conversa" })).not.toBeInTheDocument();
+    rerender(<BotStudioTab project={project} conversationId={chatId} mobile />);
+    expect(screen.queryByRole("toolbar", { name: "Ferramentas da conversa" })).not.toBeInTheDocument();
   });
 
   it("sends each Jeff's own settings", async () => {

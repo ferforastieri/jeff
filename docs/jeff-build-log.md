@@ -7,7 +7,7 @@ fatia entregue.
 
 ## Fase 1 — Fundação do mundo de salas ✅
 
-Backend novo em `backend/src/features/rooms/`, isolado do modo dev.
+Backend novo em `backend/src/features/rooms/`, isolado do workbench.
 
 **Dados** (`features/rooms/schema.sql`):
 - `principals` — humano ou bot na mesma tabela; humano ligado a `users`, bot com config JSON.
@@ -170,7 +170,7 @@ Backend novo em `backend/src/features/rooms/`, isolado do modo dev.
 ## Fase 6 — Ferramentas do bot e browser (primeira fatia) ✅
 
 **Gateway por execução** (`features/rooms/gateway.rs`):
-- Servidor MCP próprio por entrega, com URL secreta e token, igual ao modo dev.
+- Servidor MCP próprio por entrega, com URL secreta e token.
 - O CLI recebe o gateway como servidor MCP HTTP: Claude, Codex e OpenCode.
 - Ferramentas: `create_card`, `move_card`, `list_cards`, `remember`, `search_memories`,
   `send_message`, `browser_open`, `browser_read`, `browser_snapshot`, `browser_click`,

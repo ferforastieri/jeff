@@ -5,7 +5,6 @@ export interface User {
   role?: string;
   displayName?: string;
   activity?: string;
-  devAccess?: boolean;
   onboardedAt?: string | null;
 }
 
@@ -57,8 +56,6 @@ export interface OnboardingStatus {
   displayName: string;
   email: string | null;
   timezone: string;
-  devMode: boolean;
-  devAccess: boolean;
   workspaceLogo: string;
   avatar: Record<string, unknown>;
   workspaceState: WorkspacePosition | null;
@@ -801,10 +798,6 @@ export const api = {
 
   async setRole(userId: number, role: string): Promise<{ ok: boolean }> {
     return request(`/team/${userId}`, { method: "PATCH", ...json({ role }) });
-  },
-
-  async setDevAccess(userId: number, devAccess: boolean): Promise<{ ok: boolean }> {
-    return request(`/team/${userId}`, { method: "PATCH", ...json({ devAccess }) });
   },
 
   async removeUser(userId: number): Promise<{ ok: boolean }> {

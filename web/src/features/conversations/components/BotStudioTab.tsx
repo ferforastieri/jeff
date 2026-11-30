@@ -280,7 +280,7 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
     )}>
       {embedded && headerControl ? <div className="absolute end-2 top-2 z-20">{headerControl}</div> : null}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <ConversationToolBar
+        {embedded || mobile ? null : <ConversationToolBar
           browserActive={browserActive}
           terminalActive={terminalActive}
           filesActive={filesActive}
@@ -288,7 +288,7 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
           onTerminal={() => setTerminalOpen(true)}
           onFiles={() => setFilesOpen(true)}
           onDatabase={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "db" }))}
-        />
+        />}
         <div
           ref={scroller}
           data-jeff-scroller

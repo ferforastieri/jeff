@@ -219,6 +219,27 @@ impl Store {
         self.principal(id).await
     }
 
+    /// Removes a bot and everything that belongs to it. Room messages are
+    /// removed first because their author references the principal without a
+    /// cascade; all other references are owned by this database.
+    pub async fn delete_bot(&self, id: &str) -> AppResult<()> {
+        let current = self.principal(id).await?;
+        if current.kind != "bot" {
+            return Err(AppError::NotFound);
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM room_messages WHERE author_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM principals WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn create_room(
         &self,
         project_id: &str,

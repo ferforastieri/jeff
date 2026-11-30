@@ -25,6 +25,7 @@ import {
 } from "faang-ui";
 import { PixelSpinner } from "@jeff/ui";
 import DiscordMessages from "../rooms/DiscordMessages";
+import ChatMarkdown from "../conversations/components/ChatMarkdown";
 import ConversationToolBar from "../conversations/components/ConversationToolBar";
 import type { AgentAttachment } from "../conversations/components/AgentComposer";
 import { streamRoomEvents } from "../rooms/stream";
@@ -77,9 +78,11 @@ const ExplorerPanel = lazy(() => import("../../features/explorer/components/Expl
 const DatabasesPanel = lazy(() => import("../../features/databases/components/DatabasesPanel"));
 const EditorPanel = lazy(() => import("../../features/editor/components/EditorPanel"));
 const DbPanelTab = lazy(() => import("../../features/databases/components/DbPanelTab"));
+const BotBrowserPanel = lazy(() => import("../rooms/BotBrowserPanel"));
+const AgentTerminalPanel = lazy(() => import("../conversations/components/AgentTerminalPanel"));
 
 type View = "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings";
-type RightView = "team" | "files" | "db";
+type RightView = "team" | "files" | "db" | "browser" | "terminal";
 
 function isView(value: string | undefined): value is View {
   return value === "home" || value === "chat" || value === "tasks" || value === "calendar";
@@ -123,7 +126,6 @@ export default function Workspace({ status }: Props) {
   const [view, setView] = useState<View>(
     isView(status.workspaceState?.view) ? status.workspaceState.view : "home",
   );
-  const [devMode, setDevMode] = useState(status.devMode);
   const [settingsSection, setSettingsSection] = useState<Section>("general");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuTrigger = useRef<HTMLButtonElement>(null);
@@ -209,12 +211,15 @@ export default function Workspace({ status }: Props) {
   const [activeAgents, setActiveAgents] = useState<import("../rooms/api").AgentActivity[]>([]);
   const [toolActivity, setToolActivity] = useState({ browser: false, terminal: false, files: false });
   const [liveText, setLiveText] = useState("");
+  const [liveThinking, setLiveThinking] = useState("");
+  const [liveTool, setLiveTool] = useState("");
+  const [liveRun, setLiveRun] = useState(false);
   const liveTimers = useRef<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
-  const [channelDevRoomId, setChannelDevRoomId] = useState<string | null>(null);
-  const [channelDevProjectId, setChannelDevProjectId] = useState<string | null>(null);
-  const [channelDevRepoPath, setChannelDevRepoPath] = useState<string | null>(null);
-  const [channelDevBusy, setChannelDevBusy] = useState(false);
+  const [channelRepoRoomId, setChannelRepoRoomId] = useState<string | null>(null);
+  const [channelRepoProjectId, setChannelRepoProjectId] = useState<string | null>(null);
+  const [channelRepoRepoPath, setChannelRepoRepoPath] = useState<string | null>(null);
+  const [channelRepoBusy, setChannelRepoBusy] = useState(false);
   const [sessionsReady, setSessionsReady] = useState(false);
   const [sessionsLayout, setSessionsLayout] = useState<WorkspaceLayout | null>(null);
   const [sessionsEpoch, setSessionsEpoch] = useState(0);
@@ -305,9 +310,9 @@ export default function Workspace({ status }: Props) {
   );
   const activeChannelRepo =
     selectedRoom?.kind === "room" ? channelRepoFor(selectedRoom) : "";
-  const auxTitle = rightView === "files" ? "Explorer" : "Databases";
-  const auxIcon: IconName = rightView === "files" ? "file" : "database";
-  const sessionsProject = projects.find((project) => project.id === channelDevProjectId) ?? null;
+  const auxTitle = rightView === "files" ? "Explorer" : rightView === "db" ? "Databases" : rightView === "browser" ? "Navegador do bot" : "Terminal do bot";
+  const auxIcon: IconName = rightView === "files" ? "file" : rightView === "db" ? "database" : rightView === "browser" ? "globe" : "code";
+  const sessionsProject = projects.find((project) => project.id === channelRepoProjectId) ?? null;
   const editorTab = editorTarget
     ? workspaceTabs.find((tab) => tab.id === editorTarget.tabId) ?? null
     : null;
@@ -383,7 +388,6 @@ export default function Workspace({ status }: Props) {
         role: status.isAdmin ? "admin" : "member",
         displayName: userName,
         activity: "",
-        devAccess: false,
       });
     }
     const members = [
@@ -588,13 +592,11 @@ export default function Workspace({ status }: Props) {
     return !needle || message.text.toLowerCase().includes(needle);
   });
 
-  useEffect(() => setDevMode(status.devMode), [status.devMode]);
-
   // Conversa loads the repo's chats: every chat is a thread of this one surface.
   useEffect(() => {
     setSessionsReady(false);
     setSessionsLayout(null);
-    const projectId = channelDevProjectId;
+    const projectId = channelRepoProjectId;
     if (!projectId) return;
     let cancelled = false;
     useChats.getState().unload(projectId);
@@ -618,9 +620,9 @@ export default function Workspace({ status }: Props) {
         setSessionsEpoch((value) => value + 1);
       });
     return () => { cancelled = true; };
-  }, [channelDevProjectId]);
+  }, [channelRepoProjectId]);
 
-  useWorkspacePersistence(channelDevProjectId, sessionsReady && sessionsLayout !== null, {
+  useWorkspacePersistence(channelRepoProjectId, sessionsReady && sessionsLayout !== null, {
     tabs: sessionsLayout?.tabs ?? [],
     activeTabId: sessionsLayout?.activeTabId ?? null,
     sidebar: sessionsLayout?.sidebar,
@@ -650,7 +652,7 @@ export default function Workspace({ status }: Props) {
 
   useEffect(() => {
     const section = localStorage.getItem("jeff_open_settings_section");
-    if (section && ["general", "skills", "connectors", "harness", "workspace"].includes(section)) {
+    if (section && ["general", "skills", "connectors", "harness", "workspace", "teams"].includes(section)) {
       localStorage.removeItem("jeff_open_settings_section");
       setSettingsSection(section as Section);
       changeView("settings");
@@ -659,7 +661,7 @@ export default function Workspace({ status }: Props) {
       localStorage.removeItem("jeff_open_invite");
       setInviteOpen(true);
     }
-    // The dev workspace menu hands these actions back to the Slack shell.
+    // The workspace menu hands these actions back to the Slack shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -678,12 +680,12 @@ export default function Workspace({ status }: Props) {
       }
     }
     void load();
-    const timer = window.setInterval(() => void load(), 4000);
+    const timer = window.setInterval(() => void load(), liveRun ? 1200 : 4000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [selectedRoomId]);
+  }, [selectedRoomId, liveRun]);
 
   useEffect(() => {
     if (!selectedRoomId || !boardProject?.id) return;
@@ -721,14 +723,28 @@ export default function Workspace({ status }: Props) {
       if (event.kind.startsWith("tool.")) {
         const category = event.kind.slice(5);
         setToolActivity((current) => ({ ...current, [category]: true }));
+        setLiveTool(event.detail.trim());
+        setLiveRun(true);
         window.clearTimeout(liveTimers.current[category]);
         liveTimers.current[category] = window.setTimeout(() => {
           setToolActivity((current) => ({ ...current, [category]: false }));
         }, 5000);
       } else if (event.kind === "turn.started") {
         setLiveText("");
+        setLiveThinking("");
+        setLiveTool("");
+        setLiveRun(true);
       } else if (event.kind === "assistant.delta") {
         setLiveText((current) => (current + event.detail).slice(-400));
+        setLiveRun(true);
+      } else if (event.kind === "assistant.reasoning") {
+        setLiveThinking(event.detail.trim().slice(-240));
+        setLiveRun(true);
+      } else if (event.kind === "turn.completed" || event.kind === "turn.failed") {
+        setLiveText("");
+        setLiveThinking("");
+        setLiveTool("");
+        setLiveRun(false);
       }
     });
     return () => {
@@ -785,14 +801,14 @@ export default function Workspace({ status }: Props) {
     setMenuOpen(false);
     savePosition(room.id, "chat");
     // Coming back to the open channel keeps its tab and tool exactly where
-    // they were; only a different channel starts a new dev context.
+    // they were; only a different channel starts a new repo context.
     if (sameRoom) return;
-    resetChannelDev();
+    resetChannelRepo();
     setThreadTarget(null);
     setActiveThreadId(null);
     setThreadTarget(null);
     setRightView("team");
-    if (room.kind === "room" && room.repos.length > 0) setChannelDevRepoPath(room.repos[0]);
+    if (room.kind === "room" && room.repos.length > 0) setChannelRepoRepoPath(room.repos[0]);
   }
 
   async function openAgent(bot: Principal) {
@@ -1127,7 +1143,7 @@ export default function Workspace({ status }: Props) {
       setRooms((current) =>
         current.map((room) => (room.id === updated.id ? updated : room)),
       );
-      if (channelDevRoomId === updated.id) resetChannelDev();
+      if (channelRepoRoomId === updated.id) resetChannelRepo();
       setReposOpen(false);
     } catch (cause) {
       setRepoError(cause instanceof Error ? cause.message : "Não foi possível salvar o repositório.");
@@ -1146,11 +1162,11 @@ export default function Workspace({ status }: Props) {
     try {
       let processes = 0;
       for (const repo of selectedRoom.repos) {
-        const { project } = await channelsApi.devProject(selectedRoom.id, repo);
+        const { project } = await channelsApi.repoProject(selectedRoom.id, repo);
         const result = await api.closeProject(project.id);
         processes += result.processes.length;
       }
-      if (channelDevRoomId === selectedRoom.id) resetChannelDev();
+      if (channelRepoRoomId === selectedRoom.id) resetChannelRepo();
       useApp.getState().notify(
         "info",
         `${selectedRoom.repos.length} projeto${selectedRoom.repos.length === 1 ? "" : "s"} limpo${selectedRoom.repos.length === 1 ? "" : "s"}. ${processes} processo${processes === 1 ? "" : "s"} encerrado${processes === 1 ? "" : "s"}.`,
@@ -1186,23 +1202,23 @@ export default function Workspace({ status }: Props) {
     }
   }
 
-  function resetChannelDev() {
-    setChannelDevRoomId(null);
-    setChannelDevProjectId(null);
-    setChannelDevRepoPath(null);
+  function resetChannelRepo() {
+    setChannelRepoRoomId(null);
+    setChannelRepoProjectId(null);
+    setChannelRepoRepoPath(null);
   }
 
   function closeRightTool() {
     setRightView("team");
   }
 
-  /** Resolves the channel's repo into the project the dev panels read. */
-  async function ensureChannelDevProject(room: Room, repoPath: string): Promise<string> {
+  /** Resolves the channel's repo into the project the tool panels read. */
+  async function ensureChannelRepoProject(room: Room, repoPath: string): Promise<string> {
     // Re-adopt the project even after a reset: leaving and returning to the
     // channel must not depend on local state that was cleared on the way out.
     let project = useApp.getState().projects.find((item) => item.root === repoPath);
     if (!project) {
-      const result = await channelsApi.devProject(room.id, repoPath);
+      const result = await channelsApi.repoProject(room.id, repoPath);
       project = result.project;
       const app = useApp.getState();
       if (!app.projects.some((item) => item.id === project!.id)) {
@@ -1210,30 +1226,30 @@ export default function Workspace({ status }: Props) {
       }
     }
     useApp.getState().setActiveProject(project.id);
-    setChannelDevRoomId(room.id);
-    setChannelDevProjectId(project.id);
-    setChannelDevRepoPath(repoPath);
+    setChannelRepoRoomId(room.id);
+    setChannelRepoProjectId(project.id);
+    setChannelRepoRepoPath(repoPath);
     return project.id;
   }
 
   function channelRepoFor(room: Room, repoPath?: string): string {
     return repoPath && room.repos.includes(repoPath)
       ? repoPath
-      : channelDevRepoPath && room.repos.includes(channelDevRepoPath)
-        ? channelDevRepoPath
+      : channelRepoRepoPath && room.repos.includes(channelRepoRepoPath)
+        ? channelRepoRepoPath
         : room.repos[0];
   }
 
   /** Opens an auxiliary tool in the right sidebar, replacing the team. */
   async function openRightTool(
-    view: "files" | "db",
+    view: Exclude<RightView, "team">,
     targetRoom: Room | null = selectedRoom,
     repoPath?: string,
   ) {
-    if (!devMode || !targetRoom || targetRoom.kind !== "room" || targetRoom.repos.length === 0) return;
-    setChannelDevBusy(true);
+    if (!targetRoom || targetRoom.kind !== "room" || targetRoom.repos.length === 0) return;
+    setChannelRepoBusy(true);
     try {
-      await ensureChannelDevProject(targetRoom, channelRepoFor(targetRoom, repoPath));
+      await ensureChannelRepoProject(targetRoom, channelRepoFor(targetRoom, repoPath));
       setRightView(view);
       setRightOpen(true);
       setView("chat");
@@ -1244,18 +1260,20 @@ export default function Workspace({ status }: Props) {
         cause instanceof Error ? cause.message : "Não foi possível abrir o projeto do canal.",
       );
     } finally {
-      setChannelDevBusy(false);
+      setChannelRepoBusy(false);
     }
   }
 
   useEffect(() => {
     const open = (event: Event) => {
       const tool = (event as CustomEvent<string>).detail;
-      if (tool === "db" || tool === "files") void openRightTool(tool);
+      if (tool === "db" || tool === "files" || tool === "browser" || tool === "terminal") {
+        void openRightTool(tool);
+      }
     };
     window.addEventListener("jeff:open-tool", open);
     return () => window.removeEventListener("jeff:open-tool", open);
-  }, [devMode, selectedRoom]);
+  }, [selectedRoom]);
 
   useEffect(() => {
     const open = (event: Event) => {
@@ -1295,11 +1313,11 @@ export default function Workspace({ status }: Props) {
     repoPath?: string,
     target: { chatId?: string; botId?: string } | null = null,
   ) {
-    if (!devMode || !targetRoom || targetRoom.kind !== "room" || targetRoom.repos.length === 0) return;
+    if (!targetRoom || targetRoom.kind !== "room" || targetRoom.repos.length === 0) return;
     const chatId = target?.chatId ?? null;
     setActiveThreadId(chatId);
     setThreadTarget(target);
-    void ensureChannelDevProject(targetRoom, channelRepoFor(targetRoom, repoPath)).catch((cause) => {
+    void ensureChannelRepoProject(targetRoom, channelRepoFor(targetRoom, repoPath)).catch((cause) => {
       useApp.getState().notify(
         "error",
         cause instanceof Error ? cause.message : "Não foi possível abrir a conversa do repo.",
@@ -1309,46 +1327,29 @@ export default function Workspace({ status }: Props) {
     setMenuOpen(false);
   }
 
-  function channelTabs() {
+  function channelTools() {
     const room = selectedRoom;
     if (!room || room.kind !== "room") return null;
-    const devReady = devMode && room.repos.length > 0;
-    const aux = [
-      { id: "files" as const, label: "Explorer", icon: "file" as IconName, feature: "files" as const },
-      { id: "db" as const, label: "Databases", icon: "database" as IconName, feature: "databases" as const },
-    ].filter((tool) => featureEnabled(workspaceFeatures, tool.feature));
+    const ready = room.repos.length > 0;
+    const showFiles = ready && featureEnabled(workspaceFeatures, "files");
+    const showDb = ready && featureEnabled(workspaceFeatures, "databases");
+    const openTool = (view: "files" | "db") => {
+      if (rightView === view && rightOpen) return;
+      void openRightTool(view);
+    };
     return (
-      <div className="ws-main-tabs" aria-label="Abas e ferramentas do canal">
-        <button
-          type="button"
-          className={`ws-main-tab${activeThreadId === null ? " is-active" : ""}`}
-          aria-pressed={activeThreadId === null}
-          aria-label="Canal"
-          title="Canal"
-          onClick={() => { setActiveThreadId(null); setThreadTarget(null); }}
-        >
-          <Icon name="message" size={16} />
-        </button>
-        {devReady
-          ? aux.map((tool) => (
-              <button
-                key={tool.id}
-                type="button"
-                className={`ws-main-tab ws-main-tab--aux${rightView === tool.id ? " is-active" : ""}`}
-                aria-pressed={rightView === tool.id}
-                aria-label={tool.label}
-                title={tool.label}
-                disabled={channelDevBusy}
-                onClick={() => {
-                  if (rightView === tool.id && rightOpen) return;
-                  void openRightTool(tool.id);
-                }}
-              >
-                <Icon name={tool.icon} size={16} />
-              </button>
-            ))
-          : null}
-      </div>
+      <ConversationToolBar
+        channelActive={activeThreadId === null}
+        browserActive={toolActivity.browser}
+        terminalActive={toolActivity.terminal}
+        filesActive={showFiles && rightView === "files"}
+        databaseActive={showDb && rightView === "db"}
+        onChannel={() => { setActiveThreadId(null); setThreadTarget(null); }}
+        onBrowser={() => void openRightTool("browser")}
+        onTerminal={() => void openRightTool("terminal")}
+        onFiles={() => (showFiles ? openTool("files") : undefined)}
+        onDatabase={() => (showDb ? openTool("db") : undefined)}
+      />
     );
   }
 
@@ -1391,8 +1392,8 @@ export default function Workspace({ status }: Props) {
   async function selectChannelRepo(path: string) {
     if (!selectedRoom || selectedRoom.kind !== "room") return;
     if (channelRepoFor(selectedRoom) === path) return;
-    setChannelDevRepoPath(path);
-    setChannelDevProjectId(null);
+    setChannelRepoRepoPath(path);
+    setChannelRepoProjectId(null);
     if (activeThreadId !== null) {
       await openThread(selectedRoom, path);
       return;
@@ -1413,7 +1414,7 @@ export default function Workspace({ status }: Props) {
     roomId?: string;
   }) {
     // The phone manages its own panes, so it receives the notification and
-    // decides between the channel dev tools and a room.
+    // decides between the channel repo tools and a room.
     if (mobile) {
       window.dispatchEvent(new CustomEvent("jeff:mobile-notification", { detail: item }));
       return;
@@ -1934,17 +1935,8 @@ export default function Workspace({ status }: Props) {
             </span>
           </span>
           <span className="ws-main-actions">
-            <ConversationToolBar
-              browserActive={toolActivity.browser}
-              terminalActive={toolActivity.terminal}
-              filesActive={toolActivity.files}
-              onBrowser={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "browser" }))}
-              onTerminal={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "terminal" }))}
-              onFiles={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "files" }))}
-              onDatabase={() => window.dispatchEvent(new CustomEvent("jeff:open-tool", { detail: "db" }))}
-            />
-            {channelTabs()}
-            {devMode && selectedRoom?.kind === "room" && selectedRoom.repos.length > 1 ? (
+            {channelTools()}
+            {selectedRoom?.kind === "room" && selectedRoom.repos.length > 1 ? (
               <Menu
                 align="end"
                 label="Repositório do canal"
@@ -1955,7 +1947,7 @@ export default function Workspace({ status }: Props) {
                     iconOnly
                     icon="repo"
                     className="ws-repo-trigger"
-                    disabled={channelDevBusy}
+                    disabled={channelRepoBusy}
                     aria-label={`Repositório ${activeChannelRepo.split("/").pop()}`}
                     title={activeChannelRepo.split("/").pop()}
                   />
@@ -2102,11 +2094,25 @@ export default function Workspace({ status }: Props) {
                   messages={visibleMessages.filter((message) => message.text.trim())}
                   people={[...people.values()]}
                   me={me}
+                  projectId={boardProject?.id}
                 />
                 <div ref={bottom} />
               </div>
             </div>
-            {liveText ? <div className="ws-live-delta" aria-live="polite">{liveText}</div> : null}
+            {(liveRun || liveText) ? (
+              <div className="ws-live" role="status" aria-live="polite">
+                <div className="ws-live__status">
+                  <PixelSpinner size={14} />
+                  <span className="ws-live__label">{liveTool ? `Usando ${liveTool}` : liveThinking ? "Pensando" : "Trabalhando"}</span>
+                  {liveThinking && !liveTool ? <span className="ws-live__note">{liveThinking}</span> : null}
+                </div>
+                {liveText ? (
+                  <div className="ws-live__text">
+                    <ChatMarkdown text={liveText} projectId={boardProject?.id} />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <footer className="ws-composer">
               <AgentComposer
                 value={draft}
@@ -2292,6 +2298,12 @@ export default function Workspace({ status }: Props) {
                       onOpenTable={(profileId, table, driver) => setDbTarget({ profileId, table, driver })}
                     />
                   ) : null}
+                  {rightView === "browser" ? (
+                    <BotBrowserPanel project={sessionsProject} bots={bots} />
+                  ) : null}
+                  {rightView === "terminal" ? (
+                    <AgentTerminalPanel project={sessionsProject} onOpenFile={openEditorFile} />
+                  ) : null}
                 </Suspense>
               </div>
             </div>
@@ -2369,7 +2381,7 @@ export default function Workspace({ status }: Props) {
             </div>
           </Field>
           <p className="ws-invite-hint">
-            Canais com repositórios ganham Explorer, Source Control e Bancos para quem tem acesso dev.
+            Canais com repositórios ganham Explorer, Terminal e Bancos na barra da direita.
           </p>
           <Field label="Categoria">
             <Select
@@ -2873,7 +2885,7 @@ export default function Workspace({ status }: Props) {
         open={reposOpen}
         onOpenChange={setReposOpen}
         title="Repositórios do canal"
-        description="Cada repo escolhido liga as ferramentas dev ao canal, com um seletor na faixa."
+        description="Cada repo escolhido liga as ferramentas de código ao canal, com um seletor na faixa."
         closeLabel="Fechar"
         width={520}
       >
@@ -2908,7 +2920,7 @@ export default function Workspace({ status }: Props) {
         </DialogBody>
         <DialogFooter
           note={
-            devMode && selectedRoom && selectedRoom.repos.length > 0 ? (
+            selectedRoom && selectedRoom.repos.length > 0 ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -2945,14 +2957,14 @@ export default function Workspace({ status }: Props) {
         onSaved={(updated) => {
           setRooms((current) => current.map((room) => (room.id === updated.id ? updated : room)));
           if (updated.id !== selectedRoomId) return;
-          resetChannelDev();
-          if (updated.repos.length === 0 || !devMode) {
+          resetChannelRepo();
+          if (updated.repos.length === 0) {
             setActiveThreadId(null);
             setThreadTarget(null);
             setRightView("team");
           } else if (activeThreadId !== null) {
             setActiveThreadId(null);
-          } else if (rightView === "files" || rightView === "db") {
+          } else if (rightView !== "team") {
             setRightView("team");
           }
         }}

@@ -521,8 +521,6 @@ pub(super) async fn list_team_principals(
 pub(super) struct RoleRequest {
     #[serde(default)]
     role: Option<String>,
-    #[serde(default)]
-    dev_access: Option<bool>,
 }
 
 pub(super) async fn set_role(
@@ -534,7 +532,7 @@ pub(super) async fn set_role(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
-    if input.role.is_none() && input.dev_access.is_none() {
+    if input.role.is_none() {
         return Err(AppError::BadRequest("Nada para atualizar.".into()));
     }
     let target = state.store.user_by_id(user_id).await?;
@@ -558,11 +556,8 @@ pub(super) async fn set_role(
         }
         state.store.set_user_role(user_id, role).await?;
     }
-    if let Some(allowed) = input.dev_access {
-        state.store.set_user_dev_access(user_id, allowed).await?;
-    }
-    // The user row is cached with the session; drop it so role and dev access
-    // changes apply on the next request instead of after the cache expires.
+    // The user row is cached with the session; drop it so role changes apply
+    // on the next request instead of after the cache expires.
     for session_id in state.store.session_ids_for_user(user_id).await? {
         state.auth.invalidate_session_cache(&session_id).await;
     }

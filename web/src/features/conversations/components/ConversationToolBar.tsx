@@ -1,39 +1,44 @@
-import { Database, FolderOpen, Globe2, TerminalSquare } from "@jeff/icons";
+import { Database, FolderOpen, Globe2, MessageSquare, TerminalSquare } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 
 interface Props {
+  channelActive?: boolean;
   browserActive?: boolean;
   terminalActive?: boolean;
   filesActive?: boolean;
   databaseActive?: boolean;
+  onChannel?: () => void;
   onBrowser: () => void;
   onTerminal: () => void;
   onFiles: () => void;
   onDatabase: () => void;
 }
 
-/** Resource controls for the conversation, shown at the top instead of in the composer. */
+/** One row of conversation controls: the channel itself plus the bot's tools. */
 export default function ConversationToolBar({
+  channelActive,
   browserActive = false,
   terminalActive = false,
   filesActive = false,
   databaseActive = false,
+  onChannel,
   onBrowser,
   onTerminal,
   onFiles,
   onDatabase,
 }: Props) {
   const tools = [
-    { label: "Navegador do bot", icon: Globe2, active: browserActive, onClick: onBrowser },
-    { label: "Terminal do bot", icon: TerminalSquare, active: terminalActive, onClick: onTerminal },
-    { label: "Arquivos do bot", icon: FolderOpen, active: filesActive, onClick: onFiles },
-    { label: "Banco de dados", icon: Database, active: databaseActive, onClick: onDatabase },
+    ...(onChannel ? [{ key: "channel", label: "Canal", icon: MessageSquare, active: channelActive === true, onClick: onChannel }] : []),
+    { key: "browser", label: "Navegador do bot", icon: Globe2, active: browserActive, onClick: onBrowser },
+    { key: "terminal", label: "Terminal do bot", icon: TerminalSquare, active: terminalActive, onClick: onTerminal },
+    { key: "files", label: "Arquivos do bot", icon: FolderOpen, active: filesActive, onClick: onFiles },
+    { key: "database", label: "Banco de dados", icon: Database, active: databaseActive, onClick: onDatabase },
   ];
   return (
     <div className="conv-toolbar" role="toolbar" aria-label="Ferramentas da conversa">
-      {tools.map(({ label, icon: Icon, active, onClick }) => (
+      {tools.map(({ key, label, icon: Icon, active, onClick }) => (
         <button
-          key={label}
+          key={key}
           type="button"
           className={cx("conv-toolbar__button", active && "is-active")}
           aria-label={label}

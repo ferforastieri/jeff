@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL DEFAULT '',
     activity TEXT NOT NULL DEFAULT '',
     onboarded_at TEXT,
-    email TEXT,
-    dev_access INTEGER NOT NULL DEFAULT 0
+    email TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email) WHERE email IS NOT NULL;
 

@@ -38,9 +38,9 @@ import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
 import AlertsScreen from "./AlertsScreen";
 import YouScreen from "./YouScreen";
-import ChannelDevMobile from "./ChannelDevMobile";
+import ChannelToolsMobile from "./ChannelToolsMobile";
 import ChannelSessionsMobile from "./ChannelSessionsMobile";
-import { CHANNEL_DEV_TOOLS, type ChannelDevTool } from "../channelDev";
+import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
 import { MobileEmpty, MobileWorkspaceButton } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
 
@@ -113,6 +113,7 @@ const SECTION_LABEL: Record<Section, string> = {
   bots: "Jeffs",
   botconsole: "Meu Jeff",
   workspace: "Workspace",
+  teams: "Equipes",
 };
 
 /** The phone's whole workspace: Discord's channel list and chat, plus the tools as real screens. */
@@ -174,18 +175,18 @@ export default function WorkspaceMobile(props: Props) {
   const prefs = usePrefs((state) => state.prefs);
   const openDrawerCategories = prefs.sidebarCategories ?? {};
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
-  const [channelDevTool, setChannelDevTool] = useState<ChannelDevTool | null>(null);
-  const [channelDevProjectId, setChannelDevProjectId] = useState<string | null>(null);
-  const [channelDevRepoPath, setChannelDevRepoPath] = useState<string | null>(null);
-  const [channelDevTarget, setChannelDevTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
+  const [activeTool, setChannelToolId] = useState<ChannelToolId | null>(null);
+  const [channelToolProjectId, setChannelToolProjectId] = useState<string | null>(null);
+  const [channelToolRepoPath, setChannelToolRepoPath] = useState<string | null>(null);
+  const [channelToolTarget, setChannelToolTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [channelDevBusy, setChannelDevBusy] = useState(false);
+  const [channelToolBusy, setChannelToolBusy] = useState(false);
   const [projectLayout, setProjectLayout] = useState<{ sidebar?: string; terminalOpen?: boolean } | null>(null);
   const [layoutReady, setLayoutReady] = useState(false);
   const [layoutEpoch, setLayoutEpoch] = useState(0);
   const searchHost = useRef<HTMLDivElement>(null);
   const loadedModeRoom = useRef<string | null>(null);
-  const channelDevBack = useRef<(() => boolean) | null>(null);
+  const channelToolBack = useRef<(() => boolean) | null>(null);
   const channelSessionsBack = useRef<(() => boolean) | null>(null);
   const projects = useApp((state) => state.projects);
   const openProjectIds = useApp((state) => state.openProjectIds);
@@ -194,12 +195,12 @@ export default function WorkspaceMobile(props: Props) {
   const layoutTabs = useLayoutTabs(tabs);
   const workspaceFeatures = useSettings((state) => state.workspaceFeatures);
 
-  // The dev tools belong to the channel's repo; load that project's layout
-  // (tabs and conversations) only when a channel dev tool is first opened.
+  // The repo tools belong to the channel's repo; load that project's layout
+  // (tabs and conversations) only when a channel tool is first opened.
   useEffect(() => {
     setLayoutReady(false);
     setProjectLayout(null);
-    const projectId = channelDevProjectId;
+    const projectId = channelToolProjectId;
     if (!projectId) return;
     let cancelled = false;
     useChats.getState().unload(projectId);
@@ -229,11 +230,11 @@ export default function WorkspaceMobile(props: Props) {
         setLayoutEpoch((value) => value + 1);
       });
     return () => { cancelled = true; };
-  }, [channelDevProjectId]);
+  }, [channelToolProjectId]);
 
   // The desktop workbench shares this layout; keep its sidebar and terminal
   // choices intact while the phone saves tabs and chats.
-  useWorkspacePersistence(channelDevProjectId, layoutReady, {
+  useWorkspacePersistence(channelToolProjectId, layoutReady, {
     tabs: layoutTabs,
     activeTabId,
     sidebar: projectLayout?.sidebar,
@@ -247,9 +248,9 @@ export default function WorkspaceMobile(props: Props) {
       setDrawerOpen(false);
       return true;
     }
-    if (channelDevTool) {
-      if (channelDevBack.current?.()) return true;
-      setChannelDevTool(null);
+    if (activeTool) {
+      if (channelToolBack.current?.()) return true;
+      setChannelToolId(null);
       return true;
     }
     if (activeThreadId !== null) {
@@ -297,12 +298,12 @@ export default function WorkspaceMobile(props: Props) {
     setTab("conversas");
     setPane("chat");
     setDrawerOpen(false);
-    resetChannelDev();
-    setChannelDevTarget(null);
+    resetChannelTool();
+    setChannelToolTarget(null);
     loadedModeRoom.current = room.id;
     setActiveThreadId(null);
-    setChannelDevTarget(null);
-    if (room.kind === "room" && room.repos.length > 0) setChannelDevRepoPath(room.repos[0]);
+    setChannelToolTarget(null);
+    if (room.kind === "room" && room.repos.length > 0) setChannelToolRepoPath(room.repos[0]);
   }
 
   async function openAgent(bot: Principal) {
@@ -324,23 +325,23 @@ export default function WorkspaceMobile(props: Props) {
     setDrawerOpen(false);
   }
 
-  function resetChannelDev() {
-    setChannelDevTool(null);
-    setChannelDevProjectId(null);
-    setChannelDevRepoPath(null);
-    setChannelDevTarget(null);
+  function resetChannelTool() {
+    setChannelToolId(null);
+    setChannelToolProjectId(null);
+    setChannelToolRepoPath(null);
+    setChannelToolTarget(null);
   }
 
   /** Resolves the channel's repo into a project and opens one of its tools. */
   async function resolveChannelProject(room: Room, repoPath?: string): Promise<string> {
     const repo = repoPath && room.repos.includes(repoPath)
       ? repoPath
-      : channelDevRepoPath && room.repos.includes(channelDevRepoPath)
-        ? channelDevRepoPath
+      : channelToolRepoPath && room.repos.includes(channelToolRepoPath)
+        ? channelToolRepoPath
         : room.repos[0];
     let project = useApp.getState().projects.find((item) => item.root === repo);
     if (!project) {
-      const result = await channelsApi.devProject(room.id, repo);
+      const result = await channelsApi.repoProject(room.id, repo);
       project = result.project;
       const app = useApp.getState();
       const exists = app.projects.some((item) => item.id === result.project.id);
@@ -348,22 +349,22 @@ export default function WorkspaceMobile(props: Props) {
     }
     const app = useApp.getState();
     app.setActiveProject(project.id);
-    setChannelDevRepoPath(repo);
-    setChannelDevProjectId(project.id);
+    setChannelToolRepoPath(repo);
+    setChannelToolProjectId(project.id);
     return project.id;
   }
 
-  async function openChannelDev(
-    tool: ChannelDevTool,
+  async function openChannelTool(
+    tool: ChannelToolId,
     room: Room | null = selectedRoom,
     repoPath?: string,
   ) {
-    if (!status.devMode || !room || room.kind !== "room" || room.repos.length === 0) return;
-    setChannelDevBusy(true);
+    if (!room || room.kind !== "room" || room.repos.length === 0) return;
+    setChannelToolBusy(true);
     try {
       await resolveChannelProject(room, repoPath);
       if (tool !== "terminal") useApp.getState().setSidebar(tool);
-      setChannelDevTool(tool);
+      setChannelToolId(tool);
       setPane("chat");
       setDrawerOpen(false);
     } catch (cause) {
@@ -372,22 +373,22 @@ export default function WorkspaceMobile(props: Props) {
         cause instanceof Error ? cause.message : "Não foi possível abrir o projeto do canal.",
       );
     } finally {
-      setChannelDevBusy(false);
+      setChannelToolBusy(false);
     }
   }
 
-  /** Private sessions are part of Mensagens and only for dev people. */
+  /** Private sessions are part of Mensagens and live in the channel's repo. */
   async function openThread(
     room: Room | null = selectedRoom,
     repoPath?: string,
     target: { chatId?: string; botId?: string } | null = null,
   ) {
-    if (!status.devMode || !room || room.kind !== "room" || room.repos.length === 0) return;
-    setChannelDevBusy(true);
+    if (!room || room.kind !== "room" || room.repos.length === 0) return;
+    setChannelToolBusy(true);
     try {
       await resolveChannelProject(room, repoPath);
-      setChannelDevTool(null);
-      setChannelDevTarget(target);
+      setChannelToolId(null);
+      setChannelToolTarget(target);
       setActiveThreadId(target?.chatId ?? null);
       setPane("chat");
       setDrawerOpen(false);
@@ -397,17 +398,17 @@ export default function WorkspaceMobile(props: Props) {
         cause instanceof Error ? cause.message : "Não foi possível abrir a conversa do canal.",
       );
     } finally {
-      setChannelDevBusy(false);
+      setChannelToolBusy(false);
     }
   }
 
   function resetToChannel() {
     setActiveThreadId(null);
-    setChannelDevTool(null);
-    setChannelDevTarget(null);
+    setChannelToolId(null);
+    setChannelToolTarget(null);
   }
 
-  // A native push opened the app: land on the room, or on the exact dev chat.
+  // A native push opened the app: land on the room, or on the exact thread.
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{
@@ -705,9 +706,9 @@ export default function WorkspaceMobile(props: Props) {
   }
 
   function channelViewTabs() {
-    if (!status.devMode || selectedRoom?.kind !== "room" || selectedRoom.repos.length === 0) return null;
-    const repo = channelDevRepoPath || selectedRoom.repos[0];
-    const aux = CHANNEL_DEV_TOOLS.filter(
+    if (selectedRoom?.kind !== "room" || selectedRoom.repos.length === 0) return null;
+    const repo = channelToolRepoPath || selectedRoom.repos[0];
+    const aux = CHANNEL_TOOLS.filter(
       (tool) => tool.id !== "terminal" && (!tool.feature || featureEnabled(workspaceFeatures, tool.feature)),
     );
     return (
@@ -727,12 +728,12 @@ export default function WorkspaceMobile(props: Props) {
           <button
             key={tool.id}
             type="button"
-            className={`m-view-tab m-view-tab--aux${channelDevTool === tool.id ? " is-active" : ""}`}
+            className={`m-view-tab m-view-tab--aux${activeTool === tool.id ? " is-active" : ""}`}
             aria-label={tool.label}
-            aria-pressed={channelDevTool === tool.id}
+            aria-pressed={activeTool === tool.id}
             title={tool.label}
-            disabled={channelDevBusy}
-            onClick={() => void openChannelDev(tool.id)}
+            disabled={channelToolBusy}
+            onClick={() => void openChannelTool(tool.id)}
           >
             <Icon name={tool.icon} size={18} />
           </button>
@@ -742,7 +743,7 @@ export default function WorkspaceMobile(props: Props) {
             align="end"
             label="Repositório do canal"
             trigger={
-              <button type="button" className="m-view-tab m-view-tab--repo" disabled={channelDevBusy}>
+              <button type="button" className="m-view-tab m-view-tab--repo" disabled={channelToolBusy}>
                 <Icon name="repo" size={16} />
                 <span>{repo.split("/").pop()}</span>
               </button>
@@ -753,8 +754,8 @@ export default function WorkspaceMobile(props: Props) {
               value={repo}
               onValueChange={(path) => {
                 if (path === repo) return;
-                setChannelDevRepoPath(path);
-                setChannelDevProjectId(null);
+                setChannelToolRepoPath(path);
+                setChannelToolProjectId(null);
                 if (activeThreadId !== null) void openThread(selectedRoom, path);
               }}
               options={selectedRoom.repos.map((path) => ({
@@ -770,12 +771,12 @@ export default function WorkspaceMobile(props: Props) {
   }
 
   function pushedScreen() {
-    if (channelDevTool) {
-      const project = projects.find((item) => item.id === channelDevProjectId);
+    if (activeTool) {
+      const project = projects.find((item) => item.id === channelToolProjectId);
       if (!project) {
         return (
           <div className="m-screen">
-            <MobileScreenHeader title="Dev" onBack={() => setChannelDevTool(null)} backLabel="Voltar ao canal" />
+            <MobileScreenHeader title="Ferramentas" onBack={() => setChannelToolId(null)} backLabel="Voltar ao canal" />
             <MobileEmpty title="Repositório indisponível">O canal não tem um projeto acessível.</MobileEmpty>
           </div>
         );
@@ -783,17 +784,17 @@ export default function WorkspaceMobile(props: Props) {
       if (!layoutReady) {
         return (
           <div className="m-screen">
-            <MobileScreenHeader title="Abrindo…" onBack={() => setChannelDevTool(null)} backLabel="Voltar ao canal" />
+            <MobileScreenHeader title="Abrindo…" onBack={() => setChannelToolId(null)} backLabel="Voltar ao canal" />
             <MobileEmpty title="Carregando o projeto">Buscando as conversas do repositório.</MobileEmpty>
           </div>
         );
       }
       return (
-        <ChannelDevMobile
+        <ChannelToolsMobile
           project={project}
-          tool={channelDevTool}
-          onBack={() => setChannelDevTool(null)}
-          onBackRef={channelDevBack}
+          tool={activeTool}
+          onBack={() => setChannelToolId(null)}
+          onBackRef={channelToolBack}
         />
       );
     }
@@ -807,7 +808,7 @@ export default function WorkspaceMobile(props: Props) {
         );
       }
       if (activeThreadId !== null) {
-        const project = projects.find((item) => item.id === channelDevProjectId);
+        const project = projects.find((item) => item.id === channelToolProjectId);
         if (!project || !layoutReady) {
           return (
             <div className="m-screen">
@@ -824,8 +825,8 @@ export default function WorkspaceMobile(props: Props) {
                 ? categories.find((item) => item.id === selectedRoom.categoryId) ?? null
                 : null
             }
-            initialChatId={channelDevTarget?.chatId}
-            initialBotId={channelDevTarget?.botId}
+            initialChatId={channelToolTarget?.chatId}
+            initialBotId={channelToolTarget?.botId}
             onBack={() => resetToChannel()}
             onBackRef={channelSessionsBack}
             channelId={selectedRoom?.id}
@@ -939,7 +940,7 @@ export default function WorkspaceMobile(props: Props) {
         </div>
       );
     }
-    const titles: Record<Exclude<MobilePane, "root" | "chat" | "settings" | "search" | "dev">, string> = {
+    const titles: Record<Exclude<MobilePane, "root" | "chat" | "settings" | "search">, string> = {
       tasks: "Tarefas",
       calendar: "Calendário",
       agentfiles: "Arquivos",
@@ -965,7 +966,7 @@ export default function WorkspaceMobile(props: Props) {
           selectedRoomId={selectedRoomId}
         />
       ) : null;
-    const view = pane as Exclude<MobilePane, "root" | "chat" | "settings" | "search" | "dev">;
+    const view = pane as Exclude<MobilePane, "root" | "chat" | "settings" | "search">;
     return (
       <div className="m-screen">
         <MobileScreenHeader

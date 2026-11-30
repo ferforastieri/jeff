@@ -12,25 +12,25 @@ import EditorPanel from "../../editor/components/EditorPanel";
 import DbPanelTab from "../../databases/components/DbPanelTab";
 import BotStudioTab from "../../conversations/components/BotStudioTab";
 import QuickOpen from "../../explorer/components/QuickOpen";
-import type { ChannelDevTool } from "../channelDev";
+import type { ChannelToolId } from "../channelTools";
 
 type Pushed = null | { kind: "tab"; tabId: string };
 
 interface Props {
   project: Project;
-  tool: ChannelDevTool;
+  tool: ChannelToolId;
   onBack: () => void;
   onBackRef: { current: (() => boolean) | null };
 }
 
-const TITLES: Record<ChannelDevTool, string> = {
+const TITLES: Record<ChannelToolId, string> = {
   files: "Explorer",
   db: "Databases",
   terminal: "Terminal",
 };
 
-/** The channel's dev tools: the repo comes from the channel, never a picker. */
-export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: Props) {
+/** The channel's repo tools: the repo comes from the channel, never a picker. */
+export default function ChannelToolMobile({ project, tool, onBack, onBackRef }: Props) {
   const tabs = useApp((state) => state.tabs);
   const openTab = useApp((state) => state.openTab);
   const closeTab = useApp((state) => state.closeTab);
@@ -194,7 +194,7 @@ export default function ChannelDevMobile({ project, tool, onBack, onBackRef }: P
 
   return (
     <>
-      <div className="m-dev-surface">{pushed ? pushedScreen() : toolScreen()}</div>
+      <div className="m-tools-surface">{pushed ? pushedScreen() : toolScreen()}</div>
       {searchOpen ? (
         <div
           className="mobile-search-overlay"

@@ -1,11 +1,11 @@
 import type { IconName } from "faang-ui";
 import type { WorkspaceFeature } from "../settings/store";
 
-/** The dev tool ids a channel can expose; they match the workbench sidebar. */
-export type ChannelDevTool = "files" | "db" | "terminal";
+/** The repo tool ids a channel can expose. */
+export type ChannelToolId = "files" | "db" | "terminal";
 
-export const CHANNEL_DEV_TOOLS: Array<{
-  id: ChannelDevTool;
+export const CHANNEL_TOOLS: Array<{
+  id: ChannelToolId;
   label: string;
   icon: IconName;
   feature?: WorkspaceFeature;

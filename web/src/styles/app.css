@@ -22269,17 +22269,45 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   color: var(--color-text-tertiary);
 }
 
-.ws-live-delta {
-  max-height: 84px;
+.ws-live {
+  flex: none;
+  max-height: 180px;
   overflow: auto;
-  border-top: 1px solid var(--color-separator-border, var(--color-border-button-default));
-  padding: 8px 16px;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  color: var(--color-text-secondary);
-  background-color: color-mix(in oklab, var(--color-accent-500) 4%, transparent);
+  margin: 0 16px 6px;
+  border: 1px solid color-mix(in oklab, var(--color-accent-500) 22%, transparent);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: color-mix(in oklab, var(--color-accent-500) 5%, var(--color-background-secondary-default));
 }
+.ws-live__status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--color-accent-500);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ws-live__label {
+  flex: none;
+}
+.ws-live__note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-live__text {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ws-live__text > div > :first-child { margin-top: 0; }
+.ws-live__text > div > :last-child { margin-bottom: 0; }
 
 .discord-transcript {
   display: flex;
@@ -22356,12 +22384,24 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 }
 
 .discord-text {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--color-text-primary);
 }
+/* Markdown lives inside the Discord row: no orphan margins, readable code. */
+.discord-text > div > :first-child { margin-top: 0; }
+.discord-text > div > :last-child { margin-bottom: 0; }
+.discord-text p { font-size: 13px; }
+.discord-text ul,
+.discord-text ol { font-size: 13px; }
+.discord-text pre {
+  background: color-mix(in oklab, var(--color-background-tertiary-default) 70%, transparent);
+  border: 1px solid var(--color-border-button-default);
+  border-radius: 8px;
+}
+.discord-text code { font-size: 12px; }
+.discord-text a { color: var(--color-accent-500); }
 
 .discord-reply {
   display: flex;

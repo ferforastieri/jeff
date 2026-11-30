@@ -1018,46 +1018,38 @@ html[data-menu-overlay] .jeff-workspace-home {
   line-height: 20px;
 }
 
-.ws-composer .ac-composer__tools {
-  gap: 4px;
+/* The composer is one calm surface: a soft border that lifts on focus, one
+   row of quiet controls, and a send button that only speaks when there is text. */
+.ws-composer .agent-composer {
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 18px;
+  background: var(--raised, #1c1c1b);
+  transition: border-color .18s, box-shadow .18s;
 }
 
-.ws-composer .ac-composer__tools .ac-btn--icon:not(.ac-composer__send) {
-  width: 28px;
-  height: 28px;
+.ws-composer .agent-composer:focus-within {
+  border-color: color-mix(in oklab, var(--accent, #5aa8ff) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent, #5aa8ff) 12%, transparent);
 }
 
-.ws-composer .ac-composer__tools .ac-btn--icon .ac-icon {
-  width: 14px;
-  height: 14px;
+.ws-composer .agent-composer-footer {
+  gap: 6px;
+  padding-top: 4px;
 }
 
-.ws-composer .ac-composer__send {
-  height: 28px;
-  min-width: 28px;
+.ws-composer .agent-composer-footer .ac-btn {
+  color: var(--ink-muted, #9a9a9a);
 }
 
-.ws-composer .ac-composer__send.ac-btn--icon {
-  width: 28px;
-}
-
-.ws-composer .ac-composer__send .ac-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.ws-composer .ac-composer__tools .ac-btn {
-  color: #9a9a9a;
-}
-
-.ws-composer .ac-composer__tools .ac-btn:disabled {
+.ws-composer .agent-composer-footer .ac-btn:disabled {
   opacity: 1;
-  color: #8f8f8f;
+  color: var(--ink-faint, #8f8f8f);
   cursor: default;
 }
 
-.ws-composer .ac-composer__send {
-  border-radius: 10px;
+.ws-composer .agent-composer-footer [data-ready],
+.ws-composer .agent-composer-footer .agent-composer-voice .ac-btn:last-child {
+  border-radius: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

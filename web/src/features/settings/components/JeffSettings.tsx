@@ -22,8 +22,9 @@ const AgentToolsPanel = lazy(() => import("../../agents/components/AgentToolsPan
 const BotWorkspacePanel = lazy(() => import("../../agents/components/BotWorkspacePanel"));
 const BotConsole = lazy(() => import("./BotConsole"));
 const ConnectorsStore = lazy(() => import("./ConnectorsStore"));
+const TeamsSettings = lazy(() => import("./TeamsSettings"));
 
-export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "bots" | "botconsole" | "workspace";
+export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "bots" | "botconsole" | "workspace" | "teams";
 
 interface Props {
   user: User | null;
@@ -50,6 +51,7 @@ const sections: SectionItem[] = [
   { id: "bots", label: "Jeffs", icon: "agent" },
   { id: "botconsole", label: "Meu Jeff", icon: "agent" },
   { id: "workspace", label: "Workspace", icon: "drive" },
+  { id: "teams", label: "Equipes", icon: "members" },
 ];
 
 const copy: Record<Section, { title: string; meta: string }> = {
@@ -62,6 +64,7 @@ const copy: Record<Section, { title: string; meta: string }> = {
   bots: { title: "Jeffs", meta: "Instruções, skills e arquivos criados por cada Jeff." },
   botconsole: { title: "Meu Jeff", meta: "Skills, arquivos, conhecimento, ferramentas, rotinas e painéis de cada Jeff." },
   workspace: { title: "Workspace", meta: "Pastas acessíveis pelo Jeff." },
+  teams: { title: "Equipes", meta: "Pessoas, bots, convites e o que cada membro pode ver." },
 };
 
 /**
@@ -272,6 +275,8 @@ export function SettingsView({
             <Card padded><BotWorkspacePanel projectId={projectId} /></Card>
           ) : section === "botconsole" ? (
             <Card padded><BotConsole projectId={projectId} bots={bots} /></Card>
+          ) : section === "teams" ? (
+            <TeamsSettings />
           ) : (
             <Card padded><WorkspaceSettings /></Card>
           )}

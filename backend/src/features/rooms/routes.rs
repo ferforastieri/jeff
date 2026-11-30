@@ -83,6 +83,18 @@ pub(super) async fn update_bot(
     Ok(Json(json!(state.store.update_bot(&id, input).await?)))
 }
 
+pub(super) async fn delete_bot(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    state.store.delete_bot(&id).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 pub(super) async fn agent_activity(
     State(state): State<Arc<AppState>>,
     Extension(_auth): Extension<AuthContext>,
@@ -694,27 +706,24 @@ pub(super) async fn set_channel_repos(
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ChannelDevInput {
+pub(super) struct ChannelRepoInput {
     #[serde(default)]
     repo: String,
 }
 
-/// The project behind one of a channel's repositories. Dev tools are
+/// The project behind one of a channel's repositories. Repo tools are
 /// channel-scoped, so the channel decides the repo and the server hands back an
-/// accessible project (creating it on first use). Only dev people can ask.
-pub(super) async fn channel_dev_project(
+/// accessible project (creating it on first use).
+pub(super) async fn channel_repo_project(
     State(state): State<Arc<AppState>>,
     Path(room_id): Path<String>,
     Extension(auth): Extension<AuthContext>,
-    Json(input): Json<ChannelDevInput>,
+    Json(input): Json<ChannelRepoInput>,
 ) -> AppResult<Json<Value>> {
-    if !auth.user.is_admin() && !auth.user.dev_access {
-        return Err(AppError::Forbidden);
-    }
     let workspace = state.store.workspace_project().await?;
     let room = state.store.room(&workspace.id, &room_id).await?;
     if room.kind != "room" {
-        return Err(AppError::BadRequest("O modo dev vale para canais.".into()));
+        return Err(AppError::BadRequest("Ferramentas de repositório valem para canais.".into()));
     }
     let me = state.store.ensure_human_principal(auth.user.id).await?;
     if !can_see_room(&room, &me.id, auth.user.is_admin()) {
@@ -1212,7 +1221,7 @@ pub(super) async fn room_event_stream(
     let stream = stream! {
         let mut seen = HashSet::new();
         loop {
-            if let Ok(events) = store.room_events(&watched, 60).await {
+            if let Ok(events) = store.room_events(&watched, 200).await {
                 for event in events.into_iter().rev() {
                     if seen.insert(event.id.clone()) {
                         let data = serde_json::to_string(&event).unwrap_or_default();
@@ -1220,7 +1229,7 @@ pub(super) async fn room_event_stream(
                     }
                 }
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
     };
     Ok(Sse::new(Box::pin(stream)))

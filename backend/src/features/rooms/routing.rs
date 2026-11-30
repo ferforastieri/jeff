@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::ai::{AiService, Message as AiMessage};
 use crate::features::rooms::models::{Message, Principal, Room};
 
-const TIMEOUT: Duration = Duration::from_secs(12);
+const TIMEOUT: Duration = Duration::from_secs(4);
 const RECENT: usize = 16;
 const PERSONA: usize = 280;
 const TEXT: usize = 1_200;
