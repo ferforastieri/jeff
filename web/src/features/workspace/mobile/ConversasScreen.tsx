@@ -49,10 +49,6 @@ interface Props {
   onOpenSearch: () => void;
 }
 
-function presence(status: MemberStatus) {
-  return <span className="m-presence" data-status={status} aria-hidden="true" />;
-}
-
 /** The phone's channel screen: the workspace, its channels, the team and the DMs. */
 export default function ConversasScreen({
   teamName,
@@ -250,9 +246,8 @@ export default function ConversasScreen({
                     else if (member.user) onEditPerson(member.user);
                   }}
                 >
-                  <span className="m-row__face">
+                  <span className="m-row__face" data-status={member.status}>
                     {member.bot ? renderFace(member.bot, 32) : <Avatar name={member.name} size="md" />}
-                    {presence(member.status)}
                   </span>
                   <span className="m-row__copy">
                     <span className="m-row__line">
@@ -260,7 +255,6 @@ export default function ConversasScreen({
                       {member.kind === "bot" ? <span className="m-row__tag">agente</span> : null}
                     </span>
                     <span className="m-row__sub" data-status={member.status}>
-                      <span className="m-presence-dot" data-status={member.status} aria-hidden="true" />
                       {member.statusText}
                     </span>
                   </span>

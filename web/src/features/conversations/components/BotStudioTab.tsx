@@ -3,15 +3,13 @@ import { ArrowDown, Bot, Timer, X } from "@jeff/icons";
 import { PixelSpinner } from "@jeff/ui";
 import type { Project } from "../../../shared/api";
 import { ApiError } from "../../../shared/api";
-import { chatDisplayName, chatJeffs, sessionSubject, useChats } from "../store";
+import { chatJeffs, sessionSubject, useChats } from "../store";
 import { defaultModel, useAI } from "../../providers/store";
 import { useJeffDrafts } from "../../agents/drafts";
 import { agentApi, isActive, type NativeMessage } from "../../agents/api";
 import { useAgentChat } from "../../agents/useAgentChat";
 import { AgentComposer, type AgentAttachment } from "./AgentComposer";
 import ChatMessages from "./ChatMessages";
-import ChatModelUsage from "./ChatModelUsage";
-import ConversationEffortPicker from "./ConversationEffortPicker";
 import ApprovalCard from "./ApprovalCard";
 import BotAvatar from "../../agents/components/BotAvatar";
 import { unlockBotSound } from "../sound";
@@ -70,7 +68,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
   const lastRunError = lastRun && lastRun.state === "failed" ? lastRun.error : "";
   const lastError = /cancel|abort|interromp/i.test(lastRunError) ? "" : lastRunError;
   const bannerError = /cancel|abort|interromp/i.test(native.error) ? "" : native.error;
-  const title = chatDisplayName(stored, chat);
 
   /** Pin to the end and ignore the scroll events this move generates. */
   function pinToBottom() {
@@ -343,7 +340,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
         <AgentComposer value={text} onChange={(value) => setDraft(draftKey, value)} onSend={(value, files) => void send(value, files)} onStop={() => void stop()} busy={busy}
           placeholder="Pergunte ao Jeff…"
           history={native.messages.filter((m) => m.role === "user").map((m) => m.content)}
-          leadingControls={<><ChatModelUsage projectId={project.id} chat={chat!} jeffs={jeffs} chatName={title} /><ConversationEffortPicker projectId={project.id} chat={chat!} jeffs={jeffs} /></>}
           members={jeffs} />
       </div>}
       <Dialog open={filesOpen} onOpenChange={setFilesOpen} title="Arquivos desta conversa e do Jeff" closeLabel="Fechar" width={560}>

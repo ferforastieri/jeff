@@ -45,7 +45,6 @@ import { basename, quoteIdentifier } from "../../shared/lib";
 import { WORKSPACE_FACE, faceOf, personName } from "./face";
 import { modelSelectOptions, useAI } from "../providers/store";
 import Board from "../rooms/Board";
-import AgentComposerControls from "./AgentComposerControls";
 import { AgentComposer } from "../conversations/components/AgentComposer";
 import SidebarHeader from "../../app/components/SidebarHeader";
 import { CategoryGlyph } from "./WorkspaceGlyph";
@@ -82,7 +81,7 @@ const BotBrowserPanel = lazy(() => import("../rooms/BotBrowserPanel"));
 const AgentTerminalPanel = lazy(() => import("../conversations/components/AgentTerminalPanel"));
 
 type View = "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings";
-type RightView = "team" | "files" | "db" | "browser" | "terminal";
+type RightView = "team" | "files" | "db";
 
 function isView(value: string | undefined): value is View {
   return value === "home" || value === "chat" || value === "tasks" || value === "calendar";
@@ -214,6 +213,8 @@ export default function Workspace({ status }: Props) {
   const [liveThinking, setLiveThinking] = useState("");
   const [liveTool, setLiveTool] = useState("");
   const [liveRun, setLiveRun] = useState(false);
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   const liveTimers = useRef<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [channelRepoRoomId, setChannelRepoRoomId] = useState<string | null>(null);
@@ -310,8 +311,8 @@ export default function Workspace({ status }: Props) {
   );
   const activeChannelRepo =
     selectedRoom?.kind === "room" ? channelRepoFor(selectedRoom) : "";
-  const auxTitle = rightView === "files" ? "Explorer" : rightView === "db" ? "Databases" : rightView === "browser" ? "Navegador do bot" : "Terminal do bot";
-  const auxIcon: IconName = rightView === "files" ? "file" : rightView === "db" ? "database" : rightView === "browser" ? "globe" : "code";
+  const auxTitle = rightView === "files" ? "Explorer" : "Databases";
+  const auxIcon: IconName = rightView === "files" ? "file" : "database";
   const sessionsProject = projects.find((project) => project.id === channelRepoProjectId) ?? null;
   const editorTab = editorTarget
     ? workspaceTabs.find((tab) => tab.id === editorTarget.tabId) ?? null
@@ -1242,7 +1243,7 @@ export default function Workspace({ status }: Props) {
 
   /** Opens an auxiliary tool in the right sidebar, replacing the team. */
   async function openRightTool(
-    view: Exclude<RightView, "team">,
+    view: "files" | "db",
     targetRoom: Room | null = selectedRoom,
     repoPath?: string,
   ) {
@@ -1264,11 +1265,27 @@ export default function Workspace({ status }: Props) {
     }
   }
 
+  async function openToolModal(tool: "browser" | "terminal") {
+    if (!selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) return;
+    try {
+      await ensureChannelRepoProject(selectedRoom, channelRepoFor(selectedRoom));
+      if (tool === "browser") setBrowserOpen(true);
+      else setTerminalOpen(true);
+    } catch (cause) {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível abrir a ferramenta do canal.",
+      );
+    }
+  }
+
   useEffect(() => {
     const open = (event: Event) => {
       const tool = (event as CustomEvent<string>).detail;
-      if (tool === "db" || tool === "files" || tool === "browser" || tool === "terminal") {
+      if (tool === "db" || tool === "files") {
         void openRightTool(tool);
+      } else if (tool === "browser" || tool === "terminal") {
+        void openToolModal(tool);
       }
     };
     window.addEventListener("jeff:open-tool", open);
@@ -1345,8 +1362,8 @@ export default function Workspace({ status }: Props) {
         filesActive={showFiles && rightView === "files"}
         databaseActive={showDb && rightView === "db"}
         onChannel={() => { setActiveThreadId(null); setThreadTarget(null); }}
-        onBrowser={() => void openRightTool("browser")}
-        onTerminal={() => void openRightTool("terminal")}
+        onBrowser={() => void openToolModal("browser")}
+        onTerminal={() => void openToolModal("terminal")}
         onFiles={() => (showFiles ? openTool("files") : undefined)}
         onDatabase={() => (showDb ? openTool("db") : undefined)}
       />
@@ -1486,7 +1503,6 @@ export default function Workspace({ status }: Props) {
           roomTitle={roomTitle}
           roomSubtitle={roomSubtitle}
           draft={draft}
-          models={aiModels}
           boardProject={boardProject}
           welcome={
             <WelcomeCard
@@ -1511,8 +1527,6 @@ export default function Workspace({ status }: Props) {
           onOpenChannelRepos={() => void openRepos()}
           onDraft={(value) => setDraft(draftKey, value)}
           onSend={(text, files) => void send(text, files)}
-          onConnectAI={() => openSettingsScreen("harness")}
-          onAgentUpdated={(updated) => setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)))}
           onOpenNotification={openInboxItem}
           onView={changeView}
           onInvite={() => setInviteOpen(true)}
@@ -1934,6 +1948,44 @@ export default function Workspace({ status }: Props) {
               ) : null}
             </span>
           </span>
+          {activeThreadId === null ? (
+            <div className={`ws-header-searchfield${chatSearchOpen ? " is-open" : ""}`}>
+              <SearchField
+                value={chatQuery}
+                onChange={(event) => setChatQuery(event.target.value)}
+                placeholder="Buscar nesta conversa"
+                size="sm"
+                onClear={() => setChatQuery("")}
+                clearLabel="Limpar busca"
+                autoFocus={chatSearchOpen}
+              />
+              <Menu
+                align="end"
+                label="Filtros"
+                trigger={
+                  <Button variant="ghost" size="sm" iconOnly icon="filter" aria-label="Filtros da conversa" />
+                }
+              >
+                <MenuCheckboxItem
+                  checked={linkOnly}
+                  onCheckedChange={setLinkOnly}
+                  icon="link"
+                  description="tem: link, arquivo, imagem ou cartão"
+                >
+                  Com link, arquivo, imagem ou cartão
+                </MenuCheckboxItem>
+              </Menu>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon="close"
+                aria-label="Fechar busca"
+                title="Fechar busca"
+                onClick={() => { setChatSearchOpen(false); setChatQuery(""); }}
+              />
+            </div>
+          ) : null}
           <span className="ws-main-actions">
             {channelTools()}
             {selectedRoom?.kind === "room" && selectedRoom.repos.length > 1 ? (
@@ -1988,56 +2040,6 @@ export default function Workspace({ status }: Props) {
             />
           </span>
         </header>
-        {activeThreadId === null && chatSearchOpen ? (
-          <div className="ws-main-searchrow">
-            <SearchField
-              value={chatQuery}
-              onChange={(event) => setChatQuery(event.target.value)}
-              placeholder="Buscar nesta conversa"
-              size="sm"
-              onClear={() => setChatQuery("")}
-              clearLabel="Limpar busca"
-              autoFocus
-            />
-            <Menu
-              align="end"
-              label="Filtros"
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon="filter"
-                  aria-label="Filtros da conversa"
-                />
-              }
-            >
-              <MenuCheckboxItem
-                checked={linkOnly}
-                onCheckedChange={setLinkOnly}
-                icon="link"
-                description="tem: link, arquivo, imagem ou cartão"
-              >
-                Com link, arquivo, imagem ou cartão
-              </MenuCheckboxItem>
-              <MenuItem icon="filter" description="datas, só agentes, fixadas">
-                Mais filtros
-              </MenuItem>
-            </Menu>
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="close"
-              aria-label="Fechar busca"
-              title="Fechar busca"
-              onClick={() => {
-                setChatSearchOpen(false);
-                setChatQuery("");
-              }}
-            />
-          </div>
-        ) : null}
         </>
         ) : null}
         <div className="ws-body">
@@ -2123,14 +2125,6 @@ export default function Workspace({ status }: Props) {
                 allowAttachments
                 history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
                 ariaLabel={`Mensagem para ${roomTitle}`}
-                leadingControls={agent ? (
-                  <AgentComposerControls
-                    agent={agent}
-                    models={aiModels}
-                    onConnect={() => openSettingsScreen("harness")}
-                    onUpdated={(updated) => setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)))}
-                  />
-                ) : undefined}
               />
             </footer>
             </>
@@ -2230,14 +2224,12 @@ export default function Workspace({ status }: Props) {
                             else if (member.user) setPersonEdit(member.user);
                           }}
                         >
-                          <span className="ws-member-face">
+                          <span className="ws-member-face" data-status={member.status}>
                             {member.bot ? faceOf(member.bot, 36) : <Avatar name={member.name} size="md" />}
-                            <span className="ws-member-presence" data-status={member.status} aria-hidden="true" />
                           </span>
                           <span className="ws-agent-copy">
                             <strong>{member.name}</strong>
                             <span className="ws-member-status" data-status={member.status}>
-                              <i aria-hidden="true" />
                               {member.statusText}
                             </span>
                             <span className="ws-member-meta">{member.meta}</span>
@@ -2297,12 +2289,6 @@ export default function Workspace({ status }: Props) {
                       embedded
                       onOpenTable={(profileId, table, driver) => setDbTarget({ profileId, table, driver })}
                     />
-                  ) : null}
-                  {rightView === "browser" ? (
-                    <BotBrowserPanel project={sessionsProject} bots={bots} />
-                  ) : null}
-                  {rightView === "terminal" ? (
-                    <AgentTerminalPanel project={sessionsProject} onOpenFile={openEditorFile} />
                   ) : null}
                 </Suspense>
               </div>
@@ -3089,6 +3075,43 @@ export default function Workspace({ status }: Props) {
           void refreshChannels();
         }}
       />
+
+      {sessionsProject ? (
+        <Dialog
+          open={browserOpen}
+          onOpenChange={setBrowserOpen}
+          title="Navegador do bot"
+          description="A mesma página que o bot vê."
+          closeLabel="Fechar"
+          width={980}
+        >
+          <DialogBody className="p-0">
+            <div className="ws-agent-tool-modal">
+              <Suspense fallback={<div className="ws-tool-loading"><PixelSpinner size={16} /> Abrindo navegador…</div>}>
+                <BotBrowserPanel project={sessionsProject} bots={bots} />
+              </Suspense>
+            </div>
+          </DialogBody>
+        </Dialog>
+      ) : null}
+      {sessionsProject ? (
+        <Dialog
+          open={terminalOpen}
+          onOpenChange={setTerminalOpen}
+          title="Terminal do bot"
+          description="O terminal do projeto, no mesmo repo do canal."
+          closeLabel="Fechar"
+          width={1000}
+        >
+          <DialogBody className="p-0">
+            <div className="ws-agent-terminal-modal">
+              <Suspense fallback={<div className="ws-tool-loading"><PixelSpinner size={16} /> Abrindo terminal…</div>}>
+                <AgentTerminalPanel project={sessionsProject} onOpenFile={openEditorFile} />
+              </Suspense>
+            </div>
+          </DialogBody>
+        </Dialog>
+      ) : null}
 
       {loading ? <span className="ws-loading">Carregando workspace…</span> : null}
     </main>

@@ -22309,85 +22309,127 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 .ws-live__text > div > :first-child { margin-top: 0; }
 .ws-live__text > div > :last-child { margin-bottom: 0; }
 
+/* The transcript borrows the sidebar's surfaces: quiet rows, an avatar with
+   its own colour ring, and my messages on the right. */
 .discord-transcript {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .discord-row {
   display: flex;
-  gap: 12px;
-  padding: 2px 4px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 10px;
 }
 
 .discord-row:hover {
-  background-color: color-mix(in oklab, var(--color-background-secondary-default) 35%, transparent);
-  border-radius: 6px;
+  background: var(--plate-soft, var(--color-background-secondary-default));
 }
 
 .discord-row.is-grouped {
-  padding-left: 40px;
+  padding-left: 52px;
+}
+
+.discord-row.is-mine {
+  flex-direction: row-reverse;
+}
+
+.discord-row.is-mine.is-grouped {
+  padding-left: 6px;
+  padding-right: 52px;
 }
 
 .discord-avatar {
-  flex: 0 0 32px;
   display: flex;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
+  flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  background-color: var(--color-accent-500);
-  color: white;
-  font-size: 11px;
-  font-weight: 600;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1.5px var(--face-ring, var(--agent, var(--color-accent-500)));
 }
+.discord-avatar[data-kind="bot"] { --face-ring: var(--agent, var(--color-accent-500)); }
+.discord-avatar[data-kind="human"] { --face-ring: var(--plate-soft, var(--color-border-button-default)); }
 
 .discord-body {
+  display: flex;
   min-width: 0;
+  max-width: min(720px, 78%);
   flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--plate-soft, var(--color-background-secondary-default));
+}
+
+.discord-row.is-mine .discord-body {
+  align-items: flex-end;
+  background: var(--chosen-bg, var(--plate-soft));
 }
 
 .discord-meta {
   display: flex;
-  align-items: baseline;
+  width: 100%;
+  align-items: center;
   gap: 6px;
+  margin-bottom: 2px;
+}
+
+.discord-row.is-mine .discord-meta {
+  justify-content: flex-end;
 }
 
 .discord-name {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-text-primary);
+  color: var(--ink, var(--color-text-primary));
 }
 
-.discord-name.is-bot {
-  color: #c084fc;
+.discord-model {
+  overflow: hidden;
+  max-width: 180px;
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: var(--side, var(--color-background-tertiary-default));
+  color: var(--muted, var(--color-text-tertiary));
+  font-size: 10px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.discord-name.is-me {
-  color: var(--color-accent-500);
+.discord-copy {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  border-radius: 6px;
+  color: var(--muted, var(--color-text-tertiary));
+  opacity: 0;
+  transition: opacity .14s, background-color .14s;
 }
-
-.discord-bot-tag {
-  border-radius: 3px;
-  background-color: #c084fc;
-  padding: 0 3px;
-  color: white;
-  font-size: 9px;
-  font-weight: 700;
-}
+.discord-row:hover .discord-copy,
+.discord-copy:focus-visible { opacity: 1; }
+.discord-copy:hover { background: var(--plate-soft); color: var(--ink, var(--color-text-primary)); }
 
 .discord-meta time {
   font-size: 10px;
-  color: var(--color-text-tertiary);
+  color: var(--faint, var(--color-text-tertiary));
 }
 
 .discord-text {
   overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--color-text-primary);
+  color: var(--ink, var(--color-text-primary));
 }
 /* Markdown lives inside the Discord row: no orphan margins, readable code. */
 .discord-text > div > :first-child { margin-top: 0; }
@@ -22396,12 +22438,12 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 .discord-text ul,
 .discord-text ol { font-size: 13px; }
 .discord-text pre {
-  background: color-mix(in oklab, var(--color-background-tertiary-default) 70%, transparent);
-  border: 1px solid var(--color-border-button-default);
+  background: var(--side, var(--color-background-tertiary-default));
+  border: 1px solid var(--line, var(--color-border-button-default));
   border-radius: 8px;
 }
 .discord-text code { font-size: 12px; }
-.discord-text a { color: var(--color-accent-500); }
+.discord-text a { color: var(--agent, var(--color-accent-500)); }
 
 .discord-reply {
   display: flex;
@@ -22438,8 +22480,7 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
-  border-bottom: 1px solid var(--color-separator-border, var(--color-border-button-default));
-  padding: 6px 12px;
+  padding: 0;
 }
 
 .conv-toolbar__button {

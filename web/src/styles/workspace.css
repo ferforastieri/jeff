@@ -581,7 +581,6 @@ html[data-menu-overlay] .jeff-workspace-home {
   flex: none;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1));
   background: var(--side, #0b0d11);
   padding: 0 14px;
 }
@@ -712,18 +711,25 @@ html[data-menu-overlay] .jeff-workspace-home {
   color: var(--ink);
 }
 
-.ws-main-searchrow {
+/* The search grows out of the header button towards the left, in place of a
+   second row or a modal. */
+.ws-header-searchfield {
   display: flex;
+  width: 0;
+  min-width: 0;
   flex: none;
   align-items: center;
-  gap: 6px;
-  border-bottom: 1px solid var(--line);
-  background: var(--pane);
-  padding: 8px 14px;
+  gap: 4px;
+  overflow: hidden;
+  opacity: 0;
+  transition: width .2s cubic-bezier(.22, 1, .36, 1), opacity .16s;
 }
-
-.ws-main-searchrow .ac-searchfield {
-  min-width: 0;
+.ws-header-searchfield.is-open {
+  width: 300px;
+  opacity: 1;
+}
+.ws-header-searchfield .ac-searchfield {
+  min-width: 180px;
   flex: 1;
 }
 
@@ -997,39 +1003,39 @@ html[data-menu-overlay] .jeff-workspace-home {
   gap: 8px;
 }
 
+/* The composer uses the same shell as the team sidebar: side background, a
+   raised surface, hairline borders and the accent only on focus. */
 .ws-composer {
   flex: none;
   border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1));
-  padding: 0 30px 20px;
-  background: var(--pane, #181817);
+  padding: 8px 16px 14px;
+  background: var(--side, #0b0d11);
 }
 
 .ws-composer .ac-composer {
   max-width: none;
   margin: 0;
-  border-radius: 18px;
-  background: var(--raised, #1c1c1b);
+  border-radius: 12px;
 }
 
 .ws-composer .ac-composer textarea {
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: 36px;
+  padding: 8px 12px;
   font-size: 14px;
   line-height: 20px;
 }
 
-/* The composer is one calm surface: a soft border that lifts on focus, one
-   row of quiet controls, and a send button that only speaks when there is text. */
-.ws-composer .agent-composer {
+.ws-composer .ac-composer.agent-composer {
   border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
-  border-radius: 18px;
-  background: var(--raised, #1c1c1b);
+  border-radius: 12px;
+  background: var(--raised, #1c1c1b) !important;
+  box-shadow: none !important;
   transition: border-color .18s, box-shadow .18s;
 }
 
-.ws-composer .agent-composer:focus-within {
-  border-color: color-mix(in oklab, var(--accent, #5aa8ff) 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent, #5aa8ff) 12%, transparent);
+.ws-composer .ac-composer.agent-composer:focus-within {
+  border-color: color-mix(in oklab, var(--agent, #5aa8ff) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--agent, #5aa8ff) 12%, transparent) !important;
 }
 
 .ws-composer .agent-composer-footer {
@@ -5535,7 +5541,14 @@ button.ws-rail-user:hover {
 /* Presença sobre os avatares que já existem (sem trocá-los). */
 .ws-member-face {
   position: relative;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1.5px var(--face-ring, transparent);
 }
+.ws-member-face[data-status="online"] { --face-ring: #2f9e63; }
+.ws-member-face[data-status="working"] { --face-ring: #2f7bdb; }
+.ws-member-face[data-status="away"] { --face-ring: #d99a2b; }
+.ws-member-face[data-status="busy"] { --face-ring: #d14343; }
+.ws-member-face[data-status="offline"] { --face-ring: transparent; }
 
 .ws-member-presence {
   position: absolute;

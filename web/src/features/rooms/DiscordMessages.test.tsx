@@ -43,4 +43,20 @@ describe("DiscordMessages", () => {
     render(<DiscordMessages messages={[message("Oi @beto, pode revisar?")]} people={[person]} me={null} />);
     expect(screen.getByText("@beto")).toBeInTheDocument();
   });
+
+  it("shows the bot's model next to its name and a copy button", () => {
+    const bot = { ...person, bot: { ...person.bot, model: "openai/gpt-4o" } } as Principal;
+    render(<DiscordMessages messages={[message("Pronto")]} people={[bot]} me={null} />);
+    expect(screen.getByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
+  });
+
+  it("puts my messages on the right with only a copy button", () => {
+    const mine = { ...message("minha mensagem"), author: { id: "me", name: "Eu", handle: "eu", kind: "human" } };
+    const me = { ...person, id: "me", kind: "human" as const };
+    const { container } = render(<DiscordMessages messages={[mine]} people={[me]} me={me} />);
+    expect(container.querySelector(".discord-row")?.classList.contains("is-mine")).toBe(true);
+    expect(screen.queryByText("Eu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
+  });
 });

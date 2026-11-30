@@ -950,7 +950,14 @@
   text-transform: uppercase;
 }
 
+.m-row__face[data-status="online"] { --face-ring: #2f9e63; }
+.m-row__face[data-status="working"] { --face-ring: #2f7bdb; }
+.m-row__face[data-status="away"] { --face-ring: #d99a2b; }
+.m-row__face[data-status="busy"] { --face-ring: #d14343; }
+.m-row__face[data-status="offline"] { --face-ring: transparent; }
 .m-row__face {
+  box-shadow: 0 0 0 1.5px var(--face-ring, transparent);
+  border-radius: 10px;
   position: relative;
   display: grid;
   width: 32px;

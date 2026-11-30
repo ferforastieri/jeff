@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Files, FilePlus2, FolderOpen, FolderPlus } from "@jeff/icons";
-import { Button } from "@jeff/ui/app";
+import { Files, FolderOpen } from "@jeff/icons";
 import { createPortal } from "react-dom";
 import { Modal } from "@jeff/ui/app";
 import type { FileEntry, Project, SearchMatch } from "../../../shared/api";
@@ -477,18 +476,8 @@ export default function ExplorerPanel({
           Solte os arquivos ou pastas para enviar
         </div>
       ) : null}
-      {embedded ? (
-        <div className="ws-side-toolbar">
-          <Button variant="ghost" size="xs" iconOnly leadingIcon={FilePlus2} aria-label="Novo arquivo" title="Novo arquivo" onClick={() => void newFile(rootEntry)} />
-          <Button variant="ghost" size="xs" iconOnly leadingIcon={FolderPlus} aria-label="Nova pasta" title="Nova pasta" onClick={() => void newFolder(rootEntry)} />
-        </div>
-      ) : (
-        <SidebarHeader control={headerControl} icon={<Files size={15} className="text-accent-500" />} title="Explorer" actions={
-          <div className="flex items-center gap-0.5">
-            <Button variant="ghost" size="xs" iconOnly className="max-[900px]:flex-1" leadingIcon={FilePlus2} aria-label="Novo arquivo" title="Novo arquivo" onClick={() => void newFile(rootEntry)} />
-            <Button variant="ghost" size="xs" iconOnly className="max-[900px]:flex-1" leadingIcon={FolderPlus} aria-label="Nova pasta" title="Nova pasta" onClick={() => void newFolder(rootEntry)} />
-          </div>
-        } />
+      {embedded ? null : (
+        <SidebarHeader control={headerControl} icon={<Files size={15} className="text-accent-500" />} title="Explorer" />
       )}
       {uploadProgress && (
         <div className="shrink-0 border-b px-2 py-1.5">
@@ -496,7 +485,6 @@ export default function ExplorerPanel({
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
-        <ModifiedFiles project={project} className="border-b border-separator-border pb-1" />
         <Accordion
           expandedKeys={rootOpen ? ["root"] : []}
           onExpandedChange={(keys) => setRootOpen(Array.from(keys).includes("root"))}
@@ -515,6 +503,7 @@ export default function ExplorerPanel({
             <FileTree key={project.id} project={project} onOpenFile={onOpenFile} embedded onSelect={setSelected} onContextMenu={openContextMenu} />
           </AccordionItem>
         </Accordion>
+        <ModifiedFiles project={project} className="border-t border-separator-border pt-1" />
       </div>
     </div>
     {contextMenu && createPortal(

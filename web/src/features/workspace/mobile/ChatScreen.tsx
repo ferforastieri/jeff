@@ -16,9 +16,8 @@ import {
 } from "faang-ui";
 import { Info, Search, SlidersHorizontal, Users } from "@jeff/icons";
 import { CategoryGlyph } from "../WorkspaceGlyph";
-import type { AIModel, User } from "../../../shared/api";
+import type { User } from "../../../shared/api";
 import type { ChannelCategory, Principal, Room, RoomMessage } from "../../rooms/api";
-import AgentComposerControls from "../AgentComposerControls";
 import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
 import ChatMarkdown from "../../conversations/components/ChatMarkdown";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
@@ -37,13 +36,10 @@ interface Props {
   subtitle: string;
   category?: ChannelCategory | null;
   draft: string;
-  models: AIModel[];
   welcome: ReactNode;
   onBack: () => void;
   onDraft: (value: string) => void;
   onSend: (text: string, attachments: AgentAttachment[]) => void;
-  onConnectAI: () => void;
-  onAgentUpdated: (agent: Principal) => void;
   onOpenChannelAgents: () => void;
   onOpenChannelRepos: () => void;
   canManageRepos?: boolean;
@@ -65,13 +61,10 @@ export default function ChatScreen({
   subtitle,
   category,
   draft,
-  models,
   welcome,
   onBack,
   onDraft,
   onSend,
-  onConnectAI,
-  onAgentUpdated,
   onOpenChannelAgents,
   onOpenChannelRepos,
   canManageRepos = false,
@@ -220,14 +213,6 @@ export default function ChatScreen({
           allowAttachments
           history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
           ariaLabel={`Mensagem para ${title}`}
-          leadingControls={agent ? (
-            <AgentComposerControls
-              agent={agent}
-              models={models}
-              onConnect={onConnectAI}
-              onUpdated={onAgentUpdated}
-            />
-          ) : undefined}
         />
       </footer>
 

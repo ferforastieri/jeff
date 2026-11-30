@@ -4,7 +4,8 @@ import { Modal } from "@jeff/ui/app";
 import { api, type GitChange, type Project } from "../../../shared/api";
 import { useApp, type Tab } from "../../../app/store";
 import FileIcon from "./FileIcon";
-import SideBySideDiff from "../../editor/components/SideBySideDiff";
+import DiffView from "../../editor/components/DiffView";
+import { diffText, type AgentDiffArtifact } from "../../conversations/artifacts";
 import { useProjectEvents } from "../../projects/events";
 
 interface Props {
@@ -86,6 +87,21 @@ export default function ModifiedFiles({ project, className = "" }: Props) {
     }
   }
 
+  const diff = useMemo<AgentDiffArtifact | null>(() => {
+    if (!target) return null;
+    const lines = diffText(target.before, target.after);
+    return {
+      title: target.path,
+      lines: [
+        { kind: "header", text: `--- a/${target.path}` },
+        { kind: "header", text: `+++ b/${target.path}` },
+        ...lines,
+      ],
+      additions: lines.filter((line) => line.kind === "add").length,
+      deletions: lines.filter((line) => line.kind === "remove").length,
+    };
+  }, [target]);
+
   return (
     <div className={`shrink-0 ${className}`}>
       <div className="flex items-center gap-1.5 px-2.5 py-1 text-caption-2-semibold uppercase tracking-[0.1em] text-text-tertiary">
@@ -119,10 +135,10 @@ export default function ModifiedFiles({ project, className = "" }: Props) {
         title={target?.path ?? "Alterações"}
         description="Comparação com o HEAD da branch atual."
         placement="center"
-        size="lg"
+        size="full"
         bodyClassName="p-3"
       >
-        {target ? <SideBySideDiff before={target.before} after={target.after} title={target.path} /> : null}
+        {diff ? <DiffView diff={diff} /> : null}
       </Modal>
     </div>
   );

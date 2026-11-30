@@ -8,7 +8,7 @@ import {
   Search,
   Timer,
 } from "@jeff/icons";
-import { api, type AIModel, type OnboardingStatus, type Project, type User } from "../../../shared/api";
+import { api, type OnboardingStatus, type Project, type User } from "../../../shared/api";
 import type { AppNotification, Tab } from "../../../app/store";
 import { channelsApi, type ChannelCategory, type Principal, type Room, type RoomMessage } from "../../rooms/api";
 import type { Section } from "../../settings/components/JeffSettings";
@@ -74,7 +74,6 @@ interface Props {
   roomTitle: string;
   roomSubtitle: string;
   draft: string;
-  models: AIModel[];
   boardProject: Project;
   welcome: ReactNode;
   onSelectRoom: (room: Room) => void;
@@ -89,8 +88,6 @@ interface Props {
   onOpenChannelRepos: () => void;
   onDraft: (value: string) => void;
   onSend: (text: string, attachments: AgentAttachment[]) => void;
-  onConnectAI: () => void;
-  onAgentUpdated: (agent: Principal) => void;
   onOpenNotification: (notification: AppNotification) => void;
   onView: (view: "home" | "chat" | "tasks" | "calendar" | "agentfiles" | "settings") => void;
   onInvite: () => void;
@@ -145,7 +142,6 @@ export default function WorkspaceMobile(props: Props) {
     roomTitle,
     roomSubtitle,
     draft,
-    models,
     boardProject,
     welcome,
     onSelectRoom,
@@ -160,8 +156,6 @@ export default function WorkspaceMobile(props: Props) {
     onOpenChannelRepos,
     onDraft,
     onSend,
-    onConnectAI,
-    onAgentUpdated,
     onOpenNotification,
     onView,
     onInvite,
@@ -849,13 +843,10 @@ export default function WorkspaceMobile(props: Props) {
               : null
           }
           draft={draft}
-          models={models}
           welcome={welcome}
           onBack={() => setPane("root")}
           onDraft={onDraft}
           onSend={onSend}
-          onConnectAI={onConnectAI}
-          onAgentUpdated={onAgentUpdated}
           onOpenChannelAgents={onOpenChannelAgents}
           onOpenChannelRepos={onOpenChannelRepos}
           canManageRepos={isAdmin}

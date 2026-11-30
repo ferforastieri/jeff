@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, FilePlus2, ImagePlus, Mic, Stop, X } from "@jeff/icons";
 import { PixelSpinner } from "@jeff/ui";
 import { Button } from "@jeff/ui/app";
@@ -20,9 +20,6 @@ interface Props {
   busy: boolean;
   placeholder: string;
   allowAttachments?: boolean;
-  /** Model and other pickers rendered next to the attach button. */
-  leadingControls?: ReactNode;
-  modeControls?: ReactNode;
   history?: string[];
   members?: ChatJeff[];
   ariaLabel?: string;
@@ -38,7 +35,7 @@ function SpinnerIcon({
   return <PixelSpinner size={14} className={className} />;
 }
 
-export function AgentComposer({ value, onChange, onSend, onStop, busy, placeholder, allowAttachments = true, leadingControls, modeControls, history = [], members = [], ariaLabel = "Mensagem para o agente" }: Props) {
+export function AgentComposer({ value, onChange, onSend, onStop, busy, placeholder, allowAttachments = true, history = [], members = [], ariaLabel = "Mensagem para o agente" }: Props) {
   const mobile = useIsMobile();
   const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
   const attachmentsRef = useRef<AgentAttachment[]>([]);
@@ -189,7 +186,6 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
           <p className="mt-1 border-t border-separator-border px-2 py-1 text-[10px] text-text-tertiary">Enter insere · Esc fecha</p>
         </div>
       ) : null}
-      {mobile && leadingControls ? <div className="agent-composer-controls">{leadingControls}</div> : null}
       <ComposerLoader active={busy} radius={20} surface>
         <form
           onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); submit(); }}
@@ -348,9 +344,7 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
               />
               <div className="agent-composer-footer flex min-w-0 items-center gap-2.5 px-4 pb-3 pt-2">
                 {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={ImagePlus} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
-                {leadingControls ? <div className="agent-composer-leading flex min-w-0 items-center gap-0.5">{leadingControls}</div> : null}
                 <span className="agent-composer-spacer min-w-0 flex-1" />
-                {modeControls ? <div className="flex shrink-0 items-center gap-0.5">{modeControls}</div> : null}
                 {audio.processing ? (
                   <Button type="button" variant="secondary" size="small" iconOnly leadingIcon={SpinnerIcon} disabled aria-label="Processando áudio" title="Processando áudio" className="shrink-0 rounded-full" />
                 ) : audio.recording ? (

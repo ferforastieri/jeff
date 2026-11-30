@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import BotStudioTab from "./BotStudioTab";
 import { DEFAULT_JEFF } from "../../agents/default-jeff";
 import { useChats } from "../store";
-import { defaultModel, useAI } from "../../providers/store";
+import { useAI } from "../../providers/store";
 import { useJeffDrafts } from "../../agents/drafts";
 import { agentApi, engineApi } from "../../agents/api";
 import type { Project } from "../../../shared/api";
@@ -50,10 +50,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Jeff chat controls", () => {
-  it("keeps the model and the resource controls at the top of a standalone chat", () => {
+  it("keeps only the resource controls at the top of a standalone chat", () => {
     render(<BotStudioTab project={project} conversationId={chatId} />);
-    expect(screen.getByRole("button", { name: "Modelo e consumo" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Esforço" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Modelo e consumo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Esforço" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Modo do agente" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Navegador do bot" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Terminal do bot" })).toBeVisible();
@@ -108,42 +108,6 @@ describe("Jeff chat controls", () => {
     expect(screen.queryByText("Equipe", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Configurar Beto" })).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Mensagem para o agente" })).toBeVisible();
-  });
-
-  it("collapses and expands a provider's models with its chevron", async () => {
-    render(<BotStudioTab project={project} conversationId={chatId} />);
-    fireEvent.click(screen.getByRole("button", { name: "Modelo e consumo" }));
-    const dialog = await screen.findByRole("dialog", { name: "Modelo e consumo" });
-    const openai = within(dialog).getByRole("button", { name: /^OpenAI/ });
-    expect(openai).toHaveAttribute("aria-expanded", "true");
-    expect(within(dialog).getByText("GPT")).toBeVisible();
-
-    fireEvent.click(openai);
-    expect(openai).toHaveAttribute("aria-expanded", "false");
-    expect(within(dialog).queryByText("GPT")).not.toBeInTheDocument();
-
-    fireEvent.click(openai);
-    expect(within(dialog).getByText("GPT")).toBeVisible();
-  });
-
-  it("starts the next task on the model picked here", async () => {
-    render(<BotStudioTab project={project} conversationId={chatId} />);
-    fireEvent.click(screen.getByRole("button", { name: "Modelo e consumo" }));
-    const dialog = await screen.findByRole("dialog", { name: "Modelo e consumo" });
-    fireEvent.click(within(dialog).getByRole("button", { name: /GPT/ }));
-
-    expect(defaultModel(useAI.getState().models, null)).toBe("openai::gpt");
-  });
-
-  it("shows how much of the plan limit is left", async () => {
-    render(<BotStudioTab project={project} conversationId={chatId} />);
-    fireEvent.click(screen.getByRole("button", { name: "Modelo e consumo" }));
-    const dialog = await screen.findByRole("dialog", { name: "Modelo e consumo" });
-    expect(within(dialog).getByText("Semanal")).toBeVisible();
-    expect(within(dialog).getByText("55% usado")).toBeVisible();
-    expect(within(dialog).getByText("Mensal")).toBeVisible();
-    expect(within(dialog).getByText("27% usado")).toBeVisible();
-    expect(within(dialog).getByText(/Personal/)).toBeVisible();
   });
 
   it("renders a blocking question inside the conversation and answers it", async () => {
