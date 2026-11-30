@@ -723,7 +723,9 @@ pub(super) async fn channel_repo_project(
     let workspace = state.store.workspace_project().await?;
     let room = state.store.room(&workspace.id, &room_id).await?;
     if room.kind != "room" {
-        return Err(AppError::BadRequest("Ferramentas de repositório valem para canais.".into()));
+        return Err(AppError::BadRequest(
+            "Ferramentas de repositório valem para canais.".into(),
+        ));
     }
     let me = state.store.ensure_human_principal(auth.user.id).await?;
     if !can_see_room(&room, &me.id, auth.user.is_admin()) {
