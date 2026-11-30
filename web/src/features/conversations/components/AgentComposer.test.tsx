@@ -21,7 +21,7 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("AgentComposer actions", () => {
-  it("fuses voice and send into a single action button", () => {
+  it("keeps the microphone and the send button side by side", () => {
     const { rerender } = render(
       <AgentComposer
         value=""
@@ -33,7 +33,7 @@ describe("AgentComposer actions", () => {
     );
 
     expect(screen.getByRole("button", { name: "Gravar áudio" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Enviar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
 
     rerender(
       <AgentComposer
@@ -47,7 +47,8 @@ describe("AgentComposer actions", () => {
 
     const send = screen.getByRole("button", { name: "Enviar" });
     expect(send).toHaveClass("ac-btn--primary");
-    expect(screen.queryByRole("button", { name: "Gravar áudio" })).not.toBeInTheDocument();
+    expect(send).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Gravar áudio" })).toBeVisible();
   });
 
   it("keeps the fused action button last, after attachments", () => {

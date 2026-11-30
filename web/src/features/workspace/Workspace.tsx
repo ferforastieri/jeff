@@ -2121,7 +2121,12 @@ export default function Workspace({ status }: Props) {
                 onChange={(value) => setDraft(draftKey, value)}
                 onSend={(text, files) => void send(text, files)}
                 busy={false}
-                placeholder={selectedRoom?.kind === "dm" ? `Conversar com ${roomTitle}` : `Conversar em #${roomTitle}`}
+                placeholder={
+                  selectedRoom?.kind === "dm"
+                    ? `Mensagem para ${roomTitle} · nada muda sem você`
+                    : `Mensagem em #${roomTitle} · nada muda sem você`
+                }
+                wide
                 allowAttachments
                 history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
                 ariaLabel={`Mensagem para ${roomTitle}`}

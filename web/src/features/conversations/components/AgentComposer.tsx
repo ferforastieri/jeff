@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, FilePlus2, ImagePlus, Mic, Stop, X } from "@jeff/icons";
-import { PixelSpinner } from "@jeff/ui";
+import { ArrowUp, Attach, FilePlus2, ImagePlus, Mic, Smile, Stop, X } from "@jeff/icons";
+import { EmojiPickerPopover, PixelSpinner, type EmojiPickerLabels } from "@jeff/ui";
 import { Button } from "@jeff/ui/app";
 import { IconButton } from "@jeff/ui/app";
 import { Textarea } from "@jeff/ui/app";
@@ -23,7 +23,27 @@ interface Props {
   history?: string[];
   members?: ChatJeff[];
   ariaLabel?: string;
+  /** Use the room chat's full width instead of the centered 860px column. */
+  wide?: boolean;
 }
+
+const EMOJI_LABELS: EmojiPickerLabels = {
+  dialog: "Emojis",
+  search: "Buscar emoji",
+  noResults: "Nenhum emoji encontrado",
+  recent: "Usados recentemente",
+  results: "Resultados",
+  categories: {
+    smileys: "Carinhas",
+    people: "Pessoas",
+    nature: "Natureza",
+    food: "Comida",
+    activities: "Atividades",
+    travel: "Viagem",
+    objects: "Objetos",
+    symbols: "Símbolos",
+  },
+};
 
 /** The composer's busy audio control: the pixel Jeff as a Button's leading icon. */
 function SpinnerIcon({
@@ -35,7 +55,7 @@ function SpinnerIcon({
   return <PixelSpinner size={14} className={className} />;
 }
 
-export function AgentComposer({ value, onChange, onSend, onStop, busy, placeholder, allowAttachments = true, history = [], members = [], ariaLabel = "Mensagem para o agente" }: Props) {
+export function AgentComposer({ value, onChange, onSend, onStop, busy, placeholder, allowAttachments = true, history = [], members = [], ariaLabel = "Mensagem para o agente", wide = false }: Props) {
   const mobile = useIsMobile();
   const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
   const attachmentsRef = useRef<AgentAttachment[]>([]);
@@ -134,6 +154,17 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
     }, 0);
   }
 
+  function insertEmoji(emoji: string) {
+    const area = areaRef.current;
+    const start = area?.selectionStart ?? value.length;
+    const end = area?.selectionEnd ?? value.length;
+    onChange(`${value.slice(0, start)}${emoji}${value.slice(end)}`);
+    window.setTimeout(() => {
+      areaRef.current?.focus();
+      areaRef.current?.setSelectionRange(start + emoji.length, start + emoji.length);
+    }, 0);
+  }
+
   function messageHistory(): string[] {
     const items: string[] = [];
     for (const item of [...history, ...localHistory.current]) {
@@ -161,7 +192,11 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
   }
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[860px] flex-col px-3 pt-1.5 pb-[18px] sm:px-7">
+    <div
+      className={`relative mx-auto flex w-full flex-col ${
+        wide ? "max-w-none px-2.5 pb-2.5 pt-0" : "max-w-[860px] px-3 pt-1.5 pb-[18px] sm:px-7"
+      }`}
+    >
       {mention && mentionItems.length > 0 ? (
         <div className="absolute bottom-full left-3 z-30 mb-2 w-[min(340px,calc(100vw-32px))] rounded-2xl border border-border-button-white bg-background-primary-default p-1 shadow-sidebar sm:left-7" role="listbox" aria-label="Mencionar Jeff">
           {mentionItems.map((member, index) => (
@@ -329,7 +364,17 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
             </div>
           ) : (
             <div className="agent-composer-row">
-              {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={ImagePlus} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
+              {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={Attach} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
+              <EmojiPickerPopover
+                labels={EMOJI_LABELS}
+                onPick={insertEmoji}
+                align="start"
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  areaRef.current?.focus();
+                }}
+                trigger={<Button type="button" variant="ghost" size="small" iconOnly leadingIcon={Smile} aria-label="Inserir emoji" title="Inserir emoji" />}
+              />
               <div className="agent-composer-field">
                 <Textarea
                   ref={areaRef}
@@ -350,39 +395,52 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
                   <Button type="button" variant="secondary" size="small" iconOnly leadingIcon={SpinnerIcon} disabled aria-label="Processando áudio" title="Processando áudio" className="shrink-0 rounded-full" />
                 ) : audio.recording ? (
                   <Button type="button" variant="danger" size="small" iconOnly leadingIcon={Stop} onClick={() => audio.stop()} aria-label="Parar gravação" title="Parar gravação e transcrever" className="shrink-0 rounded-full" />
-                ) : busy && onStop ? (
+                ) : (
                   <>
-                    {value.trim() || attachments.length > 0 ? (
-                      <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enfileirar mensagem" title="Enviar quando a execução atual terminar" className="shrink-0 rounded-full" />
-                    ) : null}
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="ghost"
                       size="small"
                       iconOnly
-                      leadingIcon={Stop}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => { event.preventDefault(); event.stopPropagation(); onStop(); }}
-                      aria-label="Parar"
-                      title="Parar execução"
+                      leadingIcon={Mic}
+                      onClick={() => void audio.start()}
+                      disabled={busy || !audio.supported}
+                      aria-label="Gravar áudio"
+                      title={audio.supported ? "Gravar áudio" : "Gravação de áudio indisponível"}
                       className="shrink-0 rounded-full"
                     />
+                    {busy && onStop ? (
+                      <>
+                        {value.trim() || attachments.length > 0 ? (
+                          <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enfileirar mensagem" title="Enviar quando a execução atual terminar" className="shrink-0 rounded-full" />
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="small"
+                          iconOnly
+                          leadingIcon={Stop}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => { event.preventDefault(); event.stopPropagation(); onStop(); }}
+                          aria-label="Parar"
+                          title="Parar execução"
+                          className="shrink-0 rounded-full"
+                        />
+                      </>
+                    ) : (
+                      <Button
+                        type="submit"
+                        variant={value.trim() || attachments.length > 0 ? "primary" : "secondary"}
+                        size="small"
+                        iconOnly
+                        leadingIcon={ArrowUp}
+                        aria-label="Enviar"
+                        title="Enviar"
+                        disabled={!value.trim() && attachments.length === 0}
+                        className="shrink-0 rounded-full"
+                      />
+                    )}
                   </>
-                ) : value.trim() || attachments.length > 0 ? (
-                  <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enviar" title="Enviar" className="shrink-0 rounded-full" />
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="small"
-                    iconOnly
-                    leadingIcon={Mic}
-                    onClick={() => void audio.start()}
-                    disabled={busy || !audio.supported}
-                    aria-label="Gravar áudio"
-                    title={audio.supported ? "Gravar áudio" : "Gravação de áudio indisponível"}
-                    className="shrink-0 rounded-full"
-                  />
                 )}
               </div>
             </div>

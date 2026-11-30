@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Avatar } from "faang-ui";
-import { Check, Copy } from "@jeff/icons";
+import { Check, Copy, Send } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 import type { Principal, RoomMessage } from "./api";
 import { formatTime } from "../../shared/time";
@@ -46,7 +46,8 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** One balloon for everyone: it leaves the avatar, carries the time and a copy button. */
+/** The image's transcript: my compact green balloon on the right, everyone
+    else's card on the left, both with the avatar from the team sidebar. */
 export default function DiscordMessages({ messages, people, me, projectId, projectRoot }: Props) {
   const byId = new Map(people.map((person) => [person.id, person]));
   const quoted = new Map(messages.map((message) => [message.id, message]));
@@ -63,48 +64,71 @@ export default function DiscordMessages({ messages, people, me, projectId, proje
         const reply = message.replyTo ? quoted.get(message.replyTo) ?? null : null;
         const replyAuthor = reply ? byId.get(reply.author.id)?.name ?? reply.author.name : "";
         const model = person?.kind === "bot" ? person.bot?.model?.trim() : "";
+        const system = message.kind !== "message";
 
-        const face = (
-          <div className="discord-avatar" aria-hidden={grouped}>
-            {grouped ? null : messageFace(mine ? me : person, message.author.name)}
-          </div>
-        );
-
-        const bubble = (
-          <div className="discord-bubble">
-            {!mine && !grouped ? (
-              <div className="discord-bubble__head">
-                <strong>{message.author.name}</strong>
+        if (mine) {
+          return (
+            <div
+              key={message.id}
+              className={cx("discord-row", "is-mine", grouped && "is-grouped", system && "is-system")}
+            >
+              <div className="discord-mine">
+                <div className="discord-pill">
+                  <div className="discord-pill__text">
+                    <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+                  </div>
+                  <time>{formatTime(message.createdAt)}</time>
+                </div>
+                <div className="discord-pill-meta">
+                  <span className="discord-sent"><Send size={12} /> Enviada</span>
+                  <CopyButton text={message.text} />
+                </div>
               </div>
-            ) : null}
-            {reply ? (
-              <div className="discord-reply">
-                <span className="discord-reply-author">{replyAuthor}</span>
-                <span className="discord-reply-text">{reply.text.slice(0, 160)}</span>
-              </div>
-            ) : null}
-            <div className="discord-text">
-              <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+              {grouped ? null : (
+                <div className="discord-avatar" aria-hidden="true">
+                  {messageFace(me, message.author.name)}
+                </div>
+              )}
             </div>
-            <div className="discord-bubble__foot">
-              {model ? (
-                <span className="discord-model" title={`Modelo: ${model}`}>
-                  <ProviderIcon provider={model} className="discord-model__icon" />
-                  {model.split("/").pop()}
-                </span>
-              ) : null}
-              <time>{formatTime(message.createdAt)}</time>
-              <CopyButton text={message.text} />
-            </div>
-          </div>
-        );
+          );
+        }
 
         return (
           <div
             key={message.id}
-            className={cx("discord-row", mine && "is-mine", grouped && "is-grouped", message.kind !== "message" && "is-system")}
+            className={cx("discord-row", grouped && "is-grouped", system && "is-system")}
           >
-            {mine ? <>{bubble}{face}</> : <>{face}{bubble}</>}
+            {grouped ? null : (
+              <div className="discord-avatar" aria-hidden="true">
+                {messageFace(person, message.author.name)}
+              </div>
+            )}
+            <div className="discord-body">
+              {!grouped || reply ? (
+                <div className="discord-card__head">
+                  <strong>{message.author.name}</strong>
+                  {model ? (
+                    <span className="discord-model" title={`Modelo: ${model}`}>
+                      <ProviderIcon provider={model} className="discord-model__icon" />
+                      {model.split("/").pop()}
+                    </span>
+                  ) : null}
+                  <time>{formatTime(message.createdAt)}</time>
+                </div>
+              ) : null}
+              {reply ? (
+                <div className="discord-reply">
+                  <span className="discord-reply-author">{replyAuthor}</span>
+                  <span className="discord-reply-text">{reply.text.slice(0, 160)}</span>
+                </div>
+              ) : null}
+              <div className="discord-text">
+                <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+              </div>
+              <div className="discord-card__foot">
+                <CopyButton text={message.text} />
+              </div>
+            </div>
           </div>
         );
       })}

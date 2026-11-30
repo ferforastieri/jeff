@@ -51,14 +51,25 @@ describe("DiscordMessages", () => {
     expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
   });
 
-  it("puts my messages on the right with only a copy button", () => {
+  it("puts my messages on the right as the image's green balloon", () => {
     const mine = { ...message("minha mensagem"), author: { id: "me", name: "Eu", handle: "eu", kind: "human" } };
     const me = { ...person, id: "me", kind: "human" as const };
     const { container } = render(<DiscordMessages messages={[mine]} people={[me]} me={me} />);
     const row = container.querySelector(".discord-row");
     expect(row?.classList.contains("is-mine")).toBe(true);
     expect(row?.lastElementChild?.classList.contains("discord-avatar")).toBe(true);
+    expect(row?.querySelector(".discord-pill")).not.toBeNull();
+    expect(row?.querySelector(".discord-pill time")).not.toBeNull();
+    expect(row?.querySelector(".discord-sent")?.textContent).toContain("Enviada");
     expect(screen.queryByText("Eu")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
+  });
+
+  it("keeps the bot message in the card with the model and copy", () => {
+    const bot = { ...person, bot: { ...person.bot, model: "openai/gpt-4o" } } as Principal;
+    const { container } = render(<DiscordMessages messages={[message("Pronto")]} people={[bot]} me={null} />);
+    expect(container.querySelector(".discord-body .discord-card__head strong")?.textContent).toBe("Beto");
+    expect(container.querySelector(".discord-body .discord-model")?.textContent).toContain("gpt-4o");
+    expect(container.querySelector(".discord-body .discord-card__foot .discord-copy")).not.toBeNull();
   });
 });
