@@ -3,7 +3,7 @@ import { Avatar, type PersonRecipe } from "faang-ui";
 import type { Principal } from "../rooms/api";
 import { PersonFace } from "../onboarding/PersonFace";
 
-export const AGENT_FACE = `${import.meta.env.BASE_URL}jeffs/jeff-01-blue.png`;
+export const AGENT_FACE = `${import.meta.env.BASE_URL}jeffs/jeff-logo.png`;
 export const WORKSPACE_FACE = `${import.meta.env.BASE_URL}brand/jeff-mark.png`;
 
 /** The face of a person or agent: photo, pixel portrait, the Jeff mark or initials. */

@@ -21,6 +21,7 @@ import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconB
 import MobileDrawer, { type MobileDrawerRow, type MobileDrawerSection } from "../../../app/layouts/mobile/components/MobileDrawer";
 import { useMobileBack } from "../../../app/layouts/mobile/useMobileBack";
 import { useChats, type ProjectChats } from "../../conversations/store";
+import type { AgentAttachment } from "../../conversations/components/AgentComposer";
 import { useAgentActivityBridge } from "../../agents/activity";
 import { restoredLayoutTabs } from "../../projects/layout";
 import { useLayoutTabs, useWorkspacePersistence } from "../../projects/hooks/useWorkspacePersistence";
@@ -87,7 +88,7 @@ interface Props {
   onOpenChannelAgents: () => void;
   onOpenChannelRepos: () => void;
   onDraft: (value: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments: AgentAttachment[]) => void;
   onConnectAI: () => void;
   onAgentUpdated: (agent: Principal) => void;
   onOpenNotification: (notification: AppNotification) => void;

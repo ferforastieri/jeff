@@ -14,12 +14,12 @@ import {
   MessageText,
   SearchField,
 } from "faang-ui";
-import { Info, Search, SlidersHorizontal } from "@jeff/icons";
+import { Info, Search, SlidersHorizontal, Users } from "@jeff/icons";
 import { CategoryGlyph } from "../WorkspaceGlyph";
 import type { AIModel, User } from "../../../shared/api";
 import type { ChannelCategory, Principal, Room, RoomMessage } from "../../rooms/api";
 import AgentComposerControls from "../AgentComposerControls";
-import { AgentComposer } from "../../conversations/components/AgentComposer";
+import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import { formatTime } from "../../../shared/time";
@@ -40,7 +40,7 @@ interface Props {
   welcome: ReactNode;
   onBack: () => void;
   onDraft: (value: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments: AgentAttachment[]) => void;
   onConnectAI: () => void;
   onAgentUpdated: (agent: Principal) => void;
   onOpenChannelAgents: () => void;
@@ -121,6 +121,9 @@ export default function ChatScreen({
         subtitle={subtitle}
         actions={
           <>
+            {room.kind === "room" ? (
+              <MobileIconButton icon={Users} label="Escolher os Jeffs do canal" onClick={onOpenChannelAgents} />
+            ) : null}
             <MobileIconButton icon={Search} label="Buscar nesta conversa" active={searchOpen} onClick={() => setSearchOpen((value) => !value)} />
             <MobileIconButton icon={Info} label="Detalhes da conversa" onClick={() => setDetailsOpen(true)} />
           </>
@@ -208,10 +211,10 @@ export default function ChatScreen({
         <AgentComposer
           value={draft}
           onChange={onDraft}
-          onSend={(text) => onSend(text)}
+          onSend={(text, files) => onSend(text, files)}
           busy={false}
           placeholder={`Mensagem para ${title} · nada muda sem você`}
-          allowAttachments={false}
+          allowAttachments
           history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
           ariaLabel={`Mensagem para ${title}`}
           leadingControls={agent ? (
@@ -258,9 +261,6 @@ export default function ChatScreen({
                 ) : (
                   <p className="m-muted">Nenhum agente neste canal.</p>
                 )}
-                <Button variant="default" size="sm" icon="members" onClick={() => { setDetailsOpen(false); onOpenChannelAgents(); }}>
-                  Escolher agentes
-                </Button>
               </section>
 
               <section className="m-details__section">

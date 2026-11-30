@@ -1509,7 +1509,7 @@ export default function Workspace({ status }: Props) {
           onOpenChannelAgents={openChannelAgents}
           onOpenChannelRepos={() => void openRepos()}
           onDraft={(value) => setDraft(draftKey, value)}
-          onSend={(text) => void send(text)}
+          onSend={(text, files) => void send(text, files)}
           onConnectAI={() => openSettingsScreen("harness")}
           onAgentUpdated={(updated) => setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)))}
           onOpenNotification={openInboxItem}

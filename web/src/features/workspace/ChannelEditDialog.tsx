@@ -182,7 +182,7 @@ export default function ChannelEditDialog({
             {bots.length === 0 ? <p className="ws-muted">Nenhum agente no workspace.</p> : null}
           </div>
         </Field>
-        <Field label="Repositórios">
+        <Field label="Repositório">
           <SearchField
             value={repoQuery}
             onChange={(event) => setRepoQuery(event.target.value)}
@@ -197,7 +197,9 @@ export default function ChannelEditDialog({
               <label className="ws-repo-option" key={repo.path}>
                 <Checkbox
                   checked={repoPaths.includes(repo.path)}
-                  onCheckedChange={() => setRepoPaths((current) => toggle(current, repo.path))}
+                  onCheckedChange={() => setRepoPaths((current) =>
+                    current.includes(repo.path) ? [] : [repo.path]
+                  )}
                 />
                 <span>
                   <strong>{repo.name}</strong>

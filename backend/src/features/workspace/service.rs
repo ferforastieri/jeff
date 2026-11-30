@@ -583,6 +583,10 @@ fn resolve_for_write(root: &Path, relative: &str) -> AppResult<PathBuf> {
     }
     let path = root.join(relative);
     let parent = path.parent().ok_or(AppError::Forbidden)?;
+    // Uploads regularly target nested folders that do not exist yet. Create
+    // them (after `safe_relative` removed any traversal) before the temporary
+    // file is opened in `write_bytes`; otherwise the OS answers ENOENT.
+    fs::create_dir_all(parent)?;
     let real_parent = parent.canonicalize()?;
     if real_parent != root && !real_parent.starts_with(&root) {
         return Err(AppError::Forbidden);
@@ -795,6 +799,29 @@ mod tests {
             );
         }
         assert!(!dir.path().join("fora").exists());
+    }
+
+    #[test]
+    fn write_bytes_creates_missing_parent_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let service = WorkspaceService::new(vec![root.to_path_buf()]).unwrap();
+        let size = service
+            .write_bytes(root, "jeff-generated/chat-1.png", b"imagem")
+            .unwrap();
+        assert_eq!(size, 6);
+        assert_eq!(
+            std::fs::read(root.join("jeff-generated/chat-1.png")).unwrap(),
+            b"imagem"
+        );
+    }
+
+    #[test]
+    fn write_bytes_still_rejects_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let service = WorkspaceService::new(vec![root.to_path_buf()]).unwrap();
+        assert!(service.write_bytes(root, "../fora.txt", b"x").is_err());
     }
 
     #[test]

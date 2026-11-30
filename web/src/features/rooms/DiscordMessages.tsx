@@ -1,7 +1,7 @@
-import { Bot } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 import type { Principal, RoomMessage } from "./api";
 import { formatTime } from "../../shared/time";
+import { faceOf } from "../workspace/face";
 
 interface Props {
   messages: RoomMessage[];
@@ -10,8 +10,9 @@ interface Props {
 }
 
 function avatar(person: Principal | undefined, name: string) {
+  if (person?.kind === "bot") return faceOf(person, 32);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
-  return person?.kind === "bot" ? <Bot size={16} /> : <span>{initials || "?"}</span>;
+  return <span>{initials || "?"}</span>;
 }
 
 function renderText(text: string, people: Principal[]) {

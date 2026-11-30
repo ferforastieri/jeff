@@ -198,11 +198,22 @@ pub fn firecrawl_definitions() -> Vec<Value> {
 /// instead of crawling files one by one. The CLI runs locally with the project
 /// root as cwd; nothing leaves the machine.
 fn codegraph_bin() -> String {
-    std::env::var("JEFF_CODEGRAPH_BIN")
+    if let Some(configured) = std::env::var("JEFF_CODEGRAPH_BIN")
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "codegraph".into())
+    {
+        return configured;
+    }
+    // The CLI is commonly installed under ~/.local/bin, which is not always on
+    // the service's PATH. Fall back to it before giving up on "codegraph".
+    if let Ok(home) = std::env::var("HOME") {
+        let local = std::path::Path::new(&home).join(".local/bin/codegraph");
+        if local.is_file() {
+            return local.to_string_lossy().into_owned();
+        }
+    }
+    "codegraph".into()
 }
 
 fn codegraph_truncate(text: &str) -> String {

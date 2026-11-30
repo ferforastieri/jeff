@@ -132,11 +132,23 @@ impl Store {
     }
 
     pub async fn set_user_display_name(&self, id: i64, name: &str) -> AppResult<()> {
+        let mut transaction = self.pool.begin().await?;
         sqlx::query("UPDATE users SET display_name = $1 WHERE id = $2")
             .bind(name)
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *transaction)
             .await?;
+        // Chat principals are created once and reused; keep their visible name
+        // in sync so a renamed person no longer appears as "admin" in messages.
+        sqlx::query(
+            "UPDATE principals SET name = $1, updated_at = $2 WHERE user_id = $3 AND kind = 'human'",
+        )
+        .bind(name)
+        .bind(chrono::Utc::now().timestamp_millis())
+        .bind(id)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
         Ok(())
     }
 

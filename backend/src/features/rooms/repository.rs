@@ -71,11 +71,15 @@ impl Store {
         {
             return principal_from_row(&row);
         }
-        let username: String = sqlx::query_scalar("SELECT username FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(&self.pool)
-            .await?
-            .ok_or(AppError::NotFound)?;
+        // People are known by their display name, not by the login name.
+        // The username ("admin" on first-run installs) is only a handle.
+        let username: String = sqlx::query_scalar(
+            "SELECT COALESCE(NULLIF(display_name, ''), username) FROM users WHERE id = $1",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
         let mut handle = normalize_handle(&username);
         let taken: i64 = sqlx::query_scalar("SELECT count(*) FROM principals WHERE handle = $1")
             .bind(&handle)

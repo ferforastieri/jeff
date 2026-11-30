@@ -1998,9 +1998,28 @@
   padding-bottom: 4px;
 }
 
+/* Chat messages follow the same floating-card language as the bars. */
 .m-chatlist .ac-msg {
-  border-radius: 8px;
-  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--pane) 96%, transparent);
+  padding: 9px 11px;
+  margin: 4px 0;
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+.m-chatlist .ac-msg--grouped {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+
+.m-chatlist .ac-msg--own {
+  background: var(--plate-soft);
+}
+
+.m-chatlist .ac-msg__text {
+  color: var(--ink1);
 }
 
 .m-chatlist .ac-msg:hover {
