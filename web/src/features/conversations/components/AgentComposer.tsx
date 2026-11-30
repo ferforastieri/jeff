@@ -328,29 +328,30 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
               </div>
             </div>
           ) : (
-            <>
-              <Textarea
-                ref={areaRef}
-                value={value}
-                onChange={(next) => { historyIndex.current = -1; historyDraft.current = next; detectMention(next); onChange(next); }}
-                placeholder={placeholder}
-                aria-label={ariaLabel}
-                rows={1}
-                autoResize
-                maxRows={6}
-                resize="none"
-                fieldClassName="flex min-h-[50px] items-start rounded-none bg-transparent p-0 ring-0 shadow-none"
-                className="min-h-[50px] px-4 text-[14px] leading-[1.55]"
-              />
-              <div className="agent-composer-footer flex min-w-0 items-center gap-2.5 px-4 pb-3 pt-2">
-                {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={ImagePlus} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
-                <span className="agent-composer-spacer min-w-0 flex-1" />
+            <div className="agent-composer-row">
+              {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={ImagePlus} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
+              <div className="agent-composer-field">
+                <Textarea
+                  ref={areaRef}
+                  value={value}
+                  onChange={(next) => { historyIndex.current = -1; historyDraft.current = next; detectMention(next); onChange(next); }}
+                  placeholder={placeholder}
+                  aria-label={ariaLabel}
+                  rows={1}
+                  autoResize
+                  maxRows={6}
+                  resize="none"
+                  fieldClassName="flex min-h-[36px] items-start rounded-none bg-transparent p-0 ring-0 shadow-none"
+                  className="min-h-[36px] px-1 text-[14px] leading-[20px]"
+                />
+              </div>
+              <div className="agent-composer-voice">
                 {audio.processing ? (
                   <Button type="button" variant="secondary" size="small" iconOnly leadingIcon={SpinnerIcon} disabled aria-label="Processando áudio" title="Processando áudio" className="shrink-0 rounded-full" />
                 ) : audio.recording ? (
                   <Button type="button" variant="danger" size="small" iconOnly leadingIcon={Stop} onClick={() => audio.stop()} aria-label="Parar gravação" title="Parar gravação e transcrever" className="shrink-0 rounded-full" />
                 ) : busy && onStop ? (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <>
                     {value.trim() || attachments.length > 0 ? (
                       <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enfileirar mensagem" title="Enviar quando a execução atual terminar" className="shrink-0 rounded-full" />
                     ) : null}
@@ -366,7 +367,7 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
                       title="Parar execução"
                       className="shrink-0 rounded-full"
                     />
-                  </div>
+                  </>
                 ) : value.trim() || attachments.length > 0 ? (
                   <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enviar" title="Enviar" className="shrink-0 rounded-full" />
                 ) : (
@@ -384,7 +385,7 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
                   />
                 )}
               </div>
-            </>
+            </div>
           )}
         </form>
       </ComposerLoader>

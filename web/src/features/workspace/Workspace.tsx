@@ -2224,12 +2224,13 @@ export default function Workspace({ status }: Props) {
                             else if (member.user) setPersonEdit(member.user);
                           }}
                         >
-                          <span className="ws-member-face" data-status={member.status}>
+                          <span className="ws-member-face">
                             {member.bot ? faceOf(member.bot, 36) : <Avatar name={member.name} size="md" />}
                           </span>
                           <span className="ws-agent-copy">
                             <strong>{member.name}</strong>
                             <span className="ws-member-status" data-status={member.status}>
+                              <i aria-hidden="true" />
                               {member.statusText}
                             </span>
                             <span className="ws-member-meta">{member.meta}</span>

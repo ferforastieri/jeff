@@ -996,8 +996,9 @@ html[data-menu-overlay] .jeff-workspace-home {
 
 .ws-message-list {
   display: flex;
-  max-width: 640px;
-  margin: 0;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
   margin-top: auto;
   flex-direction: column;
   gap: 8px;
@@ -1020,9 +1021,28 @@ html[data-menu-overlay] .jeff-workspace-home {
 
 .ws-composer .ac-composer textarea {
   min-height: 36px;
-  padding: 8px 12px;
+  padding: 8px 4px;
   font-size: 14px;
   line-height: 20px;
+}
+
+.ws-composer .agent-composer-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 8px;
+}
+.ws-composer .agent-composer-field {
+  min-width: 0;
+  flex: 1;
+}
+.ws-composer .agent-composer-voice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
 }
 
 .ws-composer .ac-composer.agent-composer {
@@ -5541,14 +5561,7 @@ button.ws-rail-user:hover {
 /* Presença sobre os avatares que já existem (sem trocá-los). */
 .ws-member-face {
   position: relative;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1.5px var(--face-ring, transparent);
 }
-.ws-member-face[data-status="online"] { --face-ring: #2f9e63; }
-.ws-member-face[data-status="working"] { --face-ring: #2f7bdb; }
-.ws-member-face[data-status="away"] { --face-ring: #d99a2b; }
-.ws-member-face[data-status="busy"] { --face-ring: #d14343; }
-.ws-member-face[data-status="offline"] { --face-ring: transparent; }
 
 .ws-member-presence {
   position: absolute;

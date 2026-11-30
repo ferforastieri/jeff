@@ -22335,6 +22335,7 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 
 .discord-row.is-mine {
   flex-direction: row-reverse;
+  justify-content: flex-end;
 }
 
 .discord-row.is-mine.is-grouped {
@@ -22350,10 +22351,7 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  box-shadow: 0 0 0 1.5px var(--face-ring, var(--agent, var(--color-accent-500)));
 }
-.discord-avatar[data-kind="bot"] { --face-ring: var(--agent, var(--color-accent-500)); }
-.discord-avatar[data-kind="human"] { --face-ring: var(--plate-soft, var(--color-border-button-default)); }
 
 .discord-body {
   display: flex;
