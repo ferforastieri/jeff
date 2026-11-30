@@ -155,6 +155,7 @@ export function useAudioRecorder({ onComplete, onError, maxSeconds = 120 }: Opti
   const chunksRef = useRef<Blob[]>([]);
   const transcriptRef = useRef("");
   const recognitionDoneRef = useRef<Promise<void>>(Promise.resolve());
+  const cancelledRef = useRef(false);
   const mountedRef = useRef(true);
   const completeRef = useRef(onComplete);
   const errorRef = useRef(onError);
@@ -250,11 +251,19 @@ export function useAudioRecorder({ onComplete, onError, maxSeconds = 120 }: Opti
       recorderRef.current = recorder;
       chunksRef.current = [];
       transcriptRef.current = "";
+      cancelledRef.current = false;
       setLiveTranscript("");
       setElapsed(0);
       recorder.ondataavailable = (event) => { if (event.data.size > 0) chunksRef.current.push(event.data); };
       recorder.onerror = () => errorRef.current("A gravação foi interrompida pelo navegador.");
-      recorder.onstop = () => void finalize(recorder.mimeType || mime);
+      recorder.onstop = () => {
+        if (cancelledRef.current) {
+          cancelledRef.current = false;
+          releaseMedia();
+          return;
+        }
+        void finalize(recorder.mimeType || mime);
+      };
       recorder.start(250);
       startRecognition();
       setRecording(true);
@@ -275,6 +284,21 @@ export function useAudioRecorder({ onComplete, onError, maxSeconds = 120 }: Opti
       setProcessing(false);
       releaseMedia();
     }
+  }
+
+  function cancel() {
+    if (!recording) return;
+    cancelledRef.current = true;
+    setRecording(false);
+    setProcessing(false);
+    setElapsed(0);
+    setLiveTranscript("");
+    transcriptRef.current = "";
+    chunksRef.current = [];
+    try { recognitionRef.current?.stop(); } catch { recognitionRef.current?.abort(); }
+    const recorder = recorderRef.current;
+    if (recorder?.state === "recording") recorder.stop();
+    releaseMedia();
   }
 
   useEffect(() => {
@@ -301,5 +325,5 @@ export function useAudioRecorder({ onComplete, onError, maxSeconds = 120 }: Opti
     };
   }, []);
 
-  return { supported, recording, processing, elapsed, liveTranscript, start, stop };
+  return { supported, recording, processing, elapsed, liveTranscript, start, stop, cancel };
 }

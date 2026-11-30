@@ -1009,7 +1009,7 @@ html[data-menu-overlay] .jeff-workspace-home {
    row, attach and emoji on the left, the microphone and send on the right. */
 .ws-composer {
   flex: none;
-  padding: 0;
+  padding: 0 0 9px;
   background: var(--side, #0b0d11);
 }
 

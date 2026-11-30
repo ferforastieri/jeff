@@ -51,25 +51,42 @@ describe("DiscordMessages", () => {
     expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
   });
 
-  it("puts my messages on the right as the image's green balloon", () => {
+  it("puts my messages on the right in the same balloon as everyone else", () => {
     const mine = { ...message("minha mensagem"), author: { id: "me", name: "Eu", handle: "eu", kind: "human" } };
     const me = { ...person, id: "me", kind: "human" as const };
     const { container } = render(<DiscordMessages messages={[mine]} people={[me]} me={me} />);
     const row = container.querySelector(".discord-row");
     expect(row?.classList.contains("is-mine")).toBe(true);
     expect(row?.lastElementChild?.classList.contains("discord-avatar")).toBe(true);
-    expect(row?.querySelector(".discord-pill")).not.toBeNull();
-    expect(row?.querySelector(".discord-pill time")).not.toBeNull();
+    expect(row?.querySelector(".discord-body")).not.toBeNull();
+    expect(row?.querySelector(".discord-card__head")).toBeNull();
+    expect(row?.querySelector(".discord-body .discord-actions")).toBeNull();
+    expect(row?.querySelector(".discord-stack > .discord-actions time")).not.toBeNull();
     expect(row?.querySelector(".discord-sent")?.textContent).toContain("Enviada");
+    expect(row?.querySelector(".discord-stack > .discord-actions .discord-copy")).not.toBeNull();
     expect(screen.queryByText("Eu")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copiar mensagem" })).toBeInTheDocument();
   });
 
-  it("keeps the bot message in the card with the model and copy", () => {
+  it("uses the same balloon for the bot, with the model and actions below it", () => {
     const bot = { ...person, bot: { ...person.bot, model: "openai/gpt-4o" } } as Principal;
     const { container } = render(<DiscordMessages messages={[message("Pronto")]} people={[bot]} me={null} />);
-    expect(container.querySelector(".discord-body .discord-card__head strong")?.textContent).toBe("Beto");
-    expect(container.querySelector(".discord-body .discord-model")?.textContent).toContain("gpt-4o");
-    expect(container.querySelector(".discord-body .discord-card__foot .discord-copy")).not.toBeNull();
+    expect(container.querySelector(".discord-stack .discord-card__head strong")?.textContent).toBe("Beto");
+    expect(container.querySelector(".discord-stack .discord-model")?.textContent).toContain("gpt-4o");
+    expect(container.querySelector(".discord-body .discord-actions")).toBeNull();
+    expect(container.querySelector(".discord-stack > .discord-actions time")).not.toBeNull();
+    expect(container.querySelector(".discord-stack > .discord-actions .discord-copy")).not.toBeNull();
+  });
+
+  it("keeps the avatar at the edge of every balloon, even for repeated authors", () => {
+    const first = { ...message("primeira"), id: "m1" };
+    const second = { ...message("segunda"), id: "m2", seq: 2 };
+    const { container } = render(<DiscordMessages messages={[first, second]} people={[person]} me={null} />);
+    const rows = [...container.querySelectorAll(".discord-row")];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.querySelector(".discord-avatar")).not.toBeNull();
+      expect(row.querySelector(".discord-body")).not.toBeNull();
+    }
   });
 });

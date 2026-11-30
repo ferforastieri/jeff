@@ -45,14 +45,83 @@ const EMOJI_LABELS: EmojiPickerLabels = {
   },
 };
 
-/** The composer's busy audio control: the pixel Jeff as a Button's leading icon. */
-function SpinnerIcon({
-  className,
+function clock(total: number): string {
+  return `${Math.floor(total / 60).toString().padStart(2, "0")}:${(total % 60).toString().padStart(2, "0")}`;
+}
+
+/** The recording state replaces the prompt: a clear timer, a live waveform,
+    a live transcript and cancel/stop actions with room to breathe. */
+function RecordingBar({
+  elapsed,
+  transcript,
+  processing,
+  onCancel,
+  onStop,
 }: {
-  className?: string;
-  "aria-hidden"?: boolean | "true" | "false";
+  elapsed: number;
+  transcript: string;
+  processing: boolean;
+  onCancel: () => void;
+  onStop: () => void;
 }) {
-  return <PixelSpinner size={14} className={className} />;
+  return (
+    <div className={`recorder-bar${processing ? " is-processing" : ""}`}>
+      <div className="recorder-bar__main">
+        <span className="recorder-bar__dot" aria-hidden="true" />
+        <span className="recorder-bar__label" role="status" aria-live="polite">
+          {processing ? "Transcrevendo" : "Gravando"}
+        </span>
+        <span className="recorder-bar__time">{clock(elapsed)}</span>
+        {processing ? (
+          <span className="recorder-bar__spinner" aria-hidden="true">
+            <PixelSpinner size={14} />
+          </span>
+        ) : (
+          <span className="recorder-bar__wave" aria-hidden="true">
+            {Array.from({ length: 9 }, (_, index) => (
+              <span
+                key={index}
+                style={{
+                  animationDelay: `${index * 70}ms`,
+                  animationDuration: `${720 + (index % 4) * 90}ms`,
+                }}
+              />
+            ))}
+          </span>
+        )}
+      </div>
+      <div className="recorder-bar__actions">
+        {processing ? null : (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="small"
+              iconOnly
+              leadingIcon={X}
+              aria-label="Cancelar gravação"
+              title="Cancelar gravação"
+              onClick={onCancel}
+            />
+            <Button
+              type="button"
+              variant="danger"
+              size="small"
+              leadingIcon={Stop}
+              aria-label="Parar gravação"
+              title="Parar gravação e usar o áudio"
+              onClick={onStop}
+            >
+              <span className="recorder-bar__stop-label">Parar</span>
+            </Button>
+          </>
+        )}
+      </div>
+      <div className="recorder-bar__hint">
+        {processing ? "Convertendo o áudio…" : transcript || "Ouvindo…"}
+      </div>
+    </div>
+  );
 }
 
 export function AgentComposer({ value, onChange, onSend, onStop, busy, placeholder, allowAttachments = true, history = [], members = [], ariaLabel = "Mensagem para o agente", wide = false }: Props) {
@@ -295,15 +364,16 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
               ))}
             </div>
           )}
-          {audio.recording ? (
-            <div className="flex items-center gap-2 text-caption-2-regular text-status-rose-text" role="status">
-              <span className="size-2 animate-pulse rounded-full bg-current" />
-              <span className="shrink-0">Gravando {Math.floor(audio.elapsed / 60).toString().padStart(2, "0")}:{(audio.elapsed % 60).toString().padStart(2, "0")}</span>
-              {audio.liveTranscript ? <span className="min-w-0 truncate text-text-tertiary">{audio.liveTranscript}</span> : null}
-            </div>
-          ) : null}
           {error && <p className="text-caption-2-regular text-text-error-primary">{error}</p>}
-          {mobile ? (
+          {audio.recording || audio.processing ? (
+            <RecordingBar
+              elapsed={audio.elapsed}
+              transcript={audio.liveTranscript}
+              processing={audio.processing}
+              onCancel={audio.cancel}
+              onStop={audio.stop}
+            />
+          ) : mobile ? (
             <div className="agent-composer-row">
               {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={ImagePlus} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
               <div className="agent-composer-field">
@@ -322,11 +392,7 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
                 />
               </div>
               <div className="agent-composer-voice">
-                {audio.processing ? (
-                  <Button type="button" variant="secondary" size="small" iconOnly leadingIcon={SpinnerIcon} disabled aria-label="Processando áudio" title="Processando áudio" className="shrink-0 rounded-full" />
-                ) : audio.recording ? (
-                  <Button type="button" variant="danger" size="small" iconOnly leadingIcon={Stop} onClick={() => audio.stop()} aria-label="Parar gravação" title="Parar gravação e transcrever" className="shrink-0 rounded-full" />
-                ) : busy && onStop ? (
+                {busy && onStop ? (
                   <div className="flex shrink-0 items-center gap-1">
                     {value.trim() || attachments.length > 0 ? (
                       <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enfileirar mensagem" title="Enviar quando a execução atual terminar" className="shrink-0 rounded-full" />
@@ -391,56 +457,48 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
                 />
               </div>
               <div className="agent-composer-voice">
-                {audio.processing ? (
-                  <Button type="button" variant="secondary" size="small" iconOnly leadingIcon={SpinnerIcon} disabled aria-label="Processando áudio" title="Processando áudio" className="shrink-0 rounded-full" />
-                ) : audio.recording ? (
-                  <Button type="button" variant="danger" size="small" iconOnly leadingIcon={Stop} onClick={() => audio.stop()} aria-label="Parar gravação" title="Parar gravação e transcrever" className="shrink-0 rounded-full" />
-                ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="small"
+                  iconOnly
+                  leadingIcon={Mic}
+                  onClick={() => void audio.start()}
+                  disabled={busy || !audio.supported}
+                  aria-label="Gravar áudio"
+                  title={audio.supported ? "Gravar áudio" : "Gravação de áudio indisponível"}
+                  className="shrink-0 rounded-full"
+                />
+                {busy && onStop ? (
                   <>
+                    {value.trim() || attachments.length > 0 ? (
+                      <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enfileirar mensagem" title="Enviar quando a execução atual terminar" className="shrink-0 rounded-full" />
+                    ) : null}
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="secondary"
                       size="small"
                       iconOnly
-                      leadingIcon={Mic}
-                      onClick={() => void audio.start()}
-                      disabled={busy || !audio.supported}
-                      aria-label="Gravar áudio"
-                      title={audio.supported ? "Gravar áudio" : "Gravação de áudio indisponível"}
+                      leadingIcon={Stop}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => { event.preventDefault(); event.stopPropagation(); onStop(); }}
+                      aria-label="Parar"
+                      title="Parar execução"
                       className="shrink-0 rounded-full"
                     />
-                    {busy && onStop ? (
-                      <>
-                        {value.trim() || attachments.length > 0 ? (
-                          <Button type="submit" variant="primary" size="small" iconOnly leadingIcon={ArrowUp} aria-label="Enfileirar mensagem" title="Enviar quando a execução atual terminar" className="shrink-0 rounded-full" />
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="small"
-                          iconOnly
-                          leadingIcon={Stop}
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => { event.preventDefault(); event.stopPropagation(); onStop(); }}
-                          aria-label="Parar"
-                          title="Parar execução"
-                          className="shrink-0 rounded-full"
-                        />
-                      </>
-                    ) : (
-                      <Button
-                        type="submit"
-                        variant={value.trim() || attachments.length > 0 ? "primary" : "secondary"}
-                        size="small"
-                        iconOnly
-                        leadingIcon={ArrowUp}
-                        aria-label="Enviar"
-                        title="Enviar"
-                        disabled={!value.trim() && attachments.length === 0}
-                        className="shrink-0 rounded-full"
-                      />
-                    )}
                   </>
+                ) : (
+                  <Button
+                    type="submit"
+                    variant={value.trim() || attachments.length > 0 ? "primary" : "secondary"}
+                    size="small"
+                    iconOnly
+                    leadingIcon={ArrowUp}
+                    aria-label="Enviar"
+                    title="Enviar"
+                    disabled={!value.trim() && attachments.length === 0}
+                    className="shrink-0 rounded-full"
+                  />
                 )}
               </div>
             </div>

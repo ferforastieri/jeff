@@ -22335,21 +22335,14 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 
 .discord-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 6px;
+  padding-bottom: 26px;
 }
 
 .discord-row.is-mine {
   justify-content: flex-end;
-}
-
-.discord-row.is-grouped {
-  padding-left: 46px;
-}
-.discord-row.is-mine.is-grouped {
-  padding-left: 0;
-  padding-right: 46px;
 }
 
 .discord-avatar {
@@ -22362,74 +22355,66 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   border-radius: 10px;
 }
 
-/* My messages: the compact green balloon from the image, time inside it and
-   the sent mark underneath. */
-.discord-mine {
-  display: flex;
-  min-width: 0;
-  max-width: min(560px, 70%);
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.discord-pill {
-  display: flex;
-  max-width: 100%;
-  align-items: flex-end;
-  gap: 12px;
-  border-radius: 14px 14px 4px 14px;
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--ok, #2f9d80) 26%, transparent);
-  color: var(--ink, var(--color-text-primary));
-  font-size: 13px;
-}
-.discord-pill__text {
-  min-width: 0;
-}
-.discord-pill__text > div > :first-child { margin-top: 0; }
-.discord-pill__text > div > :last-child { margin-bottom: 0; }
-.discord-pill__text p { font-size: 13px; }
-.discord-pill time {
-  flex: none;
-  padding-bottom: 2px;
-  color: var(--muted, var(--color-text-tertiary));
-  font-size: 10px;
-}
-
-.discord-pill-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--faint, var(--color-text-tertiary));
-  font-size: 10px;
-}
-
+/* One neutral balloon for every message, growing from the avatar's mouth.
+   The time and the actions live below it, outside the balloon. */
 .discord-body {
+  position: relative;
   display: flex;
   min-width: 0;
-  max-width: min(720px, 78%);
   flex-direction: column;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
   border-radius: 12px;
   background: var(--raised, #1c1c1b);
 }
+.discord-body::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  transform: translateY(-50%);
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-right: 6px solid var(--raised, #1c1c1b);
+}
+.discord-row.is-mine .discord-body::before {
+  left: auto;
+  right: -6px;
+  border-right: 0;
+  border-left: 6px solid var(--raised, #1c1c1b);
+}
+
+.discord-stack {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: min(720px, 78%);
+  flex-direction: column;
+  transform-origin: left center;
+  animation: discord-pop 190ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.discord-row.is-mine .discord-stack {
+  transform-origin: right center;
+}
+
+@keyframes discord-pop {
+  from { opacity: 0; transform: translateY(3px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discord-stack { animation: none; }
+}
 
 .discord-card__head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 9px 12px 0;
 }
 .discord-card__head strong {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink, var(--color-text-primary));
-}
-.discord-card__head time {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--faint, var(--color-text-tertiary));
 }
 
 .discord-model {
@@ -22452,26 +22437,36 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   flex: none;
 }
 
-.discord-card__foot {
+.discord-actions {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 2px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1));
-  padding: 5px 10px;
+  gap: 6px;
+  color: var(--faint, var(--color-text-tertiary));
+  font-size: 10px;
+  white-space: nowrap;
+}
+.discord-actions time {
+  font-size: 10px;
+  color: var(--faint, var(--color-text-tertiary));
 }
 
 .discord-sent {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   color: var(--faint, var(--color-text-tertiary));
   font-size: 10px;
+  line-height: 1;
 }
 
 .discord-copy {
   display: inline-flex;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -22482,10 +22477,13 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 
 .discord-text {
   overflow-wrap: anywhere;
-  padding: 8px 12px;
+  padding: 6px 12px 8px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted, var(--color-text-secondary));
+  color: var(--ink, var(--color-text-primary));
+}
+.discord-row.is-mine .discord-text {
+  padding-top: 8px;
 }
 .discord-text > div > :first-child { margin-top: 0; }
 .discord-text > div > :last-child { margin-bottom: 0; }
@@ -23154,4 +23152,171 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 /* A control that ends a settings row (the segmented choice) keeps its own width. */
 .settings__body .ac-seg {
   align-self: flex-start;
+}
+
+/* The composer's recording state: a distinct, roomy bar with a pulsing dot,
+   a live waveform, the timer, the live transcript and cancel/stop actions. */
+.recorder-bar {
+  display: grid;
+  width: auto;
+  margin: 3px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--danger, #f08a80) 24%, var(--line, rgba(255, 255, 255, 0.1)));
+  border-radius: 14px;
+  padding: 9px 11px 8px;
+  background: color-mix(in srgb, var(--danger, #f08a80) 7%, var(--raised, #1c1c1b));
+  animation: recorder-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  overflow: hidden;
+}
+.recorder-bar.is-processing {
+  border-color: color-mix(in srgb, var(--agent, #7aa2ff) 22%, var(--line, rgba(255, 255, 255, 0.1)));
+  background: color-mix(in srgb, var(--agent, #7aa2ff) 6%, var(--raised, #1c1c1b));
+}
+
+.recorder-bar__main {
+  display: flex;
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  gap: 7px;
+}
+
+.recorder-bar__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--danger, #f08a80);
+  animation: recorder-pulse 1.15s ease-in-out infinite;
+}
+
+.recorder-bar__label {
+  flex: none;
+  color: var(--danger, #f08a80);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.recorder-bar.is-processing .recorder-bar__label {
+  color: var(--agent, #7aa2ff);
+}
+
+.recorder-bar__time {
+  flex: none;
+  color: var(--ink, var(--color-text-primary));
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.recorder-bar__wave {
+  display: flex;
+  min-width: 44px;
+  height: 20px;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  margin: 0 4px;
+  overflow: hidden;
+}
+.recorder-bar__wave span {
+  width: 3px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--danger, #f08a80) 55%, var(--muted, #9a9a9a));
+  animation: recorder-wave 760ms ease-in-out infinite;
+}
+
+.recorder-bar__spinner {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  margin: 0 4px;
+  color: var(--agent, #7aa2ff);
+}
+
+.recorder-bar__actions {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: stretch;
+  align-items: center;
+  gap: 5px;
+}
+.recorder-bar__actions .ac-btn {
+  border-radius: 999px;
+}
+.recorder-bar__actions .ac-btn--danger {
+  height: 100%;
+  min-height: 38px;
+  border-radius: 12px;
+  padding: 0 16px;
+}
+.recorder-bar__stop-label {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 1px;
+}
+
+.recorder-bar__hint {
+  overflow: hidden;
+  grid-column: 1;
+  grid-row: 2;
+  padding-left: 15px;
+  color: var(--muted, var(--color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: recorder-hint 240ms ease-out both;
+}
+
+@keyframes recorder-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes recorder-hint {
+  from { opacity: 0; transform: translateX(-3px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes recorder-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger, #f08a80) 35%, transparent); }
+  50% { opacity: 0.55; transform: scale(0.82); box-shadow: 0 0 0 5px transparent; }
+}
+@keyframes recorder-wave {
+  0%, 100% { height: 5px; opacity: 0.6; }
+  50% { height: 18px; opacity: 1; }
+}
+
+@media (max-width: 640px) {
+  .recorder-bar {
+    padding: 9px 9px 8px;
+  }
+  .recorder-bar__wave {
+    min-width: 26px;
+    margin: 0 1px;
+  }
+  .recorder-bar__hint {
+    padding-left: 0;
+  }
+  .recorder-bar__stop-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recorder-bar,
+  .recorder-bar__dot,
+  .recorder-bar__wave span,
+  .recorder-bar__hint {
+    animation: none;
+  }
 }
