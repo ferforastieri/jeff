@@ -51,3 +51,6 @@ jeff-generated/
 .toph/
 
 .codegraph/
+
+# Referencias locais de tela
+Screenshot *.png
