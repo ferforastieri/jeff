@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Avatar } from "faang-ui";
-import { Check, Copy } from "@jeff/icons";
+import { Check, Copy, History } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 import type { Principal, RoomMessage } from "./api";
 import { formatTime } from "../../shared/time";
@@ -21,78 +21,31 @@ function messageFace(person: Principal | undefined, name: string) {
   return <Avatar name={name} size="md" />;
 }
 
-function Row({
-  message,
-  person,
-  mine,
-  grouped,
-  reply,
-  replyAuthor,
-  projectId,
-  projectRoot,
-}: {
-  message: RoomMessage;
-  person: Principal | undefined;
-  mine: boolean;
-  grouped: boolean;
-  reply: RoomMessage | null;
-  replyAuthor: string;
-  projectId?: string;
-  projectRoot?: string;
-}) {
+function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
-  const system = message.kind !== "message";
-  const model = person?.kind === "bot" ? person.bot?.model?.trim() : "";
-
   async function copy() {
     try {
-      await navigator.clipboard.writeText(message.text);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1400);
     } catch {
       /* clipboard can be blocked in an insecure context */
     }
   }
-
   return (
-    <div className={cx("discord-row", grouped && "is-grouped", mine && "is-mine", system && "is-system")}>
-      <div className="discord-avatar" data-kind={person?.kind ?? "human"} aria-hidden={grouped}>
-        {grouped ? null : messageFace(person, message.author.name)}
-      </div>
-      <div className="discord-body">
-        {reply ? (
-          <div className="discord-reply">
-            <span className="discord-reply-author">{replyAuthor}</span>
-            <span className="discord-reply-text">{reply.text.slice(0, 160)}</span>
-          </div>
-        ) : null}
-        <div className="discord-meta">
-          {mine ? null : (
-            <>
-              <span className={cx("discord-name", person?.kind === "bot" && "is-bot")}>{message.author.name}</span>
-              {model ? <span className="discord-model" title={`Modelo: ${model}`}>{model.split("/").pop()}</span> : null}
-              <time>{formatTime(message.createdAt)}</time>
-            </>
-          )}
-          <button
-            type="button"
-            className="discord-copy"
-            aria-label={copied ? "Mensagem copiada" : "Copiar mensagem"}
-            title={copied ? "Copiada" : "Copiar mensagem"}
-            onClick={() => void copy()}
-          >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-          </button>
-        </div>
-        <div className="discord-text">
-          <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
-        </div>
-      </div>
-    </div>
+    <button
+      type="button"
+      className="discord-copy"
+      aria-label={copied ? "Mensagem copiada" : "Copiar mensagem"}
+      title={copied ? "Copiada" : "Copiar mensagem"}
+      onClick={() => void copy()}
+    >
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+    </button>
   );
 }
 
-/** Discord-style transcript: people left, me right, same faces as the team sidebar. */
+/** Discord-style transcript: the day, my pills on the right, other people's cards on the left. */
 export default function DiscordMessages({ messages, people, me, projectId, projectRoot }: Props) {
   const byId = new Map(people.map((person) => [person.id, person]));
   const quoted = new Map(messages.map((message) => [message.id, message]));
@@ -100,24 +53,59 @@ export default function DiscordMessages({ messages, people, me, projectId, proje
 
   return (
     <div className="discord-transcript">
+      {messages.length > 0 ? <div className="discord-day"><span>Hoje</span></div> : null}
       {messages.map((message) => {
         const grouped = message.author.id === lastAuthor && message.kind === "message";
         lastAuthor = message.author.id;
         const person = byId.get(message.author.id);
+        const mine = message.author.id === me?.id;
         const reply = message.replyTo ? quoted.get(message.replyTo) ?? null : null;
         const replyAuthor = reply ? byId.get(reply.author.id)?.name ?? reply.author.name : "";
+        const model = person?.kind === "bot" ? person.bot?.model?.trim() : "";
+        const system = message.kind !== "message";
+
+        if (mine) {
+          return (
+            <div key={message.id} className={cx("discord-row", "is-mine", system && "is-system")}>
+              <div className="discord-pill">
+                <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+              </div>
+              <div className="discord-pill-meta">
+                <time>{formatTime(message.createdAt)}</time>
+                <span><History size={12} /> Enviada</span>
+                <CopyButton text={message.text} />
+              </div>
+            </div>
+          );
+        }
+
         return (
-          <Row
-            key={message.id}
-            message={message}
-            person={person}
-            mine={message.author.id === me?.id}
-            grouped={grouped}
-            reply={reply}
-            replyAuthor={replyAuthor}
-            projectId={projectId}
-            projectRoot={projectRoot}
-          />
+          <div key={message.id} className={cx("discord-row", grouped && "is-grouped", system && "is-system")}>
+            <div className="discord-avatar" aria-hidden={grouped}>
+              {grouped ? null : messageFace(person, message.author.name)}
+            </div>
+            <div className="discord-body">
+              {!grouped || reply ? (
+                <div className="discord-card__head">
+                  <strong>{message.author.name}</strong>
+                  {model ? <span className="discord-model" title={`Modelo: ${model}`}>{model.split("/").pop()}</span> : null}
+                  <time>{formatTime(message.createdAt)}</time>
+                </div>
+              ) : null}
+              {reply ? (
+                <div className="discord-reply">
+                  <span className="discord-reply-author">{replyAuthor}</span>
+                  <span className="discord-reply-text">{reply.text.slice(0, 160)}</span>
+                </div>
+              ) : null}
+              <div className="discord-text">
+                <ChatMarkdown text={message.text} projectId={projectId} projectRoot={projectRoot} />
+              </div>
+              <div className="discord-card__foot">
+                <CopyButton text={message.text} />
+              </div>
+            </div>
+          </div>
         );
       })}
     </div>

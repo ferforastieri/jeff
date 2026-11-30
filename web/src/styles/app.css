@@ -22309,38 +22309,44 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
 .ws-live__text > div > :first-child { margin-top: 0; }
 .ws-live__text > div > :last-child { margin-bottom: 0; }
 
-/* The transcript borrows the sidebar's surfaces: quiet rows, an avatar with
-   its own colour ring, and my messages on the right. */
+/* The transcript uses the left sidebar's dark surface: day divider, cards for
+   other people and a small pill for my own messages. */
 .discord-transcript {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 12px;
+  padding: 8px 0 16px;
+}
+
+.discord-day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--faint, var(--color-text-tertiary));
+  font-size: 11px;
+}
+.discord-day::before,
+.discord-day::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--line, var(--color-border-button-default));
 }
 
 .discord-row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 4px 6px;
-  border-radius: 10px;
-}
-
-.discord-row:hover {
-  background: var(--plate-soft, var(--color-background-secondary-default));
 }
 
 .discord-row.is-grouped {
-  padding-left: 52px;
+  padding-left: 46px;
 }
 
 .discord-row.is-mine {
-  flex-direction: row-reverse;
-  justify-content: flex-end;
-}
-
-.discord-row.is-mine.is-grouped {
-  padding-left: 6px;
-  padding-right: 52px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
 }
 
 .discord-avatar {
@@ -22357,35 +22363,27 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   display: flex;
   min-width: 0;
   max-width: min(720px, 78%);
-  flex: 1;
   flex-direction: column;
-  align-items: flex-start;
-  border-radius: 10px;
-  padding: 6px 10px;
-  background: var(--plate-soft, var(--color-background-secondary-default));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 12px;
+  background: var(--raised, #1c1c1b);
 }
 
-.discord-row.is-mine .discord-body {
-  align-items: flex-end;
-  background: var(--chosen-bg, var(--plate-soft));
-}
-
-.discord-meta {
+.discord-card__head {
   display: flex;
-  width: 100%;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
+  gap: 8px;
+  padding: 10px 12px;
 }
-
-.discord-row.is-mine .discord-meta {
-  justify-content: flex-end;
-}
-
-.discord-name {
+.discord-card__head strong {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink, var(--color-text-primary));
+}
+.discord-card__head time {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--faint, var(--color-text-tertiary));
 }
 
 .discord-model {
@@ -22393,7 +22391,7 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   max-width: 180px;
   border-radius: 6px;
   padding: 1px 6px;
-  background: var(--side, var(--color-background-tertiary-default));
+  background: var(--plate-soft, var(--color-background-tertiary-default));
   color: var(--muted, var(--color-text-tertiary));
   font-size: 10px;
   line-height: 16px;
@@ -22401,35 +22399,57 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   white-space: nowrap;
 }
 
+.discord-card__foot {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  padding: 5px 10px;
+}
+
 .discord-copy {
   display: inline-flex;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
   border-radius: 6px;
   color: var(--muted, var(--color-text-tertiary));
-  opacity: 0;
-  transition: opacity .14s, background-color .14s;
 }
-.discord-row:hover .discord-copy,
-.discord-copy:focus-visible { opacity: 1; }
 .discord-copy:hover { background: var(--plate-soft); color: var(--ink, var(--color-text-primary)); }
 
-.discord-meta time {
-  font-size: 10px;
+.discord-pill {
+  max-width: min(560px, 70%);
+  border-radius: 14px 14px 4px 14px;
+  padding: 8px 12px;
+  background: var(--chosen-bg, var(--plate-soft));
+  color: var(--ink, var(--color-text-primary));
+  font-size: 13px;
+}
+.discord-pill > div > :first-child { margin-top: 0; }
+.discord-pill > div > :last-child { margin-bottom: 0; }
+.discord-pill p { font-size: 13px; }
+
+.discord-pill-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--faint, var(--color-text-tertiary));
+  font-size: 10px;
+}
+.discord-pill-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .discord-text {
   overflow-wrap: anywhere;
+  padding: 0 12px 10px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink, var(--color-text-primary));
+  color: var(--muted, var(--color-text-secondary));
 }
-/* Markdown lives inside the Discord row: no orphan margins, readable code. */
 .discord-text > div > :first-child { margin-top: 0; }
 .discord-text > div > :last-child { margin-bottom: 0; }
 .discord-text p { font-size: 13px; }

@@ -53,7 +53,7 @@ html[data-menu-overlay] .jeff-workspace-home {
   flex: 1;
   overflow: hidden;
   border-radius: 20px;
-  background: var(--pane, #181817);
+  background: var(--side, #0b0d11);
   box-shadow: 0 0 0 1px var(--line, rgba(255, 255, 255, 0.1));
 }
 
@@ -572,7 +572,7 @@ html[data-menu-overlay] .jeff-workspace-home {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  background: var(--pane, #181817);
+  background: var(--side, #0b0d11);
 }
 
 .ws-main-head {
@@ -1016,12 +1016,12 @@ html[data-menu-overlay] .jeff-workspace-home {
 .ws-composer .ac-composer {
   max-width: none;
   margin: 0;
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 .ws-composer .ac-composer textarea {
-  min-height: 36px;
-  padding: 8px 4px;
+  min-height: 30px;
+  padding: 5px 2px;
   font-size: 14px;
   line-height: 20px;
 }
@@ -1030,8 +1030,8 @@ html[data-menu-overlay] .jeff-workspace-home {
   display: flex;
   width: 100%;
   min-width: 0;
-  align-items: flex-end;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
   padding: 6px 8px;
 }
 .ws-composer .agent-composer-field {
@@ -1047,7 +1047,7 @@ html[data-menu-overlay] .jeff-workspace-home {
 
 .ws-composer .ac-composer.agent-composer {
   border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--raised, #1c1c1b) !important;
   box-shadow: none !important;
   transition: border-color .18s, box-shadow .18s;
@@ -1058,24 +1058,18 @@ html[data-menu-overlay] .jeff-workspace-home {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--agent, #5aa8ff) 12%, transparent) !important;
 }
 
-.ws-composer .agent-composer-footer {
-  gap: 6px;
-  padding-top: 4px;
+.ws-composer .agent-composer-row .ac-btn {
+  color: var(--muted, #9a9a9a);
+  border-radius: 10px;
 }
-
-.ws-composer .agent-composer-footer .ac-btn {
-  color: var(--ink-muted, #9a9a9a);
-}
-
-.ws-composer .agent-composer-footer .ac-btn:disabled {
+.ws-composer .agent-composer-row .ac-btn:disabled {
   opacity: 1;
-  color: var(--ink-faint, #8f8f8f);
+  color: var(--faint, #8f8f8f);
   cursor: default;
 }
-
-.ws-composer .agent-composer-footer [data-ready],
-.ws-composer .agent-composer-footer .agent-composer-voice .ac-btn:last-child {
-  border-radius: 12px;
+.ws-composer .agent-composer-row .ac-btn[data-ready],
+.ws-composer .agent-composer-voice .ac-btn:last-child {
+  border-radius: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {
