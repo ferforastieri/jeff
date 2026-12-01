@@ -233,7 +233,7 @@ function AppShell() {
     return (
       <>
         <Suspense fallback={null}>
-          <Workspace status={onboarding} />
+          <Workspace status={onboarding} onStatusChange={setOnboarding} />
         </Suspense>
         <UpdateToast />
       </>

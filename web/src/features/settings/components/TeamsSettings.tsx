@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Avatar,
   Button,
-  Card,
-  CardHeader,
   Dialog,
   DialogBody,
   DialogFooter,
   Field,
   Icon,
   Input,
+  Menu,
+  MenuItem,
   Select,
   Textarea,
 } from "faang-ui";
@@ -19,10 +20,6 @@ import { faceOf } from "../../workspace/face";
 import { formatDate } from "../../../shared/time";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "../../workspace/TeamDialogs";
 import { modelSelectOptions, useAI } from "../../providers/store";
-
-function initials(name: string): string {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
-}
 
 interface NewBot {
   name: string;
@@ -37,7 +34,7 @@ interface NewBot {
 const emptyBot: NewBot = { name: "", handle: "", title: "", persona: "", engine: "opencode", model: "", effort: "" };
 
 /** The team page: people, bots and invites in one place, reachable from Settings. */
-export default function TeamsSettings() {
+export default function TeamsSettings({ workspaceName }: { workspaceName?: string }) {
   const me = useApp((state) => state.user);
   const notify = useApp((state) => state.notify);
   const models = useAI((state) => state.models);
@@ -50,6 +47,8 @@ export default function TeamsSettings() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"members" | "invites">("members");
+  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "member">("all");
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [personEdit, setPersonEdit] = useState<User | null>(null);
@@ -135,79 +134,139 @@ export default function TeamsSettings() {
     modelOptions.unshift({ value: draft.model, label: draft.model });
   }
 
+  const workspaceLabel = workspaceName?.trim();
+  const membership = workspaceLabel ? `da ${workspaceLabel}` : "do workspace";
+  const peopleWord = users.length === 1 ? "pessoa" : "pessoas";
+  const agentWord = bots.length === 1 ? "agente" : "agentes";
+  const visibleUsers = users.filter((user) =>
+    roleFilter === "all" ? true : roleFilter === "admin" ? user.role === "admin" : user.role !== "admin",
+  );
+
   return (
-    <div className="settings-team">
+    <div className="team-page">
+      <div className="team-tabs" role="tablist" aria-label="Equipes">
+        <button type="button" role="tab" aria-selected={tab === "members"} className={`team-tab${tab === "members" ? " is-active" : ""}`} onClick={() => setTab("members")}>Membros</button>
+        {isAdmin ? <button type="button" role="tab" aria-selected={tab === "invites"} className={`team-tab${tab === "invites" ? " is-active" : ""}`} onClick={() => setTab("invites")}>Convites</button> : null}
+      </div>
+
       {error ? <p className="ws-error" role="alert">{error}</p> : null}
 
-      <Card>
-        <CardHeader
-          title="Pessoas"
-          subtitle={`${users.length} ${users.length === 1 ? "pessoa" : "pessoas"} no workspace. Cada pessoa vê só os canais liberados para ela.`}
-          action={isAdmin ? <Button size="sm" icon="personAdd" onClick={() => setInviteOpen(true)}>Convidar</Button> : undefined}
-        />
-        <div className="settings-team__list">
-          {users.map((user) => (
-            <div className="settings-team__row" key={user.id}>
-              <span className="settings-team__face" aria-hidden="true">{initials(user.displayName || user.username)}</span>
-              <span className="settings-team__copy">
-                <strong>{user.displayName || user.username}</strong>
-                <span>@{user.username} · {user.role === "admin" ? "admin" : "membro"}</span>
-              </span>
-              {isAdmin ? (
-                <Button variant="ghost" size="sm" iconOnly icon="edit" aria-label={`Editar ${user.username}`} onClick={() => setPersonEdit(user)} />
-              ) : null}
+      {tab === "members" ? (
+        <>
+          <div className="team-page__head">
+            <div className="team-page__copy">
+              <h2>Membros</h2>
+              <p>Quem faz parte {membership}: {users.length} {peopleWord} e {bots.length} {agentWord}.</p>
             </div>
-          ))}
-          {users.length === 0 ? <p className="ws-muted">Ninguém na equipe ainda.</p> : null}
-        </div>
-      </Card>
+            {isAdmin ? <Button variant="default" icon="personAdd" onClick={() => setInviteOpen(true)}>Convidar pessoas</Button> : null}
+          </div>
 
-      <Card>
-        <CardHeader
-          title="Bots"
-          subtitle={`${bots.length} ${bots.length === 1 ? "bot" : "bots"} no workspace. Escolha em quais canais cada um trabalha.`}
-          action={isAdmin ? <Button size="sm" icon="plus" onClick={() => { setDraft(emptyBot); setNewBotOpen(true); }}>Novo bot</Button> : undefined}
-        />
-        <div className="settings-team__list">
-          {bots.map((bot) => (
-            <div className="settings-team__row" key={bot.id}>
-              <span className="settings-team__face" aria-hidden="true">{faceOf(bot, 32)}</span>
-              <span className="settings-team__copy">
-                <strong>{bot.name}</strong>
-                <span>@{bot.handle}{bot.bot?.title ? ` · ${bot.bot.title}` : ""}</span>
-              </span>
-              {isAdmin ? (
-                <>
-                  <Button variant="ghost" size="sm" iconOnly icon="edit" aria-label={`Editar ${bot.name}`} onClick={() => setAgentEdit(bot)} />
-                  <Button variant="ghost" size="sm" iconOnly icon="trash" aria-label={`Remover ${bot.name}`} disabled={busy} onClick={() => void removeBot(bot)} />
-                </>
-              ) : null}
+          <section className="team-section">
+            <div className="team-section__head">
+              <h3>Pessoas</h3>
+              <Menu
+                align="start"
+                label="Filtrar por cargo"
+                trigger={<Button variant="default" size="sm" icon="members">Cargo</Button>}
+              >
+                <MenuItem icon={roleFilter === "all" ? "check" : undefined} onSelect={() => setRoleFilter("all")}>Todos</MenuItem>
+                <MenuItem icon={roleFilter === "admin" ? "check" : undefined} onSelect={() => setRoleFilter("admin")}>Dono</MenuItem>
+                <MenuItem icon={roleFilter === "member" ? "check" : undefined} onSelect={() => setRoleFilter("member")}>Membro</MenuItem>
+              </Menu>
             </div>
-          ))}
-          {bots.length === 0 ? <p className="ws-muted">Nenhum bot ainda.</p> : null}
-        </div>
-      </Card>
+            <div className="team-list">
+              {visibleUsers.map((user) => {
+                const self = user.id === me?.id;
+                const admin = user.role === "admin";
+                return (
+                  <div className="team-row" key={user.id}>
+                    <Avatar name={user.displayName || user.username} size="md" />
+                    <span className="team-row__copy">
+                      <strong>{user.displayName || user.username}{self ? " (você)" : ""}</strong>
+                      <span>@{user.username}</span>
+                      <span className="team-role"><Icon name={admin ? "crown" : "person"} size={14} />{admin ? "Dono" : "Membro"}</span>
+                    </span>
+                    {self ? <span className="team-status"><i aria-hidden="true" />Ativo agora</span> : null}
+                    {isAdmin ? (
+                      <Menu
+                        align="end"
+                        label={`Ações de ${user.username}`}
+                        trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={`Ações de ${user.username}`} />}
+                      >
+                        <MenuItem icon="edit" onSelect={() => setPersonEdit(user)}>Editar pessoa</MenuItem>
+                      </Menu>
+                    ) : null}
+                  </div>
+                );
+              })}
+              {visibleUsers.length === 0 ? <p className="team-empty">Ninguém com este cargo.</p> : null}
+            </div>
+          </section>
 
-      {isAdmin ? (
-        <Card>
-          <CardHeader title="Convites" subtitle="Links abertos para novas pessoas entrarem." />
-          <div className="settings-team__list">
+          <section className="team-section">
+            <div className="team-section__head">
+              <h3>Agentes</h3>
+              {isAdmin ? <button type="button" className="team-link" onClick={() => { setDraft(emptyBot); setNewBotOpen(true); }}>Criar agente</button> : null}
+            </div>
+            <div className="team-list">
+              {bots.map((bot) => (
+                <div className="team-row" key={bot.id}>
+                  <button type="button" className="team-agent" onClick={() => setAgentEdit(bot)}>
+                    <span className="team-row__face">{faceOf(bot, 36)}</span>
+                    <span className="team-row__copy">
+                      <strong>{bot.name}</strong>
+                      <span>{bot.bot?.title || `@${bot.handle}`}</span>
+                    </span>
+                    <Icon name="chevronRight" size={14} className="team-chevron" />
+                  </button>
+                  {isAdmin ? (
+                    <Menu
+                      align="end"
+                      label={`Ações de ${bot.name}`}
+                      trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={`Ações de ${bot.name}`} />}
+                    >
+                      <MenuItem icon="edit" onSelect={() => setAgentEdit(bot)}>Editar agente</MenuItem>
+                      <MenuItem icon="trash" onSelect={() => void removeBot(bot)}>Remover</MenuItem>
+                    </Menu>
+                  ) : null}
+                </div>
+              ))}
+              {bots.length === 0 ? <p className="team-empty">Nenhum agente ainda.</p> : null}
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <div className="team-page__head">
+            <div className="team-page__copy">
+              <h2>Convites</h2>
+              <p>Links abertos para novas pessoas entrarem no workspace.</p>
+            </div>
+            <Button variant="default" icon="personAdd" onClick={() => setInviteOpen(true)}>Convidar pessoas</Button>
+          </div>
+          <div className="team-list">
             {invites.map((invite) => (
-              <div className="settings-team__row" key={invite.id}>
-                <span className="settings-team__face" aria-hidden="true"><Icon name="link" size={16} /></span>
-                <span className="settings-team__copy">
+              <div className="team-row" key={invite.id}>
+                <span className="team-row__face"><Icon name="link" size={16} /></span>
+                <span className="team-row__copy">
                   <strong>{invite.role === "admin" ? "Admin" : "Membro"}</strong>
                   <span>Vale até {formatDate(invite.expiresAt)}{invite.usedAt ? " · usado" : ""}</span>
                 </span>
                 {!invite.usedAt ? (
-                  <Button variant="ghost" size="sm" iconOnly icon="trash" aria-label="Revogar convite" onClick={() => void revokeInvite(invite)} />
+                  <Menu
+                    align="end"
+                    label="Ações do convite"
+                    trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label="Ações do convite" />}
+                  >
+                    <MenuItem icon="trash" onSelect={() => void revokeInvite(invite)}>Revogar convite</MenuItem>
+                  </Menu>
                 ) : null}
               </div>
             ))}
-            {invites.length === 0 ? <p className="ws-muted">Nenhum convite aberto.</p> : null}
+            {invites.length === 0 ? <p className="team-empty">Nenhum convite aberto.</p> : null}
           </div>
-        </Card>
-      ) : null}
+        </>
+      )}
 
       <InviteUserDialog open={inviteOpen} onOpenChange={setInviteOpen} onCreated={() => void load()} />
       <EditPersonDialog

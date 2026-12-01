@@ -179,7 +179,10 @@ html[data-menu-overlay] .jeff-workspace-home {
   flex-direction: column;
   gap: 2px;
   padding: 0 0 12px;
-  border-bottom: 1px solid #1f1f1f;
+  border-bottom: 0;
+}
+.ws-nav:empty {
+  display: none;
 }
 
 .ws-nav .ac-row,
@@ -6442,15 +6445,31 @@ button.ws-rail-user:hover {
   border-radius: 50%;
 }
 
-/* Settings open as a page of the workspace: the same header and rhythm of the other panels. */
+/* Settings open as a full settings page: the section nav on the left and the
+   section content on the right, like the settings reference. */
 .ws-settings-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  display: block;
+  padding: 0;
 }
 
-/* The settings page's own page margins belong to the modal, not to the panel. */
+.ws-settings-panel .settings {
+  max-width: none;
+  margin: 0;
+  align-items: flex-start;
+  gap: 40px;
+  padding: 28px 28px 64px;
+}
+
+.ws-settings-panel .settings__nav {
+  position: sticky;
+  top: 0;
+  flex-basis: 220px;
+  padding: 0;
+}
+
 .ws-settings-panel .settings__body {
+  min-width: 0;
+  flex: 1;
   gap: 16px;
   margin: 0;
   padding: 0;

@@ -10,7 +10,7 @@ import {
   type IconName,
 } from "@jeff/ui";
 import { Modal } from "@jeff/ui/app";
-import { api, getApiBase, probeServer, setApiBase, type User } from "../../../shared/api";
+import { api, getApiBase, probeServer, setApiBase, type OnboardingStatus, type User } from "../../../shared/api";
 import type { Principal } from "../../rooms/api";
 import { useApp } from "../../../app/store";
 import { ThemeToggle } from "../../../shared/ui/ThemeToggle";
@@ -42,16 +42,12 @@ interface SectionItem {
 
 /** The list of Settings sections, the Jeffs settings' own left column. */
 const sections: SectionItem[] = [
-  { id: "general", label: "Geral", icon: "person" },
-  { id: "skills", label: "Skills", icon: "routines" },
-  { id: "connectors", label: "Conectores e MCP", icon: "link" },
-  { id: "harness", label: "Harness", icon: "plug" },
-  { id: "memory", label: "Memórias", icon: "book" },
-  { id: "tools", label: "Ferramentas", icon: "plug" },
-  { id: "bots", label: "Jeffs", icon: "agent" },
-  { id: "botconsole", label: "Meu Jeff", icon: "agent" },
-  { id: "workspace", label: "Workspace", icon: "drive" },
   { id: "teams", label: "Equipes", icon: "members" },
+  { id: "connectors", label: "Conectores e MCP", icon: "link" },
+  { id: "skills", label: "Skills", icon: "routines" },
+  { id: "harness", label: "Harness", icon: "plug" },
+  { id: "workspace", label: "Workspace", icon: "drive" },
+  { id: "general", label: "Geral", icon: "person" },
 ];
 
 const copy: Record<Section, { title: string; meta: string }> = {
@@ -64,7 +60,7 @@ const copy: Record<Section, { title: string; meta: string }> = {
   bots: { title: "Jeffs", meta: "Instruções, skills e arquivos criados por cada Jeff." },
   botconsole: { title: "Meu Jeff", meta: "Skills, arquivos, conhecimento, ferramentas, rotinas e painéis de cada Jeff." },
   workspace: { title: "Workspace", meta: "Pastas acessíveis pelo Jeff." },
-  teams: { title: "Equipes", meta: "Pessoas, bots, convites e o que cada membro pode ver." },
+  teams: { title: "Membros", meta: "Quem faz parte do workspace: pessoas, agentes e convites." },
 };
 
 /**
@@ -77,10 +73,13 @@ export function SettingsView({
   projectRoot,
   projectId,
   bots,
+  workspaceName,
+  workspaceLogo,
   section,
   onSection,
   onClose,
   onBack,
+  onWorkspaceUpdated,
   embedded = false,
   compact = false,
 }: {
@@ -88,11 +87,15 @@ export function SettingsView({
   projectRoot?: string;
   projectId?: string;
   bots?: Principal[];
+  workspaceName?: string;
+  workspaceLogo?: string;
   section: Section;
   onSection: (section: Section) => void;
   onClose?: () => void;
   /** The lead of the page header: back to the list that opened this screen. */
   onBack?: () => void;
+  /** A workspace name/logo change: refresh the status the shell renders. */
+  onWorkspaceUpdated?: (status: OnboardingStatus) => void;
   /** Without the section nav: the caller already lists every section. */
   embedded?: boolean;
   /** Without the page header: the caller shows the section's name (the workspace's menu). */
@@ -155,8 +158,10 @@ export function SettingsView({
           <div className="settings__head">
             <h1 className="settings__title">Configurações</h1>
             <span className="settings__org ac-iconline">
-              <span className="settings__mark" aria-hidden="true">{initial}</span>
-              <span>{user?.username ?? "Conta"}</span>
+              <span className="settings__mark" aria-hidden="true">
+                {workspaceLogo ? <img src={workspaceLogo} alt="" /> : initial}
+              </span>
+              <span>{workspaceName || user?.username || "Conta"}</span>
             </span>
           </div>
           <div className="settings__groups">
@@ -276,9 +281,15 @@ export function SettingsView({
           ) : section === "botconsole" ? (
             <Card padded><BotConsole projectId={projectId} bots={bots} /></Card>
           ) : section === "teams" ? (
-            <TeamsSettings />
+            <TeamsSettings workspaceName={workspaceName} />
           ) : (
-            <Card padded><WorkspaceSettings /></Card>
+            <Card padded>
+              <WorkspaceSettings
+                workspaceName={workspaceName}
+                workspaceLogo={workspaceLogo}
+                onUpdated={onWorkspaceUpdated}
+              />
+            </Card>
           )}
         </Suspense>
       </div>
@@ -342,6 +353,7 @@ export default function JeffSettings({ user, projectRoot, projectId, hideTrigger
             section={section}
             onSection={setSection}
             onClose={() => setOpen(false)}
+            compact={section === "teams"}
           />
         </div>
       </Modal>

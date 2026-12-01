@@ -621,6 +621,16 @@ export const api = {
     });
   },
 
+  async updateWorkspaceProfile(input: {
+    teamName: string;
+    workspaceLogo?: string;
+  }): Promise<{ teamName: string; workspaceLogo: string }> {
+    return request("/workspace/profile", {
+      method: "PUT",
+      ...json(input),
+    });
+  },
+
   async completeOnboarding(input: {
     activity: string;
     objective: string;

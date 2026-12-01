@@ -130,6 +130,41 @@ pub(super) async fn set_workspace_state(
     Ok(Json(value))
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct WorkspaceProfileInput {
+    #[serde(default)]
+    team_name: String,
+    #[serde(default)]
+    workspace_logo: String,
+}
+
+/// Changes the workspace identity after onboarding: the name shown in the
+/// sidebar and menu, and the logo shown beside it.
+pub(super) async fn update_workspace_profile(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Json(input): Json<WorkspaceProfileInput>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    let name = input.team_name.trim();
+    if name.is_empty() {
+        return Err(bad_request("Dê um nome ao workspace."));
+    }
+    let logo = input.workspace_logo.trim();
+    if logo.len() > 2_000_000 {
+        return Err(bad_request("A imagem do workspace é grande demais."));
+    }
+    if !logo.is_empty() && !logo.starts_with("data:image/") {
+        return Err(bad_request("A imagem do workspace precisa ser uma imagem."));
+    }
+    state.store.set_setting("onboarding.team", name).await?;
+    state.store.set_setting("workspace.logo", logo).await?;
+    Ok(Json(json!({ "teamName": name, "workspaceLogo": logo })))
+}
+
 /// Creates the fixed config agent, its direct conversation and the default
 /// room. Everything is reused if a previous attempt stopped halfway, so the
 /// wizard can be retried safely.

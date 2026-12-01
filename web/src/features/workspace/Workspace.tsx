@@ -50,7 +50,7 @@ import SidebarHeader from "../../app/components/SidebarHeader";
 import { CategoryGlyph } from "./WorkspaceGlyph";
 import { ImageCropDialog } from "../onboarding/ImageCropDialog";
 import WorkspaceMenu, { WorkspaceMenuSky } from "./WorkspaceMenu";
-import ChannelFilesDialog from "./ChannelFilesDialog";
+import ChannelFilesPanel from "./ChannelFilesPanel";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "./TeamDialogs";
 import WorkspaceSearch from "./WorkspaceSearch";
 import CalendarPanel from "./CalendarPanel";
@@ -80,7 +80,7 @@ const BotBrowserPanel = lazy(() => import("../rooms/BotBrowserPanel"));
 const AgentTerminalPanel = lazy(() => import("../conversations/components/AgentTerminalPanel"));
 
 type View = "chat" | "tasks" | "calendar" | "settings";
-type RightView = "team" | "files" | "db";
+type RightView = "team" | "files" | "generated" | "db";
 
 function isView(value: string | undefined): value is View {
   return value === "chat" || value === "tasks" || value === "calendar" || value === "settings";
@@ -101,9 +101,10 @@ const NAV_DEFAULT = NAV_ITEMS.map((item) => item.id);
 
 interface Props {
   status: OnboardingStatus;
+  onStatusChange?: (status: OnboardingStatus) => void;
 }
 
-export default function Workspace({ status }: Props) {
+export default function Workspace({ status, onStatusChange }: Props) {
   const aiModels = useAI((state) => state.models);
   const aiModelsLoading = useAI((state) => state.loadingModels);
   const loadAIModels = useAI((state) => state.loadModels);
@@ -124,7 +125,7 @@ export default function Workspace({ status }: Props) {
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuTrigger = useRef<HTMLButtonElement>(null);
   const [channelOpen, setChannelOpen] = useState(false);
-  const [channelFilesOpen, setChannelFilesOpen] = useState(false);
+  const [databaseOpen, setDatabaseOpen] = useState(false);
   const [channelEdit, setChannelEdit] = useState<Room | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
   const [reposOpen, setReposOpen] = useState(false);
@@ -307,8 +308,8 @@ export default function Workspace({ status }: Props) {
   );
   const activeChannelRepo =
     selectedRoom?.kind === "room" ? channelRepoFor(selectedRoom) : "";
-  const auxTitle = rightView === "files" ? "Explorer" : "Databases";
-  const auxIcon: IconName = rightView === "files" ? "file" : "database";
+  const auxTitle = rightView === "generated" ? "Gerados" : rightView === "files" ? "Explorer" : "Databases";
+  const auxIcon: IconName = rightView === "generated" ? "document" : rightView === "files" ? "file" : "database";
   const sessionsProject = projects.find((project) => project.id === channelRepoProjectId) ?? null;
   const editorTab = editorTarget
     ? workspaceTabs.find((tab) => tab.id === editorTarget.tabId) ?? null
@@ -1288,6 +1289,27 @@ export default function Workspace({ status }: Props) {
     }
   }
 
+  function openGenerated() {
+    if (rightView === "generated" && rightOpen) return;
+    setRightView("generated");
+    setRightOpen(true);
+    setView("chat");
+    setMenuOpen(false);
+  }
+
+  async function openDatabaseModal() {
+    if (!selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) return;
+    try {
+      await ensureChannelRepoProject(selectedRoom, channelRepoFor(selectedRoom));
+      setDatabaseOpen(true);
+    } catch (cause) {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível abrir o banco de dados do canal.",
+      );
+    }
+  }
+
   useEffect(() => {
     const open = (event: Event) => {
       const tool = (event as CustomEvent<string>).detail;
@@ -1369,14 +1391,14 @@ export default function Workspace({ status }: Props) {
         browserActive={toolActivity.browser}
         terminalActive={toolActivity.terminal}
         filesActive={showFiles && rightView === "files"}
-        databaseActive={showDb && rightView === "db"}
+        generatedActive={rightOpen && rightView === "generated"}
+        databaseActive={showDb && databaseOpen}
         onChannel={() => { setActiveThreadId(null); setThreadTarget(null); }}
         onBrowser={() => void openToolModal("browser")}
         onTerminal={() => void openToolModal("terminal")}
         onFiles={() => (showFiles ? openTool("files") : undefined)}
-        onGenerated={() => setChannelFilesOpen(true)}
-        generatedActive={channelFilesOpen}
-        onDatabase={() => (showDb ? openTool("db") : undefined)}
+        onGenerated={openGenerated}
+        onDatabase={() => (showDb ? void openDatabaseModal() : undefined)}
       />
     );
   }
@@ -1959,44 +1981,6 @@ export default function Workspace({ status }: Props) {
               ) : null}
             </span>
           </span>
-          {activeThreadId === null ? (
-            <div className={`ws-header-searchfield${chatSearchOpen ? " is-open" : ""}`}>
-              <SearchField
-                value={chatQuery}
-                onChange={(event) => setChatQuery(event.target.value)}
-                placeholder="Buscar nesta conversa"
-                size="sm"
-                onClear={() => setChatQuery("")}
-                clearLabel="Limpar busca"
-                autoFocus={chatSearchOpen}
-              />
-              <Menu
-                align="end"
-                label="Filtros"
-                trigger={
-                  <Button variant="ghost" size="sm" iconOnly icon="filter" aria-label="Filtros da conversa" />
-                }
-              >
-                <MenuCheckboxItem
-                  checked={linkOnly}
-                  onCheckedChange={setLinkOnly}
-                  icon="link"
-                  description="tem: link, arquivo, imagem ou cartão"
-                >
-                  Com link, arquivo, imagem ou cartão
-                </MenuCheckboxItem>
-              </Menu>
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="close"
-                aria-label="Fechar busca"
-                title="Fechar busca"
-                onClick={() => { setChatSearchOpen(false); setChatQuery(""); }}
-              />
-            </div>
-          ) : null}
           <span className="ws-main-actions">
             {channelTools()}
             {selectedRoom?.kind === "room" && selectedRoom.repos.length > 1 ? (
@@ -2026,6 +2010,44 @@ export default function Workspace({ status }: Props) {
                   }))}
                 />
               </Menu>
+            ) : null}
+            {activeThreadId === null ? (
+              <div className={`ws-header-searchfield${chatSearchOpen ? " is-open" : ""}`}>
+                <SearchField
+                  value={chatQuery}
+                  onChange={(event) => setChatQuery(event.target.value)}
+                  placeholder="Buscar nesta conversa"
+                  size="sm"
+                  onClear={() => setChatQuery("")}
+                  clearLabel="Limpar busca"
+                  autoFocus={chatSearchOpen}
+                />
+                <Menu
+                  align="end"
+                  label="Filtros"
+                  trigger={
+                    <Button variant="ghost" size="sm" iconOnly icon="filter" aria-label="Filtros da conversa" />
+                  }
+                >
+                  <MenuCheckboxItem
+                    checked={linkOnly}
+                    onCheckedChange={setLinkOnly}
+                    icon="link"
+                    description="tem: link, arquivo, imagem ou cartão"
+                  >
+                    Com link, arquivo, imagem ou cartão
+                  </MenuCheckboxItem>
+                </Menu>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="close"
+                  aria-label="Fechar busca"
+                  title="Fechar busca"
+                  onClick={() => { setChatSearchOpen(false); setChatQuery(""); }}
+                />
+              </div>
             ) : null}
             {activeThreadId === null ? (
               <Button
@@ -2152,15 +2174,19 @@ export default function Workspace({ status }: Props) {
         ) : null}
         {view === "settings" ? (
           <div className="ws-panel ws-settings-panel">
-            <SettingsView
-              user={user}
-              projectId={boardProject.id}
-              bots={bots}
-              section={settingsSection}
-              onSection={setSettingsSection}
-              onBack={() => setWorkspaceMenuOpen(true)}
-              embedded
-            />
+            <div className="settings">
+              <SettingsView
+                user={user}
+                projectId={boardProject.id}
+                bots={bots}
+                workspaceName={status.teamName}
+                workspaceLogo={workspaceLogo}
+                section={settingsSection}
+                onSection={setSettingsSection}
+                compact={settingsSection === "teams"}
+                onWorkspaceUpdated={onStatusChange}
+              />
+            </div>
           </div>
         ) : null}
         {error ? <p className="ws-error">{error}</p> : null}
@@ -2256,7 +2282,7 @@ export default function Workspace({ status }: Props) {
                 </div>
               </section>
             </div>
-          ) : sessionsProject ? (
+          ) : rightView === "generated" || sessionsProject ? (
             <div className="ws-side-panel">
               <SidebarHeader
                 icon={<Icon name={auxIcon} size={16} />}
@@ -2274,22 +2300,26 @@ export default function Workspace({ status }: Props) {
                 }
               />
               <div className="ws-side-panel__body">
-                <Suspense fallback={<div className="ws-side-loading">Carregando…</div>}>
-                  {rightView === "files" ? (
-                    <ExplorerPanel
-                      project={sessionsProject}
-                      embedded
-                      onOpenFile={openEditorFile}
-                    />
-                  ) : null}
-                  {rightView === "db" ? (
-                    <DatabasesPanel
-                      project={sessionsProject}
-                      embedded
-                      onOpenTable={(profileId, table, driver) => setDbTarget({ profileId, table, driver })}
-                    />
-                  ) : null}
-                </Suspense>
+                {rightView === "generated" ? (
+                  <ChannelFilesPanel roomId={selectedRoom?.id ?? ""} roomName={roomTitle} />
+                ) : (
+                  <Suspense fallback={<div className="ws-side-loading">Carregando…</div>}>
+                    {rightView === "files" && sessionsProject ? (
+                      <ExplorerPanel
+                        project={sessionsProject}
+                        embedded
+                        onOpenFile={openEditorFile}
+                      />
+                    ) : null}
+                    {rightView === "db" && sessionsProject ? (
+                      <DatabasesPanel
+                        project={sessionsProject}
+                        embedded
+                        onOpenTable={(profileId, table, driver) => setDbTarget({ profileId, table, driver })}
+                      />
+                    ) : null}
+                  </Suspense>
+                )}
               </div>
             </div>
           ) : (
@@ -2983,6 +3013,38 @@ export default function Workspace({ status }: Props) {
         </Dialog>
       ) : null}
 
+      {databaseOpen && sessionsProject ? (
+        <Dialog
+          open
+          onOpenChange={(open) => { if (!open) setDatabaseOpen(false); }}
+          title="Banco de dados"
+          description={`Conexões e tabelas de ${activeChannelRepo.split("/").pop() || "canal"}.`}
+          closeLabel="Fechar"
+          width={900}
+        >
+          <DialogBody className="p-0">
+            <Suspense
+              fallback={
+                <div className="flex h-[min(78vh,720px)] items-center justify-center gap-2 text-caption-1-regular text-text-tertiary">
+                  <PixelSpinner size={16} /> Abrindo banco…
+                </div>
+              }
+            >
+              <div className="h-[min(78vh,720px)] min-h-0">
+                <DatabasesPanel
+                  project={sessionsProject}
+                  embedded
+                  onOpenTable={(profileId, table, driver) => {
+                    setDbTarget({ profileId, table, driver });
+                    setDatabaseOpen(false);
+                  }}
+                />
+              </div>
+            </Suspense>
+          </DialogBody>
+        </Dialog>
+      ) : null}
+
       {dbTarget && sessionsProject ? (
         <Dialog
           open
@@ -3040,20 +3102,9 @@ export default function Workspace({ status }: Props) {
         botFaces={bots.map((bot) => ({ id: bot.id, face: faceOf(bot, 20) }))}
         userName={userName}
         user={user}
-        isAdmin={status.isAdmin}
-        onInvite={() => {
-          setWorkspaceMenuOpen(false);
-          setInviteOpen(true);
-        }}
         onSettings={openSettingsScreen}
       />
 
-      <ChannelFilesDialog
-        open={channelFilesOpen}
-        onOpenChange={setChannelFilesOpen}
-        roomId={selectedRoom?.id ?? ""}
-        roomName={roomTitle}
-      />
 
       <InviteUserDialog
         open={inviteOpen}

@@ -1068,6 +1068,7 @@ fn router(state: Arc<AppState>) -> Router {
             get(onboarding_status).post(onboarding_complete),
         )
         .route("/api/workspace/state", put(set_workspace_state))
+        .route("/api/workspace/profile", put(update_workspace_profile))
         .route(
             "/api/workspace/preferences",
             get(workspace_preferences).put(set_workspace_preferences),

@@ -28,8 +28,6 @@ interface Props {
   botFaces: Array<{ id: string; face: ReactNode }>;
   userName: string;
   user: User | null;
-  isAdmin: boolean;
-  onInvite: () => void;
   onSettings: (section: WorkspaceMenuSection) => void;
 }
 
@@ -44,8 +42,6 @@ export default function WorkspaceMenu({
   botFaces,
   userName,
   user,
-  isAdmin,
-  onInvite,
   onSettings,
 }: Props) {
   const membersWord = memberCount === 1 ? "membro" : "membros";
@@ -73,11 +69,6 @@ export default function WorkspaceMenu({
         </>
       }
       backdrop={<WorkspaceMenuSky />}
-      action={isAdmin ? (
-        <Button variant="primary" icon="personAdd" onClick={onInvite}>
-          Convidar pessoas
-        </Button>
-      ) : null}
     >
       <MenuOverlayGroup label={`Menu do workspace ${teamName}`}>
         {WORKSPACE_MENU_ITEMS.map((item) => (

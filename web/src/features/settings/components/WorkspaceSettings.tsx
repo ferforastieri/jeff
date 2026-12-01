@@ -1,14 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, FolderOpen, FolderPlus, HardDrive, Plus, Trash2 } from "@jeff/icons";
-import { api } from "../../../shared/api";
+import { api, type OnboardingStatus } from "../../../shared/api";
 import { basename } from "../../../shared/lib";
 import { useApp } from "../../../app/store";
 import { useConfirm } from "../../../shared/ui/confirm";
+import { WorkspaceLogoDialog } from "../../onboarding/WorkspaceLogoDialog";
 import { Button } from "@jeff/ui/app";
 import { Input } from "@jeff/ui/app";
 import { Chip } from "@jeff/ui/app";
 
-export default function WorkspaceSettings() {
+export default function WorkspaceSettings({
+  workspaceName,
+  workspaceLogo,
+  onUpdated,
+}: {
+  workspaceName?: string;
+  workspaceLogo?: string;
+  onUpdated?: (status: OnboardingStatus) => void;
+}) {
   const projects = useApp((state) => state.projects);
   const activeProjectId = useApp((state) => state.activeProjectId);
   const setProjects = useApp((state) => state.setProjects);
@@ -16,6 +25,11 @@ export default function WorkspaceSettings() {
   const setSidebar = useApp((state) => state.setSidebar);
   const notify = useApp((state) => state.notify);
   const confirm = useConfirm();
+  const [profileName, setProfileName] = useState(workspaceName ?? "");
+  const [profileLogo, setProfileLogo] = useState(workspaceLogo ?? "");
+  const [logoOpen, setLogoOpen] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const [roots, setRoots] = useState<string[]>([]);
   const [root, setRoot] = useState("");
   const [projectPath, setProjectPath] = useState("");
@@ -25,11 +39,40 @@ export default function WorkspaceSettings() {
   const current = projects.find((project) => project.id === activeProjectId);
 
   useEffect(() => {
+    setProfileName(workspaceName ?? "");
+    setProfileLogo(workspaceLogo ?? "");
+  }, [workspaceName, workspaceLogo]);
+
+  useEffect(() => {
     api
       .workspaceRoots()
       .then((response) => setRoots(response.roots))
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load workspace roots."));
   }, []);
+
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault();
+    const name = profileName.trim();
+    if (!name) {
+      setProfileError("Dê um nome ao workspace.");
+      return;
+    }
+    setProfileBusy(true);
+    setProfileError("");
+    try {
+      // The fallback face is a static asset, not a stored logo; only a cropped
+      // image (a data URI) is saved as the workspace logo.
+      const logo = profileLogo.startsWith("data:image/") ? profileLogo : "";
+      await api.updateWorkspaceProfile({ teamName: name, workspaceLogo: logo });
+      const next = await api.onboarding();
+      onUpdated?.(next);
+      notify("success", "Workspace atualizado.");
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : "Não foi possível salvar o workspace.");
+    } finally {
+      setProfileBusy(false);
+    }
+  }
 
   async function addRoot(event: FormEvent) {
     event.preventDefault();
@@ -98,8 +141,49 @@ export default function WorkspaceSettings() {
 
   return (
     <div className="flex flex-col gap-5">
+      <form className="flex flex-col gap-3" onSubmit={(event) => void saveProfile(event)}>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-button-default bg-background-secondary-default"
+            onClick={() => setLogoOpen(true)}
+            aria-label="Alterar imagem do workspace"
+            title="Alterar imagem do workspace"
+          >
+            <img
+              src={profileLogo || `${import.meta.env.BASE_URL}brand/jeff-mark.png`}
+              alt=""
+              className="size-full object-cover"
+              draggable={false}
+            />
+          </button>
+          <div className="min-w-0">
+            <h3 className="text-body-medium text-text-primary">Identidade do workspace</h3>
+            <p className="mt-1 text-caption-1-regular text-text-secondary">
+              A imagem e o nome aparecem no topo da barra lateral e no menu.
+            </p>
+          </div>
+        </div>
+        <Input label="Nome do workspace" value={profileName} onChange={setProfileName} placeholder="Nome do workspace" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="secondary" onClick={() => setLogoOpen(true)}>
+            Alterar imagem
+          </Button>
+          <Button type="submit" disabled={profileBusy || !profileName.trim()}>
+            {profileBusy ? "Salvando..." : "Salvar"}
+          </Button>
+        </div>
+        {profileError ? (
+          <Chip color="rose" variant="subtle" className="justify-start whitespace-normal px-2 py-1.5">
+            {profileError}
+          </Chip>
+        ) : null}
+      </form>
+
+      <div className="h-px bg-separator-border" />
+
       <div>
-        <h3 className="flex items-center gap-2 text-body-medium text-text-primary"><HardDrive size={16} /> Workspace</h3>
+        <h3 className="flex items-center gap-2 text-body-medium text-text-primary"><HardDrive size={16} /> Pastas do workspace</h3>
         <p className="mt-1 text-caption-1-regular text-text-secondary">As pastas são lidas diretamente do servidor.</p>
       </div>
 
@@ -140,6 +224,17 @@ export default function WorkspaceSettings() {
         Adicione apenas diretórios confiáveis. O servidor pode ler e escrever dentro deles.
       </div>
       {error && <Chip color="rose" variant="subtle" className="justify-start whitespace-normal px-2 py-1.5">{error}</Chip>}
+
+      <WorkspaceLogoDialog
+        open={logoOpen}
+        currentLogo={profileLogo || null}
+        defaultLogo={`${import.meta.env.BASE_URL}brand/jeff-mark.png`}
+        onClose={() => setLogoOpen(false)}
+        onSave={(logo) => {
+          setProfileLogo(logo);
+          setLogoOpen(false);
+        }}
+      />
     </div>
   );
 }
