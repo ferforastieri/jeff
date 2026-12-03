@@ -2084,6 +2084,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
           onOpenNotification={openInboxItem}
           onView={changeView}
           onInvite={() => setInviteOpen(true)}
+          onWorkspaceUpdated={onStatusChange}
+          onCreateAgent={() => startNewAgent()}
+          onTeamChanged={() => {
+            void refreshPrincipals();
+            void refreshChannels();
+            void refreshTeamUsers();
+          }}
         />
       ) : (
       <>

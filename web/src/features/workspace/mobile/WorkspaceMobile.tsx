@@ -85,25 +85,15 @@ interface Props {
   onOpenNotification: (notification: AppNotification) => void;
   onView: (view: "chat" | "tasks" | "calendar") => void;
   onInvite: () => void;
+  onWorkspaceUpdated?: (status: OnboardingStatus) => void;
+  onCreateAgent?: () => void;
+  onTeamChanged?: () => void;
 }
 
 const SEARCH_VIEWS: { id: string; label: string; icon: IconName }[] = [
   { id: "tasks", label: "Tarefas", icon: "checks" },
   { id: "calendar", label: "Calendário", icon: "calendar" },
 ];
-
-const SECTION_LABEL: Record<Section, string> = {
-  general: "Geral",
-  skills: "Skills",
-  connectors: "Conectores e MCP",
-  harness: "Harness",
-  memory: "Memórias",
-  tools: "Ferramentas",
-  bots: "Jeffs",
-  botconsole: "Meu Jeff",
-  workspace: "Workspace",
-  teams: "Equipes",
-};
 
 /** The phone's whole workspace: Discord's channel list and chat, plus the tools as real screens. */
 export default function WorkspaceMobile(props: Props) {
@@ -149,6 +139,9 @@ export default function WorkspaceMobile(props: Props) {
     onSend,
     onOpenNotification,
     onView,
+    onWorkspaceUpdated,
+    onCreateAgent,
+    onTeamChanged,
   } = props;
   const [tab, setTab] = useState<MobileTab>("conversas");
   const [pane, setPane] = useState<MobilePane>("root");
@@ -156,6 +149,7 @@ export default function WorkspaceMobile(props: Props) {
   const [channelQuery, setChannelQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const sheetSwipeStart = useRef<{ x: number; y: number } | null>(null);
   const [activeTool, setChannelToolId] = useState<MobileChannelTool | null>(null);
   const [channelToolProjectId, setChannelToolProjectId] = useState<string | null>(null);
   const [channelToolRepoPath, setChannelToolRepoPath] = useState<string | null>(null);
@@ -515,9 +509,12 @@ export default function WorkspaceMobile(props: Props) {
     return { id, label, icon, onSelect, ...options };
   }
 
-  const workspaceMenuItems = WORKSPACE_MENU_ITEMS.filter(
-    (item) => isAdmin || item.section !== "teams",
-  );
+  const workspaceMenuItems: Array<{ section: Section; label: string; icon: IconName }> = [
+    ...WORKSPACE_MENU_ITEMS
+      .filter((item) => isAdmin || item.section !== "teams")
+      .map((item) => ({ ...item, section: item.section as Section })),
+    { section: "general", label: "Geral", icon: "person" },
+  ];
 
   // The drawer mirrors the workspace menu of the desktop sidebar: places and
   // settings, never the channel tree itself.
@@ -538,7 +535,7 @@ export default function WorkspaceMobile(props: Props) {
           `menu-${item.section}`,
           item.label,
           <Icon name={item.icon} size={16} />,
-          () => openSettings(item.section as Section),
+          () => openSettings(item.section),
         ),
       ),
     },
@@ -614,94 +611,87 @@ export default function WorkspaceMobile(props: Props) {
         (tool) => tool.id !== "terminal" && (hasRepo && (!tool.feature || featureEnabled(workspaceFeatures, tool.feature))),
       ),
     ];
-    const showChannelMeta = selectedRoom.repos.length > 1 || Boolean(gitBranch && branchProjectId);
     return (
-      <>
-        {showChannelMeta ? (
-          <div className="m-channelmeta" aria-label="Repositório e branch do canal">
-            {selectedRoom.repos.length > 1 ? (
-              <Menu
-                align="end"
-                label="Repositório do canal"
-                trigger={
-                  <button type="button" className="m-view-tab m-view-tab--repo" disabled={channelToolBusy}>
-                    <Icon name="repo" size={16} />
-                    <span>{repo.split("/").pop()}</span>
-                  </button>
-                }
-              >
-                <MenuRadioGroup
-                  label="Repositório"
-                  value={repo}
-                  onValueChange={(path) => {
-                    if (path === repo) return;
-                    setChannelToolRepoPath(path);
-                    setChannelToolProjectId(null);
-                    if (activeThreadId !== null) void openThread(selectedRoom, path);
-                  }}
-                  options={selectedRoom.repos.map((path) => ({
-                    value: path,
-                    label: path.split("/").pop() || path,
-                  }))}
-                />
-              </Menu>
-            ) : null}
-            {gitBranch && branchProjectId ? (
-              <Menu
-                align="end"
-                label="Branch do canal"
-                trigger={
-                  <button
-                    type="button"
-                    className="m-view-tab m-view-tab--repo m-view-tab--branch"
-                    disabled={branchBusy}
-                    title={gitBranch.current || "sem branch"}
-                  >
-                    <Icon name="gitPull" size={16} />
-                    <span>{gitBranch.current || "sem branch"}</span>
-                  </button>
-                }
-              >
-                <MenuRadioGroup
-                  label="Branch"
-                  value={gitBranch.current}
-                  onValueChange={(name) => void switchChannelBranch(name)}
-                  options={Array.from(new Set([gitBranch.current, ...gitBranch.branches].filter(Boolean))).map((name) => ({
-                    value: name,
-                    label: name,
-                  }))}
-                />
-              </Menu>
-            ) : null}
-          </div>
-        ) : null}
-        <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
+      <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
+        <button
+          type="button"
+          className={`m-view-tab m-view-tab--aux${activeThreadId === null ? " is-active" : ""}`}
+          aria-label="Canal"
+          aria-pressed={activeThreadId === null}
+          title="Canal"
+          onClick={() => resetToChannel()}
+        >
+          <Icon name="message" size={18} />
+        </button>
+        {tools.map((tool) => (
           <button
+            key={tool.id}
             type="button"
-            className={`m-view-tab m-view-tab--aux${activeThreadId === null ? " is-active" : ""}`}
-            aria-label="Canal"
-            aria-pressed={activeThreadId === null}
-            title="Canal"
-            onClick={() => resetToChannel()}
+            className={`m-view-tab m-view-tab--aux${activeTool === tool.id ? " is-active" : ""}`}
+            aria-label={tool.label}
+            aria-pressed={activeTool === tool.id}
+            title={tool.disabled && !hasRepo ? "Escolha um repositório para usar esta ferramenta" : tool.label}
+            disabled={channelToolBusy || tool.disabled}
+            onClick={() => void openChannelTool(tool.id)}
           >
-            <Icon name="message" size={18} />
+            <Icon name={tool.icon} size={18} />
           </button>
-          {tools.map((tool) => (
-            <button
-              key={tool.id}
-              type="button"
-              className={`m-view-tab m-view-tab--aux${activeTool === tool.id ? " is-active" : ""}`}
-              aria-label={tool.label}
-              aria-pressed={activeTool === tool.id}
-              title={tool.disabled && !hasRepo ? "Escolha um repositório para usar esta ferramenta" : tool.label}
-              disabled={channelToolBusy || tool.disabled}
-              onClick={() => void openChannelTool(tool.id)}
-            >
-              <Icon name={tool.icon} size={18} />
-            </button>
-          ))}
-        </div>
-      </>
+        ))}
+        {selectedRoom.repos.length > 1 ? (
+          <Menu
+            align="end"
+            label="Repositório do canal"
+            trigger={
+              <button type="button" className="m-view-tab m-view-tab--repo" disabled={channelToolBusy}>
+                <Icon name="repo" size={16} />
+                <span>{repo.split("/").pop()}</span>
+              </button>
+            }
+          >
+            <MenuRadioGroup
+              label="Repositório"
+              value={repo}
+              onValueChange={(path) => {
+                if (path === repo) return;
+                setChannelToolRepoPath(path);
+                setChannelToolProjectId(null);
+                if (activeThreadId !== null) void openThread(selectedRoom, path);
+              }}
+              options={selectedRoom.repos.map((path) => ({
+                value: path,
+                label: path.split("/").pop() || path,
+              }))}
+            />
+          </Menu>
+        ) : null}
+        {gitBranch && branchProjectId ? (
+          <Menu
+            align="end"
+            label="Branch do canal"
+            trigger={
+              <button
+                type="button"
+                className="m-view-tab m-view-tab--repo m-view-tab--branch"
+                disabled={branchBusy}
+                title={gitBranch.current || "sem branch"}
+              >
+                <Icon name="gitPull" size={16} />
+                <span>{gitBranch.current || "sem branch"}</span>
+              </button>
+            }
+          >
+            <MenuRadioGroup
+              label="Branch"
+              value={gitBranch.current}
+              onValueChange={(name) => void switchChannelBranch(name)}
+              options={Array.from(new Set([gitBranch.current, ...gitBranch.branches].filter(Boolean))).map((name) => ({
+                value: name,
+                label: name,
+              }))}
+            />
+          </Menu>
+        ) : null}
+      </div>
     );
   }
 
@@ -825,36 +815,26 @@ export default function WorkspaceMobile(props: Props) {
     }
     if (pane === "settings") {
       return (
-        <div className="m-screen">
-          <MobileScreenHeader
-            title={SECTION_LABEL[settingsSection]}
-            subtitle="Configurações"
-            onBack={() => setPane("root")}
-            backLabel="Voltar"
-          />
-          <div className="m-settingsects" role="tablist" aria-label="Seções de configurações">
-            {(Object.keys(SECTION_LABEL) as Section[]).map((section) => (
-              <button
-                key={section}
-                type="button"
-                role="tab"
-                aria-selected={settingsSection === section}
-                className={settingsSection === section ? "is-active" : undefined}
-                onClick={() => setSettingsSection(section)}
-              >
-                {SECTION_LABEL[section]}
-              </button>
-            ))}
-          </div>
-          <div className="m-pushed__body m-settingsbody">
-            <SettingsView
-              user={user}
-              projectId={boardProject.id}
-              section={settingsSection}
-              onSection={setSettingsSection}
-              embedded
-              compact
-            />
+        <div className="m-screen m-screen--settings">
+          <div className="m-settingspage">
+            <div className="settings">
+              <SettingsView
+                user={user}
+                projectRoot={status.workspaceRoot}
+                projectId={boardProject.id}
+                bots={bots}
+                workspaceName={teamName}
+                workspaceLogo={workspaceLogo}
+                userStatus={userStatus}
+                section={settingsSection}
+                onSection={setSettingsSection}
+                embedded
+                hideAppearance
+                onWorkspaceUpdated={onWorkspaceUpdated}
+                onCreateAgent={onCreateAgent}
+                onTeamChanged={onTeamChanged}
+              />
+            </div>
           </div>
         </div>
       );
@@ -933,13 +913,32 @@ export default function WorkspaceMobile(props: Props) {
 
   function beginSwipe(event: React.TouchEvent<HTMLDivElement>) {
     if (drawerOpen) return;
-    if ((event.target as HTMLElement).closest(".m-view-tabs, .m-chatsearch, .m-segmented, .m-settingsects")) return;
+    const target = event.target as HTMLElement;
     const touch = event.touches[0];
     if (!touch) return;
+    // A tool sheet closes with a downward drag from its header, like a sheet.
+    if (activeTool && target.closest(".m-header")) {
+      sheetSwipeStart.current = { x: touch.clientX, y: touch.clientY };
+      return;
+    }
+    if (target.closest(".m-view-tabs, .m-chatsearch, .m-segmented, .settings__groups")) return;
     swipeStart.current = { x: touch.clientX, y: touch.clientY };
   }
 
   function endSwipe(event: React.TouchEvent<HTMLDivElement>) {
+    const sheetStart = sheetSwipeStart.current;
+    sheetSwipeStart.current = null;
+    if (sheetStart) {
+      const sheetTouch = event.changedTouches[0];
+      if (
+        sheetTouch &&
+        sheetTouch.clientY - sheetStart.y > 80 &&
+        Math.abs(sheetTouch.clientX - sheetStart.x) < 70
+      ) {
+        setChannelToolId(null);
+      }
+      return;
+    }
     const start = swipeStart.current;
     swipeStart.current = null;
     if (!start || drawerOpen) return;

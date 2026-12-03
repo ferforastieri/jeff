@@ -77,6 +77,7 @@ export function SettingsView({
   onTeamChanged,
   embedded = false,
   compact = false,
+  hideAppearance = false,
 }: {
   user: User | null;
   projectRoot?: string;
@@ -100,6 +101,8 @@ export function SettingsView({
   embedded?: boolean;
   /** Without the page header: the caller shows the section's name (the workspace's menu). */
   compact?: boolean;
+  /** The phone keeps appearance in "Você", not in General. */
+  hideAppearance?: boolean;
 }) {
   const setUser = useApp((state) => state.setUser);
   const notify = useApp((state) => state.notify);
@@ -223,19 +226,21 @@ export function SettingsView({
                   </div>
                 </div>
               </Card>
-              <Card>
-                <CardHeader title="Aparência" subtitle="Claro para ambientes iluminados; escuro para o resto." />
-                <div className="settings-rows">
-                  <div className="settings-row ac-actrow">
-                    <span className="settings-row__icon" aria-hidden="true"><Icon name="preference" size={16} /></span>
-                    <span className="settings-row__text ac-actrow__text">
-                      <span className="settings-row__label">Tema</span>
-                      <span className="settings-row__status">Claro ou escuro</span>
-                    </span>
-                    <ThemeToggle />
+              {hideAppearance ? null : (
+                <Card>
+                  <CardHeader title="Aparência" subtitle="Claro para ambientes iluminados; escuro para o resto." />
+                  <div className="settings-rows">
+                    <div className="settings-row ac-actrow">
+                      <span className="settings-row__icon" aria-hidden="true"><Icon name="preference" size={16} /></span>
+                      <span className="settings-row__text ac-actrow__text">
+                        <span className="settings-row__label">Tema</span>
+                        <span className="settings-row__status">Claro ou escuro</span>
+                      </span>
+                      <ThemeToggle />
+                    </div>
                   </div>
-                </div>
-              </Card>
+                </Card>
+              )}
               <Card>
                 <CardHeader title="Servidor" subtitle="Para onde este dispositivo se conecta." />
                 <form className="ac-form" onSubmit={(event) => void changeServer(event)}>
