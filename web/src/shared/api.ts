@@ -538,8 +538,8 @@ export const api = {
     });
   },
 
-  async emailStatus(email: string): Promise<{ exists: boolean }> {
-    return request<{ exists: boolean }>("/auth/email-status", {
+  async emailStatus(email: string): Promise<{ exists: boolean; registrationOpen: boolean }> {
+    return request<{ exists: boolean; registrationOpen: boolean }>("/auth/email-status", {
       method: "POST",
       ...json({ email }),
     });

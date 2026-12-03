@@ -75,6 +75,7 @@ pub(super) async fn email_status(
 ) -> AppResult<Json<Value>> {
     Ok(Json(json!({
         "exists": state.auth.email_exists(&input.email).await?,
+        "registrationOpen": state.store.user_count().await? == 0,
     })))
 }
 

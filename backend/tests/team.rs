@@ -22,6 +22,17 @@ async fn members_and_channel_visibility() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
+    let before: Value = admin
+        .post(format!("{base}/api/auth/email-status"))
+        .json(&serde_json::json!({"email":"admin@example.com"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(before["registrationOpen"], true, "{before}");
+
     let login: Value = admin
         .post(format!("{base}/api/auth/register"))
         .json(&serde_json::json!({
@@ -37,6 +48,35 @@ async fn members_and_channel_visibility() {
         .await
         .unwrap();
     let csrf = login["csrfToken"].as_str().unwrap().to_string();
+
+    // Once the admin exists, a new email cannot self-register.
+    let stranger = reqwest::Client::builder()
+        .cookie_store(true)
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let rejected = stranger
+        .post(format!("{base}/api/auth/register"))
+        .json(&serde_json::json!({
+            "email": "stranger@example.com",
+            "name": "Stranger",
+            "password": "secret123",
+            "kind": "web"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), reqwest::StatusCode::BAD_REQUEST);
+    let after: Value = stranger
+        .post(format!("{base}/api/auth/email-status"))
+        .json(&serde_json::json!({"email":"member@example.com"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(after["registrationOpen"], false, "{after}");
 
     let status: Value = admin
         .get(format!("{base}/api/onboarding"))

@@ -297,7 +297,7 @@ async fn chat_history_is_paginated_by_scope() {
 }
 
 #[tokio::test]
-async fn the_second_account_is_a_member_and_keeps_its_password() {
+async fn later_accounts_need_an_invite_and_keep_their_password() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("jeff.db")).await.unwrap();
     let auth = AuthManager::new(store.clone(), false);
@@ -305,13 +305,28 @@ async fn the_second_account_is_a_member_and_keeps_its_password() {
         .register_by_email("admin@example.com", "Admin", "secret123", "web")
         .await
         .unwrap();
-    let member = auth
+    assert!(first.user.is_admin());
+    assert!(auth
         .register_by_email("member@example.com", "Member", "other123", "web")
         .await
+        .is_err());
+
+    let invite = store
+        .create_invite(first.user.id, "member", 7)
+        .await
         .unwrap();
-    assert!(first.user.is_admin());
-    assert!(!member.user.is_admin());
-    assert_eq!(member.user.id, first.user.id + 1);
+    let member = store
+        .accept_invite(
+            &invite.token,
+            "member@example.com",
+            "member@example.com",
+            &hash_password("other123").unwrap(),
+            "Member",
+        )
+        .await
+        .unwrap();
+    assert!(!member.is_admin());
+    assert_eq!(member.id, first.user.id + 1);
     assert!(auth
         .login_with_email("member@example.com", "secret123", "web")
         .await

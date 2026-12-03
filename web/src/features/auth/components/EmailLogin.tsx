@@ -24,6 +24,7 @@ export default function EmailLogin({ onConnected, onOpenLauncher }: Props) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [existing, setExisting] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,16 @@ export default function EmailLogin({ onConnected, onOpenLauncher }: Props) {
         const status = await api.emailStatus(email.trim());
         setExisting(status.exists);
         setPassword("");
-        setStep(status.exists ? "password" : "name");
+        if (status.exists) {
+          setInviteOnly(false);
+          setStep("password");
+        } else if (status.registrationOpen) {
+          setInviteOnly(false);
+          setStep("name");
+        } else {
+          setInviteOnly(true);
+          setStep("email");
+        }
       } catch (cause) {
         setError(
           cause instanceof ApiError
@@ -98,15 +108,20 @@ export default function EmailLogin({ onConnected, onOpenLauncher }: Props) {
     }
   }
 
-  const question =
-    step === "email"
+  const question = inviteOnly
+    ? "Esse e-mail ainda não tem conta."
+    : step === "email"
       ? "Qual é o seu e-mail de trabalho?"
       : step === "name"
         ? "Prazer. Esse e-mail é novo por aqui."
         : existing
           ? `Que bom te ver de novo, ${firstName}. Agora sua senha.`
           : `Boa, ${firstName}. Agora uma senha.`;
-  const hint = step === "name" ? "Como o time te chama?" : "";
+  const hint = inviteOnly
+    ? "Este servidor é somente por convite. Peça um link ao admin do time."
+    : step === "name"
+      ? "Como o time te chama?"
+      : "";
 
   const emailPill =
     step !== "email" ? (
@@ -118,6 +133,7 @@ export default function EmailLogin({ onConnected, onOpenLauncher }: Props) {
               setStep("email");
               setPassword("");
               setExisting(false);
+              setInviteOnly(false);
               setError("");
             }}
           >
@@ -159,7 +175,10 @@ export default function EmailLogin({ onConnected, onOpenLauncher }: Props) {
                       autoComplete="email"
                       placeholder="voce@empresa.com"
                       value={email}
-                      onChange={(event) => setEmail(event.target.value)}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        setInviteOnly(false);
+                      }}
                       autoFocus
                     />
                   </Field>

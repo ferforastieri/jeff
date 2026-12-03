@@ -134,9 +134,9 @@ impl AuthManager {
         }
     }
 
-    /// Creates the account on the last screen (email + name + password). The
-    /// first account becomes the admin; later emails create members. The
-    /// session is created here, never on the email check.
+    /// Creates the first account (email + name + password). That account is the
+    /// admin; every later account must accept an invite. The session is created
+    /// here only after the first account is written.
     pub async fn register_by_email(
         &self,
         email: &str,
@@ -166,8 +166,13 @@ impl AuthManager {
             return Err(AppError::Conflict);
         }
         let users = self.store.list_users().await?;
+        if !users.is_empty() {
+            return Err(AppError::BadRequest(
+                "O cadastro é apenas por convite. Peça um link ao admin do time.".into(),
+            ));
+        }
         let hash = hash_password(password).map_err(|error| AppError::Internal(error.into()))?;
-        let role = if users.is_empty() { "admin" } else { "member" };
+        let role = "admin";
         let user = self
             .store
             .create_email_user(&email, role, name, &hash)
