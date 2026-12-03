@@ -454,9 +454,28 @@ export default function Workspace({ status, onStatusChange }: Props) {
       if (member.principal) rows.set(member.principal.id, member);
       if (member.user) rows.set(`user:${member.user.id}`, member);
     }
-    const selected = selectedRoom.members
-      .map((member) => rows.get(member.id) ?? (member.userId !== null ? rows.get(`user:${member.userId}`) : undefined))
-      .filter((member): member is (typeof teamMembers)[number] => Boolean(member));
+    const selected = selectedRoom.members.map((member) => {
+      const row =
+        rows.get(member.id) ??
+        (member.userId !== null ? rows.get(`user:${member.userId}`) : undefined);
+      if (row) return row;
+      // Non-admins do not receive the full team list from /team. The channel
+      // payload still names every member, so render those directly.
+      const presence: MemberStatus = member.id === me?.id ? userStatus : "offline";
+      return {
+        key: `principal:${member.id}`,
+        name: member.name,
+        meta: member.kind === "bot" ? member.bot?.title || "agente" : `@${member.handle}`,
+        status: presence,
+        statusText: MEMBER_STATUS_LABEL[presence],
+        kind: member.kind,
+        user: null,
+        bot: member.kind === "bot" ? member : null,
+        principal: member,
+        tags: member.tags ?? [],
+        tagIcons: member.tagIcons ?? {},
+      };
+    });
     return selected.sort((a, b) => a.name.localeCompare(b.name));
   }, [selectedRoom, teamMembers]);
 
