@@ -373,13 +373,6 @@
   white-space: nowrap;
 }
 
-.m-wsbtn__gear {
-  width: 17px;
-  height: 17px;
-  flex: none;
-  color: var(--muted);
-}
-
 /* ---------- Navigation drawer ---------- */
 .m-drawer-layer {
   position: fixed;

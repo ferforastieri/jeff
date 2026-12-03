@@ -33,7 +33,6 @@ import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
 import { WORKSPACE_MENU_ITEMS } from "../WorkspaceMenu";
 import { MobileEmpty } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
-import { ThemeToggle } from "../../../shared/ui/ThemeToggle";
 
 const BotBrowserPanel = lazy(() => import("../../rooms/BotBrowserPanel"));
 
@@ -552,16 +551,6 @@ export default function WorkspaceMobile(props: Props) {
       label: "Sua conta",
       rows: [
         drawerRow(
-          "appearance",
-          "Aparência",
-          <Icon name="preference" size={16} />,
-          () => {
-            const theme = useSettings.getState().theme;
-            useSettings.getState().setTheme(theme === "light" ? "dark" : "light");
-          },
-          { trailing: <ThemeToggle /> },
-        ),
-        drawerRow(
           "signout",
           "Sair da conta",
           <Icon name="power" size={16} />,
@@ -602,7 +591,6 @@ export default function WorkspaceMobile(props: Props) {
         onCreateCategory={onCreateCategory}
         onEditChannel={onEditChannel}
         onRenameCategory={onRenameCategory}
-        onOpenSearch={() => setPane("search")}
       />
     );
   }

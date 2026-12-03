@@ -1,5 +1,5 @@
 import { forwardRef, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, MenuBars, Settings2 } from "@jeff/icons";
+import { ChevronDown, ChevronRight, MenuBars } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 
 interface WorkspaceButtonProps {
@@ -35,7 +35,6 @@ export const MobileWorkspaceButton = forwardRef<HTMLButtonElement, WorkspaceButt
         <strong>{name}</strong>
         {meta ? <small>{meta}</small> : null}
       </span>
-      <Settings2 className="m-wsbtn__gear" />
     </button>
   );
 });

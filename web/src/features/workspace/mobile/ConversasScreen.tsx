@@ -28,7 +28,6 @@ interface Props {
   onCreateCategory: () => void;
   onEditChannel: (room: Room) => void;
   onRenameCategory: (category: ChannelCategory) => void;
-  onOpenSearch: () => void;
 }
 
 /** The phone's channel screen: the workspace, its channels and the DMs. */
@@ -52,7 +51,6 @@ export default function ConversasScreen({
   onCreateCategory,
   onEditChannel,
   onRenameCategory,
-  onOpenSearch,
 }: Props) {
   const prefs = usePrefs((state) => state.prefs);
   const openSections = {
@@ -116,23 +114,20 @@ export default function ConversasScreen({
         variant="workspace"
         lead={<MobileWorkspaceButton logo={workspaceLogo} name={teamName} meta={`${memberCount} ${memberCount === 1 ? "membro" : "membros"} · ${bots.length} ${bots.length === 1 ? "agente" : "agentes"}`} onClick={onOpenDrawer} />}
         actions={
-          <>
-            <MobileIconButton icon={Search} label="Buscar" onClick={onOpenSearch} />
-            {isAdmin ? (
-              <Menu
-                align="end"
-                label="Criar"
-                trigger={<MobileIconButton icon={Plus} label="Criar canal ou categoria" />}
-              >
-                <MenuItem icon="channel" onSelect={() => onCreateChannel(null)}>
-                  Novo canal
-                </MenuItem>
-                <MenuItem icon="layers" onSelect={onCreateCategory}>
-                  Nova categoria
-                </MenuItem>
-              </Menu>
-            ) : null}
-          </>
+          isAdmin ? (
+            <Menu
+              align="end"
+              label="Criar"
+              trigger={<MobileIconButton icon={Plus} label="Criar canal ou categoria" />}
+            >
+              <MenuItem icon="channel" onSelect={() => onCreateChannel(null)}>
+                Novo canal
+              </MenuItem>
+              <MenuItem icon="layers" onSelect={onCreateCategory}>
+                Nova categoria
+              </MenuItem>
+            </Menu>
+          ) : null
         }
       />
 
