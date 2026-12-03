@@ -646,7 +646,7 @@ impl AppState {
         };
         let stored = crate::features::notifications::repository::StoredNotification {
             id: id.clone(),
-            kind: "system".into(),
+            kind: "room".into(),
             title,
             body,
             project_id: Some(project_id),
@@ -939,14 +939,20 @@ fn router(state: Arc<AppState>) -> Router {
             get(list_channel_categories).post(create_channel_category),
         )
         .route(
+            "/api/channel-categories/order",
+            put(reorder_channel_categories),
+        )
+        .route(
             "/api/channel-categories/{category_id}",
             patch(rename_channel_category).delete(delete_channel_category),
         )
+        .route("/api/channels/order", put(reorder_channels))
         .route(
             "/api/channels/{room_id}/category",
             put(set_channel_category),
         )
         .route("/api/channels/dm", post(open_dm))
+        .route("/api/channels/dm/{room_id}", delete(close_dm))
         .route(
             "/api/channels/{room_id}",
             get(get_channel)

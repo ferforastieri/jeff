@@ -42,6 +42,8 @@ pub struct Room {
     pub created_at: i64,
     pub updated_at: i64,
     #[serde(default)]
+    pub position: i64,
+    #[serde(default)]
     pub members: Vec<Principal>,
     #[serde(default)]
     pub repos: Vec<String>,
@@ -105,8 +107,6 @@ pub struct BotConfig {
     #[serde(default)]
     pub effort: String,
     #[serde(default)]
-    pub title: String,
-    #[serde(default)]
     pub persona: String,
     #[serde(default)]
     pub folders: Vec<String>,
@@ -153,8 +153,6 @@ pub struct CreateBotInput {
     pub name: String,
     #[serde(default)]
     pub handle: String,
-    #[serde(default)]
-    pub title: String,
     #[serde(default)]
     pub persona: String,
     #[serde(default)]

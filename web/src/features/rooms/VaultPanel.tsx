@@ -1,6 +1,7 @@
 import { Button as KitButton } from "@jeff/ui/kit";
 import { Input as KitInput, NativeSelect as KitSelect } from "@jeff/ui/kit";
 import { useEffect, useState } from "react";
+import { useConfirm } from "../../shared/ui/confirm";
 import { Plus, Trash2, X } from "@jeff/icons";
 import { api, type Project } from "../../shared/api";
 
@@ -14,6 +15,7 @@ const primaryButton =
 type Items = Awaited<ReturnType<typeof api.vault>>["items"];
 
 export default function VaultPanel({ project }: { project: Project }) {
+  const confirm = useConfirm();
   const [items, setItems] = useState<Items>([]);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
@@ -71,7 +73,13 @@ export default function VaultPanel({ project }: { project: Project }) {
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Apagar este item do cofre?")) return;
+    const ok = await confirm({
+      title: "Apagar este item do cofre?",
+      message: "A credencial será removida.",
+      confirmLabel: "Apagar",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteVault(project.id, id);
       await refresh();

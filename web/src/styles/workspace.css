@@ -1520,6 +1520,7 @@ html[data-menu-overlay] .jeff-workspace-home {
 .ws-search-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
@@ -8265,4 +8266,388 @@ html:not([data-pointer]) .store-back:focus-visible {
 .ac-mo .ac-mo__item[data-highlighted] {
   background: var(--side-hover, #1a1c20);
   color: var(--ink, #efefec);
+}
+
+/* The workspace menu options take the sidebar rows' shape: the kit's
+   radius-section collapses to 10px in the workspace, so subtracting the
+   group's padding left the hover almost square. */
+body:has(.jeff-workspace-home) .ac-mo__item {
+  border-radius: 10px;
+}
+
+body:has(.jeff-workspace-home) .ac-mo__item[aria-current="true"] {
+  background: var(--side-chosen, #2b2d30);
+  color: var(--ink, #efefec);
+}
+
+/* The workspace menu is the settings surface: the options stay on the left and
+   the chosen section slides in on the right instead of opening a second screen
+   with its own navigator. */
+.ws-menu-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.ws-menu-shell.has-detail {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+
+.ws-menu-nav {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ac-mo__wrap {
+  transition: max-width 280ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.ac-mo__wrap:has(.ws-menu-shell.has-detail) {
+  max-width: 100%;
+}
+
+/* The workspace menu is compact by default: the options are the point, not
+   the cover-sized workspace name. */
+.ac-mo__head,
+.ac-mo__mark,
+.ac-mo__title {
+  transition:
+    width 280ms cubic-bezier(.2, .8, .2, 1),
+    height 280ms cubic-bezier(.2, .8, .2, 1),
+    font-size 280ms cubic-bezier(.2, .8, .2, 1),
+    line-height 280ms cubic-bezier(.2, .8, .2, 1);
+}
+
+body:has(.jeff-workspace-home) .ac-mo__wrap {
+  gap: 16px;
+}
+
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__head {
+  gap: 14px;
+}
+
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__mark,
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__mark > img,
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__mark > .ac-avatar,
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__mark > svg {
+  width: 44px;
+  height: 44px;
+}
+
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__title {
+  font-size: 26px;
+  line-height: 30px;
+}
+
+body:has(.jeff-workspace-home) .ac-mo .ac-mo__meta {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ac-mo:has(.ws-menu-shell.has-detail) .ac-mo__head {
+  display: none;
+}
+
+.ws-menu-detail {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-section);
+  background: var(--surface-raised);
+  box-shadow: var(--e2), var(--top);
+  animation: ws-menu-detail-in 280ms cubic-bezier(.2, .8, .2, 1);
+}
+
+@keyframes ws-menu-detail-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ws-menu-detail__close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 2;
+}
+
+.ws-menu-detail__body {
+  min-width: 0;
+}
+
+.ws-menu-detail .settings {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.ws-menu-detail .settings__body {
+  flex: 1 1 auto;
+  width: 100%;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 900px) {
+  .ac-mo__wrap:has(.ws-menu-shell.has-detail) {
+    max-width: 100%;
+  }
+
+  .ws-menu-shell.has-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ws-menu-shell.has-detail .ws-menu-nav {
+    display: none;
+  }
+
+  .ac-mo:has(.ws-menu-shell.has-detail) {
+    padding-top: 24px;
+  }
+}
+
+/* The workspace menu has no separate top strip: the close lives in the
+   options card, and the whole overlay starts near the top. */
+body:has(.jeff-workspace-home) .ac-mo {
+  padding-top: calc(16px + var(--safe-top));
+}
+
+body:has(.jeff-workspace-home) .ac-mo__close {
+  display: none;
+}
+
+.ws-user-actions .ac-btn.is-active,
+.ws-rail-actions .ac-btn.is-active {
+  background: var(--side-chosen, #2b2d30);
+  color: var(--ink, #efefec);
+}
+
+/* Channel and category reordering: a grip on hover and a line at the drop edge. */
+.ws-category {
+  position: relative;
+}
+
+.ws-channel-wrap .ac-row {
+  padding-right: 56px;
+}
+
+.ws-channel-wrap[data-dragging] {
+  opacity: 0.45;
+}
+
+.ws-channel-grip {
+  position: absolute;
+  top: 50%;
+  right: 30px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--faint, #8f8f89);
+  cursor: grab;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    opacity 0.12s,
+    background 0.12s;
+}
+
+.ws-channel-wrap:hover .ws-channel-grip,
+.ws-channel-wrap:focus-within .ws-channel-grip {
+  opacity: 1;
+}
+
+.ws-channel-grip:hover,
+.ws-category-grip:hover {
+  background: var(--plate-soft);
+  color: var(--ink);
+}
+
+.ws-channel-grip:active,
+.ws-category-grip:active {
+  cursor: grabbing;
+}
+
+.ws-category-grip {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--faint, #8f8f89);
+  cursor: grab;
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    background 0.12s;
+}
+
+.ws-category-head:hover .ws-category-grip,
+.ws-category-grip:focus-visible {
+  opacity: 1;
+}
+
+.ws-channel-wrap[data-drop="before"]::before,
+.ws-channel-wrap[data-drop="after"]::after,
+.ws-category[data-drop="before"]::before,
+.ws-category[data-drop="after"]::after {
+  position: absolute;
+  right: 8px;
+  left: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand, #0063d1);
+  content: "";
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ws-channel-wrap[data-drop="before"]::before,
+.ws-category[data-drop="before"]::before {
+  top: -1px;
+}
+
+.ws-channel-wrap[data-drop="after"]::after,
+.ws-category[data-drop="after"]::after {
+  bottom: -1px;
+}
+
+/* The sidebar search is an icon that opens the workspace-wide search modal. */
+.ws-search-modal {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-search-modal > .ac-searchfield {
+  flex: none;
+}
+
+.ws-search-modal .ws-search-panel__body {
+  max-height: min(58vh, 560px);
+  padding: 4px 0 0;
+}
+
+.ws-search-row > .ac-btn.is-active,
+.ws-rail > .ac-btn.is-active {
+  background: var(--side-chosen, #2b2d30);
+  color: var(--ink, #efefec);
+}
+
+.ws-search-row .notification-bell,
+.ws-rail > .notification-bell {
+  width: 32px;
+  height: 32px;
+}
+
+
+/* Right-click on the sidebar: the same menu surface as the rest of the app. */
+.ws-context-layer {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+}
+
+.ws-context-menu {
+  position: absolute;
+  width: 240px;
+  max-height: min(70vh, 420px);
+  z-index: 1001;
+}
+
+.ws-context-menu .ac-menu__item {
+  align-items: center;
+  gap: 10px;
+}
+
+/* A reply marker: a small bell beside the channel or DM it belongs to. */
+.ws-row-bell {
+  display: inline-flex;
+  min-width: 20px;
+  height: 18px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--agent, #5aa8ff) 16%, transparent);
+  color: var(--agent, #5aa8ff);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ws-row-bell .ac-icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* Collapsed rail: categories open their channels in a flyout, without
+   widening the rail. */
+.ws-rail-channels {
+  max-height: 42vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.ws-rail-channels::-webkit-scrollbar {
+  display: none;
+}
+
+.ws-rail-category {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 1px solid #2a2a2a;
+  border-radius: 10px;
+  background: #171717;
+  color: #cfcfcf;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ws-rail-category.is-active {
+  border-color: #5aa8ff;
+  background: #1b7ed4;
+  color: #fff;
+}
+
+.ws-rail-category__count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  min-width: 14px;
+  height: 14px;
+  place-items: center;
+  border-radius: 7px;
+  background: #5aa8ff;
+  color: #00203f;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0 3px;
+  pointer-events: none;
 }

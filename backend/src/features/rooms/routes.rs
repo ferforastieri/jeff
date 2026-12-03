@@ -290,15 +290,18 @@ async fn send_message_impl(
         .collect();
 
     // An explicit mention wins; then an explicit recipient list; then the
-    // lead; then every bot in the room.
+    // lead; then every bot in the room. Mentions use the display name, which
+    // may contain spaces; the legacy handle still matches older messages.
+    let lowered = text.to_lowercase();
     let mentioned: Vec<String> = bots
         .iter()
         .filter(|bot| {
-            text.split_whitespace().any(|word| {
-                word.trim_start_matches('@')
-                    .trim_end_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
-                    .eq_ignore_ascii_case(&bot.handle)
-            })
+            lowered.contains(&format!("@{}", bot.name.to_lowercase()))
+                || lowered.split_whitespace().any(|word| {
+                    word.trim_start_matches('@')
+                        .trim_end_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
+                        .eq_ignore_ascii_case(&bot.handle)
+                })
         })
         .map(|bot| bot.id.clone())
         .collect();
@@ -350,9 +353,8 @@ async fn send_message_impl(
         .iter()
         .filter(|member| member.kind == "human" && member.id != me.id)
     {
-        let mentioned = text
-            .to_ascii_lowercase()
-            .contains(&format!("@{}", member.handle.to_ascii_lowercase()));
+        let mentioned = lowered.contains(&format!("@{}", member.name.to_lowercase()))
+            || lowered.contains(&format!("@{}", member.handle.to_lowercase()));
         if room.kind != "dm" && !mentioned {
             continue;
         }
@@ -533,6 +535,29 @@ pub(super) struct OpenDmInput {
 }
 
 /// A member's direct conversation with an agent, created on first click.
+pub(super) async fn close_dm(
+    State(state): State<Arc<AppState>>,
+    Path(room_id): Path<String>,
+    Extension(auth): Extension<AuthContext>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.workspace_project().await?;
+    let me = state.store.ensure_human_principal(auth.user.id).await?;
+    let room = state.store.room(&project.id, &room_id).await?;
+    if room.kind != "dm" {
+        return Err(AppError::BadRequest(
+            "Só mensagens diretas podem ser fechadas.".into(),
+        ));
+    }
+    if !room.members.iter().any(|member| member.id == me.id) {
+        return Err(AppError::Forbidden);
+    }
+    for member in room.members.iter().filter(|member| member.kind == "bot") {
+        state.rooms.cancel(&member.id);
+    }
+    state.store.delete_room(&project.id, &room_id).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 pub(super) async fn open_dm(
     State(state): State<Arc<AppState>>,
     Extension(auth): Extension<AuthContext>,
@@ -985,6 +1010,37 @@ pub(super) async fn delete_channel_category(
         return Err(AppError::Forbidden);
     }
     state.store.delete_channel_category(&category_id).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct OrderInput {
+    ids: Vec<String>,
+}
+
+pub(super) async fn reorder_channel_categories(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Json(input): Json<OrderInput>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    state.store.reorder_channel_categories(&input.ids).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub(super) async fn reorder_channels(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Json(input): Json<OrderInput>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    let project = state.store.workspace_project().await?;
+    state.store.reorder_rooms(&project.id, &input.ids).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

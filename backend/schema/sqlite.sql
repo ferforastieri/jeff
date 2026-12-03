@@ -423,6 +423,7 @@ CREATE TABLE IF NOT EXISTS rooms (
     icon TEXT NOT NULL DEFAULT '',
     category_id TEXT REFERENCES channel_categories(id) ON DELETE SET NULL,
     visibility TEXT NOT NULL DEFAULT 'private',
+    position INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );

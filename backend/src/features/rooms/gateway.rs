@@ -374,7 +374,6 @@ impl RoomGateway {
                     .create_bot(CreateBotInput {
                         name: name.to_string(),
                         handle: args["handle"].as_str().unwrap_or("").to_string(),
-                        title: args["title"].as_str().unwrap_or("").to_string(),
                         persona: args["persona"].as_str().unwrap_or("").to_string(),
                         engine: args["engine"].as_str().unwrap_or("claude").to_string(),
                         model: args["model"].as_str().unwrap_or("").to_string(),
@@ -991,7 +990,6 @@ pub(crate) fn definitions(routine: bool, admin: bool) -> Vec<Value> {
             json!({
                 "name": { "type": "string" },
                 "handle": { "type": "string" },
-                "title": { "type": "string" },
                 "persona": { "type": "string" },
                 "engine": { "type": "string", "enum": ["claude","codex","opencode"] },
                 "model": { "type": "string" },
@@ -1218,7 +1216,6 @@ mod tests {
             .create_bot(CreateBotInput {
                 name: "Ana".into(),
                 handle: "ana".into(),
-                title: "revisora".into(),
                 persona: String::new(),
                 engine: "claude".into(),
                 model: String::new(),

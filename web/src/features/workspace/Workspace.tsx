@@ -1,4 +1,5 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   Avatar,
   Button,
@@ -62,6 +63,7 @@ import SidebarJeffs from "../../shared/ui/SidebarJeffs";
 import { MEMBER_STATUS_LABEL, type MemberStatus } from "../../shared/ui/presence";
 import { PresenceLine, PresenceMark } from "../../shared/ui/PresenceLine";
 import { usePrefs } from "../../shared/prefs";
+import { useConfirm } from "../../shared/ui/confirm";
 import { useChats, type ProjectChats } from "../conversations/store";
 import { useWorkspacePersistence } from "../projects/hooks/useWorkspacePersistence";
 import { animateReorder } from "../../shared/ui/animateReorder";
@@ -82,11 +84,11 @@ const DbPanelTab = lazy(() => import("../../features/databases/components/DbPane
 const BotBrowserPanel = lazy(() => import("../rooms/BotBrowserPanel"));
 const TerminalPanel = lazy(() => import("../terminal/components/TerminalPanel"));
 
-type View = "chat" | "tasks" | "calendar" | "settings";
+type View = "chat" | "tasks" | "calendar";
 type RightView = "team" | "files" | "generated" | "db";
 
 function isView(value: string | undefined): value is View {
-  return value === "chat" || value === "tasks" || value === "calendar" || value === "settings";
+  return value === "chat" || value === "tasks" || value === "calendar";
 }
 
 interface NavItem {
@@ -125,7 +127,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [view, setView] = useState<View>(
     isView(status.workspaceState?.view) ? status.workspaceState.view : "chat",
   );
-  const [settingsSection, setSettingsSection] = useState<Section>("general");
+  const [workspaceMenuSection, setWorkspaceMenuSection] = useState<Section | null>(null);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const workspaceMenuTrigger = useRef<HTMLButtonElement>(null);
   const [channelOpen, setChannelOpen] = useState(false);
@@ -156,13 +158,17 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [categoryName, setCategoryName] = useState("");
   const [categoryIcon, setCategoryIcon] = useState("");
   const [categoryChannels, setCategoryChannels] = useState<string[]>([]);
+  const [draggedChannel, setDraggedChannel] = useState<string | null>(null);
+  const [overChannel, setOverChannel] = useState<{ id: string; where: "before" | "after" } | null>(null);
+  const [draggedCategory, setDraggedCategory] = useState<string | null>(null);
+  const [overCategory, setOverCategory] = useState<{ id: string; where: "before" | "after" } | null>(null);
+  const [sidebarMenu, setSidebarMenu] = useState<{ x: number; y: number } | null>(null);
   const [renamingCategory, setRenamingCategory] = useState<ChannelCategory | null>(null);
   const [renameCategoryName, setRenameCategoryName] = useState("");
   const [renameCategoryIcon, setRenameCategoryIcon] = useState("");
   const [agentName, setAgentName] = useState("");
   const [agentAvatar, setAgentAvatar] = useState<BotAvatarName>("jeff-logo");
   const [agentColor, setAgentColor] = useState("#5AA8FF");
-  const [agentTitle, setAgentTitle] = useState("");
   const [agentPersona, setAgentPersona] = useState("");
   const [agentEngine, setAgentEngine] = useState("opencode");
   const [agentModel, setAgentModel] = useState("");
@@ -242,6 +248,17 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const user = useApp((state) => state.user);
   const notifications = useApp((state) => state.notifications);
   const hydrateNotifications = useApp((state) => state.hydrateNotifications);
+  const markRoomNotificationsRead = useApp((state) => state.markRoomNotificationsRead);
+  const roomUnread = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const notification of notifications) {
+      if (!notification.read && notification.roomId) {
+        counts.set(notification.roomId, (counts.get(notification.roomId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [notifications]);
+  const confirm = useConfirm();
   const mobile = useIsMobile();
 
   useNotificationStream({ onOpened: openInboxItem });
@@ -428,7 +445,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
         return {
           key: `bot:${bot.id}`,
           name: bot.name,
-          meta: bot.id === status.agentId ? "seu braço direito" : bot.bot?.title || "agente",
+          meta: "",
           status: presence,
           statusText: activity ? `Trabalhando · #${activity.roomName}` : "Online",
           kind: "bot" as const,
@@ -466,7 +483,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
       return {
         key: `principal:${member.id}`,
         name: member.name,
-        meta: member.kind === "bot" ? member.bot?.title || "agente" : `@${member.handle}`,
+        meta: "",
         status: presence,
         statusText: MEMBER_STATUS_LABEL[presence],
         kind: member.kind,
@@ -533,14 +550,24 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
   const openNav = (item: NavItem) => changeView(item.view);
 
+  const openSidebarMenu = (event: React.MouseEvent<HTMLElement>) => {
+    if (!status.isAdmin) return;
+    if ((event.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+    event.preventDefault();
+    setSidebarMenu({
+      x: Math.min(event.clientX, window.innerWidth - 252),
+      y: Math.min(event.clientY, window.innerHeight - 330),
+    });
+  };
+
   const openSettingsScreen = (section: Section | "tasks" | "calendar") => {
-    setWorkspaceMenuOpen(false);
     if (section === "tasks" || section === "calendar") {
+      setWorkspaceMenuOpen(false);
       changeView(section);
       return;
     }
-    setSettingsSection(section);
-    changeView("settings");
+    setWorkspaceMenuSection(section);
+    setWorkspaceMenuOpen(true);
   };
 
   const sectionLabel: Record<SectionId, string> = {
@@ -647,6 +674,155 @@ export default function Workspace({ status, onStatusChange }: Props) {
     category,
     rooms: visibleChannels.filter((room) => room.categoryId === category.id),
   }));
+
+  /** Moves a channel inside its own group and sends the whole visual order. */
+  function reorderChannel(sourceId: string, targetId: string, where: "before" | "after") {
+    if (sourceId === targetId) return;
+    const source = visibleChannels.find((room) => room.id === sourceId);
+    const target = visibleChannels.find((room) => room.id === targetId);
+    if (!source || !target || source.categoryId !== target.categoryId) return;
+    const group = visibleChannels
+      .filter((room) => room.categoryId === source.categoryId)
+      .map((room) => room.id);
+    const from = group.indexOf(sourceId);
+    if (from < 0 || !group.includes(targetId)) return;
+    group.splice(from, 1);
+    const at = group.indexOf(targetId) + (where === "after" ? 1 : 0);
+    group.splice(at, 0, sourceId);
+
+    const visual = [
+      ...uncategorizedChannels.map((room) => room.id),
+      ...categorizedChannels.flatMap(({ rooms }) => rooms.map((room) => room.id)),
+    ];
+    const moved = new Set(group);
+    let cursor = 0;
+    const next = visual.map((id) => (moved.has(id) ? group[cursor++] : id));
+    setRooms((current) => {
+      const byId = new Map(current.map((room) => [room.id, room]));
+      const ordered = next
+        .map((id) => byId.get(id))
+        .filter((room): room is Room => Boolean(room));
+      const rest = current.filter((room) => room.kind !== "room" || !next.includes(room.id));
+      return [...ordered, ...rest];
+    });
+    setDraggedChannel(null);
+    setOverChannel(null);
+    void channelsApi.reorder(next).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : "Não foi possível salvar a ordem dos canais.");
+      void refreshChannels();
+    });
+  }
+
+  /** Moves a category and sends the new category order. */
+  function reorderCategory(sourceId: string, targetId: string, where: "before" | "after") {
+    const from = categories.findIndex((category) => category.id === sourceId);
+    const to = categories.findIndex((category) => category.id === targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    const next = [...categories];
+    const [moved] = next.splice(from, 1);
+    const at = next.findIndex((category) => category.id === targetId) + (where === "after" ? 1 : 0);
+    next.splice(at, 0, moved);
+    setCategories(next);
+    setDraggedCategory(null);
+    setOverCategory(null);
+    void channelsApi.reorderCategories(next.map((category) => category.id)).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : "Não foi possível salvar a ordem das categorias.");
+      void refreshChannels();
+    });
+  }
+
+  function channelRow(room: Room) {
+    const active = view === "chat" && selectedRoomId === room.id;
+    const dragging = draggedChannel === room.id;
+    const drop = overChannel?.id === room.id ? overChannel.where : undefined;
+    return (
+      <div
+        className="ws-channel-wrap"
+        key={room.id}
+        data-drop={drop}
+        data-dragging={dragging || undefined}
+        onDragOver={(event) => {
+          if (!draggedChannel || draggedChannel === room.id) return;
+          const source = visibleChannels.find((item) => item.id === draggedChannel);
+          if (!source || source.categoryId !== room.categoryId) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          const rect = event.currentTarget.getBoundingClientRect();
+          const where = event.clientY > rect.top + rect.height / 2 ? "after" : "before";
+          if (overChannel?.id !== room.id || overChannel.where !== where) {
+            setOverChannel({ id: room.id, where });
+          }
+        }}
+        onDragLeave={() =>
+          setOverChannel((current) => (current?.id === room.id ? null : current))
+        }
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!draggedChannel) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const where = event.clientY > rect.top + rect.height / 2 ? "after" : "before";
+          reorderChannel(draggedChannel, room.id, where);
+        }}
+      >
+        <ListRow
+          className={`ws-channel-row${active ? " is-active" : ""}`}
+          lead={<ChannelGlyph room={room} size={16} />}
+          title={room.name}
+          trailing={
+            (roomUnread.get(room.id) ?? 0) > 0 ? (
+              <span className="ws-row-bell" aria-label={`${roomUnread.get(room.id)} respostas`}>
+                <Icon name="bell" size={14} />
+                <span>{roomUnread.get(room.id)}</span>
+              </span>
+            ) : undefined
+          }
+          onClick={() => selectRoom(room)}
+        />
+        {status.isAdmin ? (
+          <span
+            className="ws-channel-grip"
+            draggable
+            role="button"
+            tabIndex={-1}
+            aria-label={`Mover ${room.name}`}
+            title={`Mover ${room.name}`}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onDragStart={(event) => {
+              setDraggedChannel(room.id);
+              setOverChannel(null);
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", room.id);
+              const row = event.currentTarget.parentElement?.querySelector<HTMLElement>(".ac-row");
+              if (row) event.dataTransfer.setDragImage(row, 24, row.clientHeight / 2);
+            }}
+            onDragEnd={() => {
+              setDraggedChannel(null);
+              setOverChannel(null);
+            }}
+          >
+            <Icon name="grip" size={14} />
+          </span>
+        ) : null}
+        {status.isAdmin ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon="cog"
+            className="ws-row-action"
+            aria-label={`Opções de ${room.name}`}
+            title={`Opções de ${room.name}`}
+            onClick={() => openChannelEdit(room)}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   const channelOptions = channels.map((room) => ({ id: room.id, name: room.name }));
   const visibleMessages = messages.filter((message) => {
     if (linkOnly && !/https?:\/\/|!\[[^\]]*\]\(|\[[^\]]+\]\(/.test(message.text)) {
@@ -708,8 +884,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   useEffect(() => {
     if (localStorage.getItem("jeff_open_harness_settings") !== "1") return;
     localStorage.removeItem("jeff_open_harness_settings");
-    setSettingsSection("harness");
-    changeView("settings");
+    openSettingsScreen("harness");
     // Run once after onboarding hands the user to the harness page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -718,8 +893,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
     const section = localStorage.getItem("jeff_open_settings_section");
     if (section && ["general", "skills", "connectors", "harness", "workspace", "teams"].includes(section)) {
       localStorage.removeItem("jeff_open_settings_section");
-      setSettingsSection(section as Section);
-      changeView("settings");
+      openSettingsScreen(section as Section);
     }
     if (localStorage.getItem("jeff_open_invite") === "1") {
       localStorage.removeItem("jeff_open_invite");
@@ -869,7 +1043,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   function changeView(next: View) {
     setView(next);
     setMenuOpen(false);
-    if (next !== "settings") savePosition(selectedRoomId, next);
+    savePosition(selectedRoomId, next);
   }
 
   function toggleSection(section: "channels" | "dms") {
@@ -1065,7 +1239,17 @@ export default function Workspace({ status, onStatusChange }: Props) {
   }
 
   async function removeCategory(category: ChannelCategory, skipConfirm = false): Promise<boolean> {
-    if (!skipConfirm && !window.confirm(`Excluir a categoria “${category.name}”? Os canais continuam.`)) return false;
+    if (
+      !skipConfirm &&
+      !(await confirm({
+        title: `Excluir a categoria “${category.name}”?`,
+        message: "Os canais continuam.",
+        confirmLabel: "Excluir",
+        danger: true,
+      }))
+    ) {
+      return false;
+    }
     setBusy(true);
     setError("");
     try {
@@ -1085,8 +1269,28 @@ export default function Workspace({ status, onStatusChange }: Props) {
     }
   }
 
+  async function closeDm(room: Room) {
+    try {
+      await channelsApi.closeDm(room.id);
+      setRooms((current) => current.filter((item) => item.id !== room.id));
+      if (selectedRoomId === room.id) setSelectedRoomId("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível fechar a conversa.");
+    }
+  }
+
   async function deleteChannel(room: Room, skipConfirm = false) {
-    if (!skipConfirm && !window.confirm(`Excluir o canal “${room.name}”? As mensagens saem do workspace.`)) return;
+    if (
+      !skipConfirm &&
+      !(await confirm({
+        title: `Excluir o canal “${room.name}”?`,
+        message: "As mensagens saem do workspace.",
+        confirmLabel: "Excluir",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     try {
       await channelsApi.remove(room.id);
       setRooms((current) => current.filter((item) => item.id !== room.id));
@@ -1130,7 +1334,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setAgentAvatar(role ? avatarFor(role.label, role.color) : "jeff-logo");
     setAgentColor(role?.color ?? "#5AA8FF");
     setAgentName(role?.label ?? "");
-    setAgentTitle(role?.title ?? "");
     setAgentPersona(role?.persona ?? "");
     setAgentEngine("opencode");
     setAgentModel("");
@@ -1144,7 +1347,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setAgentAvatar(avatarFor(role.label, role.color));
     setAgentColor(role.color);
     setAgentName(role.label);
-    setAgentTitle(role.label);
     setAgentPersona(role.persona);
   }
 
@@ -1158,7 +1360,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
     try {
       const bot = await roomsApi.createBot({
         name: agentName.trim(),
-        title: agentTitle.trim(),
         persona: agentPersona.trim(),
         engine: agentEngine,
         model: agentModel.trim(),
@@ -1180,7 +1381,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
       setAgentName("");
       setAgentAvatar("jeff-logo");
       setAgentColor("#5AA8FF");
-      setAgentTitle("");
       setAgentPersona("");
       setAgentModel("");
       setAgentEffort("");
@@ -1267,7 +1467,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
   async function cleanupChannelProject() {
     if (!selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) return;
     const name = selectedRoom.repos[0].split("/").pop() || selectedRoom.repos[0];
-    if (!window.confirm(`Limpar o projeto ${name}? Terminais, previews e processos serão encerrados.`)) return;
+    const ok = await confirm({
+      title: `Limpar o projeto ${name}?`,
+      message: "Terminais, previews e processos serão encerrados.",
+      confirmLabel: "Limpar",
+      danger: true,
+    });
+    if (!ok) return;
     setRepoBusy(true);
     setRepoError("");
     try {
@@ -1603,6 +1809,15 @@ export default function Workspace({ status, onStatusChange }: Props) {
     return () => window.removeEventListener("jeff:open-settings", open);
   }, []);
 
+  useEffect(() => {
+    if (!sidebarMenu) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarMenu(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [sidebarMenu]);
+
   function openEditorFile(path: string, line?: number) {
     if (!sessionsProject) return;
     const tabId = `editor:${sessionsProject.id}:${path}`;
@@ -1619,10 +1834,18 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setEditorTarget({ tabId, path, line });
   }
 
-  function closeEditorFile() {
+  async function closeEditorFile() {
     if (!editorTarget) return;
     const tab = useApp.getState().tabs.find((item) => item.id === editorTarget.tabId);
-    if (tab?.dirty && !window.confirm("Descartar as alterações deste arquivo?")) return;
+    if (tab?.dirty) {
+      const ok = await confirm({
+        title: "Descartar as alterações?",
+        message: "As mudanças deste arquivo serão perdidas.",
+        confirmLabel: "Descartar",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     useApp.getState().closeTab(editorTarget.tabId);
     setEditorTarget(null);
   }
@@ -1766,6 +1989,33 @@ export default function Workspace({ status, onStatusChange }: Props) {
     }
   }
 
+  useEffect(() => {
+    if (view !== "chat" || !selectedRoomId) return;
+    if (!notifications.some((notification) => !notification.read && notification.roomId === selectedRoomId)) return;
+    markRoomNotificationsRead(selectedRoomId);
+  }, [markRoomNotificationsRead, notifications, selectedRoomId, view]);
+
+  const composerMembers = useMemo(
+    () =>
+      (selectedRoom?.members ?? [])
+        .filter((member) => member.id !== me?.id)
+        .map((member) => {
+          const look = (member.avatar ?? {}) as { kind?: string; avatar?: string; color?: string };
+          return {
+            id: member.id,
+            name: member.name,
+            role: member.kind === "bot" ? "Agente" : "Membro",
+            kind: member.kind as "bot" | "human",
+            avatar:
+              member.kind === "bot"
+                ? ((look.kind === "agent" && look.avatar ? look.avatar : "jeff-logo") as BotAvatarName)
+                : undefined,
+            color: look.color,
+          };
+        }),
+    [me?.id, selectedRoom],
+  );
+
   const roomTitle =
     selectedRoom?.kind === "dm"
       ? personName(selectedRoom, me) || agent?.name || "Conversa"
@@ -1852,18 +2102,23 @@ export default function Workspace({ status, onStatusChange }: Props) {
           onOpenNav={openNav}
           isNavActive={isNavActive}
           channels={visibleChannels}
+          categories={categories}
           navItems={orderedNav}
           selectedRoomId={selectedRoomId}
           onSelectRoom={selectRoom}
-          onCreateChannel={() => openChannel(null)}
+          onContextMenu={openSidebarMenu}
           userName={userName}
           userFace={userFace}
           userStatus={userStatus}
           onStatusChange={(value) => updatePrefs({ userStatus: value })}
           onOpenNotification={openInboxItem}
+          onOpenView={changeView}
         />
       ) : (
-      <aside className={`ws-sidebar${menuOpen ? " is-open" : ""}`}>
+      <aside
+        className={`ws-sidebar${menuOpen ? " is-open" : ""}`}
+        onContextMenu={openSidebarMenu}
+      >
         <div className="ws-ambient" aria-hidden="true" />
         <SidebarJeffs subtle />
         <div className="ws-workspace-head">
@@ -1874,7 +2129,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
             aria-haspopup="dialog"
             aria-expanded={workspaceMenuOpen}
             aria-label={`Menu do workspace ${status.teamName || "Seu workspace"}`}
-            onClick={() => setWorkspaceMenuOpen(true)}
+            onClick={() => {
+              setWorkspaceMenuSection(null);
+              setWorkspaceMenuOpen(true);
+            }}
           >
             <span className="ws-workspace-mark">
               <img src={workspaceLogo} alt="" draggable={false} />
@@ -1882,7 +2140,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
             <span className="ws-workspace-title">
               <strong>{status.teamName || "Seu workspace"}</strong>
               <small>
-                Seu servidor · {status.memberCount} {status.memberCount === 1 ? "membro" : "membros"} ·{" "}
+                {status.memberCount} {status.memberCount === 1 ? "membro" : "membros"} ·{" "}
                 {bots.length} {bots.length === 1 ? "agente" : "agentes"}
               </small>
             </span>
@@ -1922,6 +2180,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
               size="sm"
               iconOnly
               icon="sidebar"
+              className="ws-collapse-button"
               aria-label="Recolher barra"
               onClick={() => {
                 if (window.matchMedia("(max-width: 640px)").matches) setMenuOpen(false);
@@ -2003,145 +2262,119 @@ export default function Workspace({ status, onStatusChange }: Props) {
         </nav>
 
         <div className="ws-sidebar-scroll">
-          <section className="ws-group" data-open={openSections.channels} {...sectionProps("channels")}>
-            <div className="ws-group-head">
-              <button
-                type="button"
-                className="ws-group-toggle"
-                aria-expanded={openSections.channels}
-                onClick={() => toggleSection("channels")}
-              >
-                <span className="ws-group-label">Canais</span>
-                <Icon name="chevronDown" size={14} className="ws-group-chevron" />
-              </button>
-              {sectionGrip("channels")}
-              {status.isAdmin ? (
-                <Menu
-                  align="end"
-                  label="Criar canal"
-                  trigger={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon="plus"
-                      className="ws-group-add"
-                      aria-label="Criar canal ou categoria"
-                    />
-                  }
-                >
-                  <MenuItem icon="channel" onSelect={() => openChannel(null)}>
-                    Novo canal
-                  </MenuItem>
-                  <MenuItem
-                    icon="layers"
-                    onSelect={openNewCategory}
-                  >
-                    Nova categoria
-                  </MenuItem>
-                </Menu>
+          <section className="ws-group" data-open="true" {...sectionProps("channels")}>
+            <div className="ws-group-body">
+              {uncategorizedChannels.map(channelRow)}
+              {visibleChannels.length === 0 ? (
+                <p className="ws-empty">Nenhum canal ainda.</p>
               ) : null}
-            </div>
-            {openSections.channels ? (
-              <div className="ws-group-body">
-                {uncategorizedChannels.map((room) => (
-                  <div className="ws-channel-wrap" key={room.id}>
-                    <ListRow
-                      className={`ws-channel-row${view === "chat" && selectedRoomId === room.id ? " is-active" : ""}`}
-                      lead={<ChannelGlyph room={room} size={16} />}
-                      title={room.name}
-                      onClick={() => selectRoom(room)}
-                    />
-                    {status.isAdmin ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        icon="cog"
-                        className="ws-row-action"
-                        aria-label={`Opções de ${room.name}`}
-                        title={`Opções de ${room.name}`}
-                        onClick={() => openChannelEdit(room)}
-                      />
-                    ) : null}
-                  </div>
-                ))}
-                {visibleChannels.length === 0 ? (
-                  <p className="ws-empty">Nenhum canal ainda.</p>
-                ) : null}
-                {categorizedChannels.map(({ category, rooms }) => {
-                  const open = openCategories[category.id] !== false;
-                  return (
-                    <div className="ws-category" data-open={open} key={category.id}>
-                      <div className="ws-category-head">
-                        <button
-                          type="button"
-                          className="ws-category-toggle"
-                          aria-expanded={open}
-                          onClick={() => toggleCategory(category.id)}
+              {categorizedChannels.map(({ category, rooms }) => {
+                const open = openCategories[category.id] !== false;
+                const drop = overCategory?.id === category.id ? overCategory.where : undefined;
+                return (
+                  <div
+                    className="ws-category"
+                    data-open={open}
+                    data-drop={drop}
+                    key={category.id}
+                    onDragOver={(event) => {
+                      if (!draggedCategory || draggedCategory === category.id) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      const head = event.currentTarget.querySelector<HTMLElement>(".ws-category-head");
+                      const rect = (head ?? event.currentTarget).getBoundingClientRect();
+                      const where = event.clientY > rect.top + rect.height / 2 ? "after" : "before";
+                      if (overCategory?.id !== category.id || overCategory.where !== where) {
+                        setOverCategory({ id: category.id, where });
+                      }
+                    }}
+                    onDragLeave={() =>
+                      setOverCategory((current) => (current?.id === category.id ? null : current))
+                    }
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (!draggedCategory) return;
+                      const head = event.currentTarget.querySelector<HTMLElement>(".ws-category-head");
+                      const rect = (head ?? event.currentTarget).getBoundingClientRect();
+                      const where = event.clientY > rect.top + rect.height / 2 ? "after" : "before";
+                      reorderCategory(draggedCategory, category.id, where);
+                    }}
+                  >
+                    <div className="ws-category-head">
+                      <button
+                        type="button"
+                        className="ws-category-toggle"
+                        aria-expanded={open}
+                        onClick={() => toggleCategory(category.id)}
+                      >
+                        <CategoryGlyph category={category} size={22} className="ws-category-glyph" />
+                        <span className="ws-category-label">{category.name}</span>
+                        <Icon name="chevronDown" size={14} className="ws-category-chevron" />
+                      </button>
+                      {status.isAdmin ? (
+                        <span
+                          className="ws-category-grip"
+                          draggable
+                          role="button"
+                          tabIndex={-1}
+                          aria-label={`Mover ${category.name}`}
+                          title={`Mover ${category.name}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                          }}
+                          onDragStart={(event) => {
+                            setDraggedCategory(category.id);
+                            setOverCategory(null);
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", category.id);
+                            const head = event.currentTarget.closest<HTMLElement>(".ws-category-head");
+                            if (head) event.dataTransfer.setDragImage(head, 24, head.clientHeight / 2);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedCategory(null);
+                            setOverCategory(null);
+                          }}
                         >
-                          <CategoryGlyph category={category} size={22} className="ws-category-glyph" />
-                          <span className="ws-category-label">{category.name}</span>
-                          <Icon name="chevronDown" size={14} className="ws-category-chevron" />
-                        </button>
-                        {status.isAdmin ? (
-                          <>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              iconOnly
-                              icon="plus"
-                              className="ws-group-add"
-                              aria-label={`Novo canal em ${category.name}`}
-                              onClick={() => openChannel(category.id)}
-                            />
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              iconOnly
-                              icon="cog"
-                              className="ws-group-add ws-category-gear"
-                              aria-label={`Opções de ${category.name}`}
-                              title={`Opções de ${category.name}`}
-                              onClick={() => openEditCategory(category)}
-                            />
-                          </>
-                        ) : null}
-                      </div>
-                      {open ? (
-                        <div className="ws-category-body">
-                          {rooms.map((room) => (
-                            <div className="ws-channel-wrap" key={room.id}>
-                              <ListRow
-                                className={`ws-channel-row${view === "chat" && selectedRoomId === room.id ? " is-active" : ""}`}
-                                lead={<ChannelGlyph room={room} size={16} />}
-                                title={room.name}
-                                onClick={() => selectRoom(room)}
-                              />
-                              {status.isAdmin ? (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  iconOnly
-                                  icon="cog"
-                                  className="ws-row-action"
-                                  aria-label={`Opções de ${room.name}`}
-                                  title={`Opções de ${room.name}`}
-                                  onClick={() => openChannelEdit(room)}
-                                />
-                              ) : null}
-                            </div>
-                          ))}
-                          {rooms.length === 0 ? (
-                            <p className="ws-empty">Nenhum canal nesta categoria.</p>
-                          ) : null}
-                        </div>
+                          <Icon name="grip" size={14} />
+                        </span>
+                      ) : null}
+                      {status.isAdmin ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            iconOnly
+                            icon="plus"
+                            className="ws-group-add"
+                            aria-label={`Novo canal em ${category.name}`}
+                            onClick={() => openChannel(category.id)}
+                          />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            iconOnly
+                            icon="cog"
+                            className="ws-group-add ws-category-gear"
+                            aria-label={`Opções de ${category.name}`}
+                            title={`Opções de ${category.name}`}
+                            onClick={() => openEditCategory(category)}
+                          />
+                        </>
                       ) : null}
                     </div>
-                  );
-                })}
-              </div>
-            ) : null}
+                    {open ? (
+                      <div className="ws-category-body">
+                        {rooms.map(channelRow)}
+                        {rooms.length === 0 ? (
+                          <p className="ws-empty">Nenhum canal nesta categoria.</p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
           </section>
 
           <section className="ws-group" data-open={openSections.dms} {...sectionProps("dms")}>
@@ -2162,15 +2395,66 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 {visibleDms.length === 0 ? (
                   <p className="ws-dm-note">Suas conversas com membros aparecem aqui.</p>
                 ) : null}
-                {visibleDms.map((room) => (
-                  <ListRow
-                    key={room.id}
-                    className={view === "chat" && selectedRoomId === room.id ? "is-active" : ""}
-                    lead={faceOf(room.members.find((member) => member.id !== me?.id), 28)}
-                    title={personName(room, me) || room.name}
-                    onClick={() => selectRoom(room)}
-                  />
-                ))}
+                {visibleDms.map((room) => {
+                  const member = room.members.find((item) => item.id !== me?.id);
+                  const name = personName(room, me) || room.name;
+                  const unread = roomUnread.get(room.id) ?? 0;
+                  const active = view === "chat" && selectedRoomId === room.id;
+                  const row = teamMembers.find((item) =>
+                    (item.bot && item.bot.id === member?.id) ||
+                    (item.principal && item.principal.id === member?.id) ||
+                    (item.user && member?.userId != null && item.user.id === member.userId),
+                  );
+                  const presence = row?.status ?? (member?.id === me?.id ? userStatus : "offline");
+                  const statusText = row?.statusText ?? MEMBER_STATUS_LABEL[presence];
+                  const tags = member?.tags ?? [];
+                  return (
+                    <div className="ws-agent-wrap ws-team-member ws-dm-member" key={room.id}>
+                      <button
+                        type="button"
+                        className={`ws-agent-row${active ? " is-active" : ""}`}
+                        onClick={() => selectRoom(room)}
+                      >
+                        <span className="ws-member-face">{faceOf(member, 36)}</span>
+                        <span className="ws-agent-copy">
+                          <span className="ws-member-line">
+                            <strong>{name}</strong>
+                            {tags.length > 0 ? (
+                              <span className="ws-member-tags">
+                                {tags.slice(0, 2).map((tag) => (
+                                  <span className="ws-tag" key={tag}>
+                                    <TagIconMark icon={member?.tagIcons?.[tag]} size={12} />
+                                    {tag}
+                                  </span>
+                                ))}
+                              </span>
+                            ) : null}
+                            {unread > 0 ? (
+                              <span className="ws-row-bell" aria-label={`${unread} respostas`}>
+                                <Icon name="bell" size={14} />
+                                <span>{unread}</span>
+                              </span>
+                            ) : null}
+                          </span>
+                          <PresenceLine status={presence} label={statusText} className="ws-member-status" />
+                        </span>
+                      </button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        icon="close"
+                        className="ws-row-action ws-dm-close"
+                        aria-label={`Fechar conversa com ${name}`}
+                        title="Fechar conversa"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void closeDm(room);
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             ) : null}
           </section>
@@ -2212,6 +2496,26 @@ export default function Workspace({ status, onStatusChange }: Props) {
           </Menu>
           <div className="ws-user-actions">
             <ThemeToggle className="ws-theme-toggle" />
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="checks"
+              className={view === "tasks" ? "is-active" : undefined}
+              aria-label="Tarefas"
+              title="Tarefas"
+              onClick={() => changeView("tasks")}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="calendar"
+              className={view === "calendar" ? "is-active" : undefined}
+              aria-label="Calendário"
+              title="Calendário"
+              onClick={() => changeView("calendar")}
+            />
             <NotificationBell onOpenNotification={openInboxItem} />
           </div>
         </footer>
@@ -2304,6 +2608,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
             ) : null}
           </span>
           <span className="ws-main-actions">
+            {selectedRoom ? (
+              <NotificationBell
+                roomId={selectedRoom.id}
+                hideWhenEmpty
+                onOpenNotification={openInboxItem}
+              />
+            ) : null}
             {channelTools()}
             {activeThreadId === null ? (
               <div className={`ws-header-searchfield${chatSearchOpen ? " is-open" : ""}`}>
@@ -2438,6 +2749,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 wide
                 allowAttachments
                 history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
+                members={composerMembers}
                 ariaLabel={`Mensagem para ${roomTitle}`}
               />
             </footer>
@@ -2475,30 +2787,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
               people={people.size ? [...people.values()] : []}
               selectedRoomId={selectedRoomId}
             />
-          </div>
-        ) : null}
-        {view === "settings" ? (
-          <div className="ws-panel ws-settings-panel">
-            <div className="settings">
-              <SettingsView
-                user={user}
-                projectId={boardProject.id}
-                bots={bots}
-                workspaceName={status.teamName}
-                workspaceLogo={workspaceLogo}
-                userStatus={userStatus}
-                section={settingsSection}
-                onSection={setSettingsSection}
-                compact={settingsSection === "teams"}
-                onWorkspaceUpdated={onStatusChange}
-                onCreateAgent={() => startNewAgent()}
-                onTeamChanged={() => {
-                  void refreshPrincipals();
-                  void refreshChannels();
-                  void refreshTeamUsers();
-                }}
-              />
-            </div>
           </div>
         ) : null}
         {error ? <p className="ws-error">{error}</p> : null}
@@ -2839,7 +3127,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   {faceOf(bot, 28)}
                   <span className="ws-picker-copy">
                     <strong>{bot.name}</strong>
-                    <small>{bot.bot?.title || "agente"}</small>
                   </span>
                 </label>
               ))}
@@ -2974,7 +3261,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
               onClick={() => {
                 setAgentRoleId("");
                 setAgentName("");
-                          setAgentTitle("");
                 setAgentPersona("");
               }}
             />
@@ -3034,15 +3320,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   />
                   <span aria-hidden="true">.</span>
                 </p>
-                <textarea
-                  className="ws-agent-what"
-                  rows={2}
-                  maxLength={160}
-                  value={agentTitle}
-                  placeholder="O que eu faço?"
-                  aria-label="O que ele faz"
-                  onChange={(event) => setAgentTitle(event.target.value)}
-                />
                 <Icon name="edit" size={14} className="ws-agent-pen" />
               </div>
             </div>
@@ -3198,7 +3475,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 />
                 <span>
                   <strong>{bot.name}</strong>
-                  <small>{bot.bot?.title || "agente"}</small>
                 </span>
               </label>
             ))}
@@ -3286,9 +3562,16 @@ export default function Workspace({ status, onStatusChange }: Props) {
         repos={availableRepos}
         reposLoading={repoLoading}
         onClose={() => setChannelEdit(null)}
-        onDelete={(room) => {
-          if (!window.confirm(`Excluir o canal “${room.name}”? As mensagens saem do workspace.`)) return;
-          void deleteChannel(room, true).then(() => setChannelEdit(null));
+        onDelete={async (room) => {
+          const ok = await confirm({
+            title: `Excluir o canal “${room.name}”?`,
+            message: "As mensagens saem do workspace.",
+            confirmLabel: "Excluir",
+            danger: true,
+          });
+          if (!ok) return;
+          await deleteChannel(room, true);
+          setChannelEdit(null);
         }}
         onSaved={(updated) => {
           setRooms((current) => current.map((room) => (room.id === updated.id ? updated : room)));
@@ -3393,16 +3676,130 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
       <WorkspaceMenu
         open={workspaceMenuOpen}
-        onOpenChange={setWorkspaceMenuOpen}
+        onOpenChange={(open) => {
+          setWorkspaceMenuOpen(open);
+          if (!open) setWorkspaceMenuSection(null);
+        }}
         anchor={workspaceMenuTrigger}
         teamName={status.teamName || "Seu workspace"}
         workspaceLogo={workspaceLogo}
         memberCount={status.memberCount}
         botFaces={bots.map((bot) => ({ id: bot.id, face: faceOf(bot, 20) }))}
         isAdmin={status.isAdmin}
-        onSettings={openSettingsScreen}
+        activeSection={workspaceMenuSection}
+        onSection={(section) => {
+          if (section === "tasks" || section === "calendar") {
+            setWorkspaceMenuOpen(false);
+            changeView(section);
+            return;
+          }
+          setWorkspaceMenuSection(section);
+        }}
+        detail={
+          workspaceMenuSection ? (
+            <div className="settings">
+              <SettingsView
+                user={user}
+                projectId={boardProject.id}
+                bots={bots}
+                workspaceName={status.teamName}
+                workspaceLogo={workspaceLogo}
+                userStatus={userStatus}
+                section={workspaceMenuSection}
+                onSection={(section) => setWorkspaceMenuSection(section)}
+                embedded
+                compact={workspaceMenuSection === "teams"}
+                onWorkspaceUpdated={onStatusChange}
+                onCreateAgent={() => startNewAgent()}
+                onTeamChanged={() => {
+                  void refreshPrincipals();
+                  void refreshChannels();
+                  void refreshTeamUsers();
+                }}
+              />
+            </div>
+          ) : null
+        }
       />
 
+
+      {sidebarMenu
+        ? createPortal(
+            <div
+              className="ws-context-layer"
+              onMouseDown={() => setSidebarMenu(null)}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <div
+                className="ac-menu ac-menu--dropdown ws-context-menu"
+                role="menu"
+                aria-label="Opções da sidebar"
+                style={{ left: sidebarMenu.x, top: sidebarMenu.y }}
+                onMouseDown={(event) => event.stopPropagation()}
+                onContextMenu={(event) => event.preventDefault()}
+              >
+                <button
+                  type="button"
+                  className="ac-menu__item"
+                  onClick={() => {
+                    setSidebarMenu(null);
+                    openChannel(null);
+                  }}
+                >
+                  <Icon name="channel" size={16} />
+                  <span className="ac-menu__label">Novo canal</span>
+                </button>
+                <button
+                  type="button"
+                  className="ac-menu__item"
+                  onClick={() => {
+                    setSidebarMenu(null);
+                    openNewCategory();
+                  }}
+                >
+                  <Icon name="layers" size={16} />
+                  <span className="ac-menu__label">Nova categoria</span>
+                </button>
+                <hr className="ac-menu__separator" />
+                <button
+                  type="button"
+                  className="ac-menu__item"
+                  onClick={() => {
+                    setSidebarMenu(null);
+                    startNewAgent();
+                  }}
+                >
+                  <Icon name="agent" size={16} />
+                  <span className="ac-menu__label">Novo agente</span>
+                </button>
+                <button
+                  type="button"
+                  className="ac-menu__item"
+                  onClick={() => {
+                    setSidebarMenu(null);
+                    setInviteOpen(true);
+                  }}
+                >
+                  <Icon name="personAdd" size={16} />
+                  <span className="ac-menu__label">Convidar pessoa</span>
+                </button>
+                <hr className="ac-menu__separator" />
+                <button
+                  type="button"
+                  className="ac-menu__item"
+                  onClick={() => {
+                    setSidebarMenu(null);
+                    openSettingsScreen("workspace");
+                  }}
+                >
+                  <Icon name="drive" size={16} />
+                  <span className="ac-menu__label">Configurações do workspace</span>
+                </button>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       <InviteUserDialog
         open={inviteOpen}
@@ -3490,15 +3887,17 @@ function WorkspaceRail({
   onOpenNav,
   isNavActive,
   channels,
+  categories,
   navItems,
   selectedRoomId,
   onSelectRoom,
-  onCreateChannel,
+  onContextMenu,
   userName,
   userFace,
   userStatus,
   onStatusChange,
   onOpenNotification,
+  onOpenView,
 }: {
   workspaceLogo: string;
   onExpand: () => void;
@@ -3506,18 +3905,20 @@ function WorkspaceRail({
   onOpenNav: (item: NavItem) => void;
   isNavActive: (item: NavItem) => boolean;
   channels: Room[];
+  categories: ChannelCategory[];
   navItems: NavItem[];
   selectedRoomId: string;
   onSelectRoom: (room: Room) => void;
-  onCreateChannel: () => void;
+  onContextMenu: (event: React.MouseEvent<HTMLElement>) => void;
   userName: string;
   userFace: ReactNode;
   userStatus: MemberStatus;
   onStatusChange: (status: MemberStatus) => void;
   onOpenNotification: (notification: AppNotification) => void;
+  onOpenView: (view: "tasks" | "calendar") => void;
 }) {
   return (
-    <aside className="ws-rail">
+    <aside className="ws-rail" onContextMenu={onContextMenu}>
       <div className="ws-ambient" aria-hidden="true" />
       <button type="button" className="ws-rail-logo" onClick={onExpand} aria-label="Expandir barra">
         <img src={workspaceLogo} alt="" draggable={false} />
@@ -3559,29 +3960,58 @@ function WorkspaceRail({
       </nav>
 
       <div className="ws-rail-separator" />
-      <div className="ws-rail-channels" aria-label="Canais">
-        {channels.slice(0, 4).map((room) => (
-          <button
-            key={room.id}
-            type="button"
-            className={`ws-rail-channel${view === "chat" && selectedRoomId === room.id ? " is-active" : ""}`}
-            title={`# ${room.name}`}
-            onClick={() => onSelectRoom(room)}
-          >
-            {room.icon ? <img src={room.icon} alt="" draggable={false} /> : channelInitials(room.name)}
-          </button>
-        ))}
+      <div className="ws-rail-channels" aria-label="Canais por categoria">
+        {channels
+          .filter((room) => !room.categoryId)
+          .map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              className={`ws-rail-channel${view === "chat" && selectedRoomId === room.id ? " is-active" : ""}`}
+              title={`# ${room.name}`}
+              onClick={() => onSelectRoom(room)}
+            >
+              {room.icon ? <img src={room.icon} alt="" draggable={false} /> : channelInitials(room.name)}
+            </button>
+          ))}
+        {categories.map((category) => {
+          const rooms = channels.filter((room) => room.categoryId === category.id);
+          const active = rooms.some((room) => room.id === selectedRoomId);
+          return (
+            <Menu
+              key={category.id}
+              side="right"
+              align="start"
+              label={category.name}
+              trigger={
+                <button
+                  type="button"
+                  className={`ws-rail-category${active ? " is-active" : ""}`}
+                  title={category.name}
+                  aria-label={`Categoria ${category.name}`}
+                >
+                  <CategoryGlyph category={category} size={18} />
+                  {rooms.length > 0 ? <span className="ws-rail-category__count">{rooms.length}</span> : null}
+                </button>
+              }
+            >
+              {rooms.length === 0 ? (
+                <MenuItem disabled>Nenhum canal</MenuItem>
+              ) : (
+                rooms.map((room) => (
+                  <MenuItem
+                    key={room.id}
+                    leading={<ChannelGlyph room={room} size={16} />}
+                    onSelect={() => onSelectRoom(room)}
+                  >
+                    {room.name}
+                  </MenuItem>
+                ))
+              )}
+            </Menu>
+          );
+        })}
       </div>
-
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
-        icon="plus"
-        aria-label="Criar canal"
-        title="Criar canal"
-        onClick={onCreateChannel}
-      />
 
       <div className="ws-rail-spacer" />
       <Menu
@@ -3613,6 +4043,26 @@ function WorkspaceRail({
         />
       </Menu>
       <div className="ws-rail-actions">
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon="checks"
+          className={view === "tasks" ? "is-active" : undefined}
+          aria-label="Tarefas"
+          title="Tarefas"
+          onClick={() => onOpenView("tasks")}
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon="calendar"
+          className={view === "calendar" ? "is-active" : undefined}
+          aria-label="Calendário"
+          title="Calendário"
+          onClick={() => onOpenView("calendar")}
+        />
         <ThemeToggle className="ws-theme-toggle" />
         <NotificationBell onOpenNotification={onOpenNotification} />
       </div>

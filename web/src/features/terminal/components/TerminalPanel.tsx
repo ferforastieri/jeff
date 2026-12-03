@@ -32,6 +32,7 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 import ResizeHandle from "../../../shared/ui/resize";
 import { cx } from "@jeff/ui";
 import LoadingState from "../../../shared/ui/LoadingState";
+import { usePrompt } from "../../../shared/ui/prompt";
 
 interface Props {
   project: Project;
@@ -67,6 +68,7 @@ function stripAnsi(value: string): string {
 }
 
 export default function TerminalPanel({ project, onOpenFile, sheet = false, dock = false, onClose, initialCommand, commandTarget, ephemeral = false, activityNonce = 0, onOutput }: Props) {
+  const prompt = usePrompt();
   const [tab, setTab] = useState<TerminalTab>("terminal");
   const [focusNonce, setFocusNonce] = useState(0);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -500,7 +502,7 @@ export default function TerminalPanel({ project, onOpenFile, sheet = false, dock
             <div className="my-1 h-px bg-separator-border" />
             <button type="button" disabled className="flex w-full cursor-not-allowed items-center rounded-2lg px-2 py-1.5 text-start text-body-2-medium text-text-disabled">Change Color...</button>
             <button type="button" disabled className="flex w-full cursor-not-allowed items-center rounded-2lg px-2 py-1.5 text-start text-body-2-medium text-text-disabled">Change Icon...</button>
-            <button type="button" className="flex w-full items-center gap-2 rounded-2lg px-2 py-1.5 text-start text-body-2-medium text-text-primary hover:bg-dropdown-item-hover-background" onClick={() => { const current = sessionMenu.session; setSessionMenu(null); const next = window.prompt("Nome do terminal", current.title); if (next?.trim()) setSessions((items) => items.map((item) => item.id === current.id ? { ...item, title: next.trim() } : item)); }}>Rename... <span className="ms-auto text-caption-2-regular text-text-tertiary">F2</span></button>
+            <button type="button" className="flex w-full items-center gap-2 rounded-2lg px-2 py-1.5 text-start text-body-2-medium text-text-primary hover:bg-dropdown-item-hover-background" onClick={() => { const current = sessionMenu.session; setSessionMenu(null); void prompt({ title: "Nome do terminal", label: "Nome", defaultValue: current.title, confirmLabel: "Renomear" }).then((next) => { if (next?.trim()) setSessions((items) => items.map((item) => item.id === current.id ? { ...item, title: next.trim() } : item)); }); }}>Rename... <span className="ms-auto text-caption-2-regular text-text-tertiary">F2</span></button>
             <button type="button" disabled className="flex w-full cursor-not-allowed items-center rounded-2lg px-2 py-1.5 text-start text-body-2-medium text-text-disabled">Toggle Size to Content Width <span className="ms-auto text-caption-2-regular">Alt+Z</span></button>
             <div className="my-1 h-px bg-separator-border" />
             <button type="button" className="flex w-full items-center gap-2 rounded-2lg px-2 py-1.5 text-start text-body-2-medium text-text-error-primary hover:bg-dropdown-item-hover-background" onClick={() => { const current = sessionMenu.session; setSessionMenu(null); void killSession(current.id); }}>Kill terminal <span className="ms-auto text-caption-2-regular text-text-tertiary">Del</span></button>

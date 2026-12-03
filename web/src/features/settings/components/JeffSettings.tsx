@@ -9,7 +9,6 @@ import {
   PageHeader,
   type IconName,
 } from "@jeff/ui";
-import { Modal } from "@jeff/ui/app";
 import { api, getApiBase, probeServer, setApiBase, type OnboardingStatus, type User } from "../../../shared/api";
 import type { Principal } from "../../rooms/api";
 import { useApp } from "../../../app/store";
@@ -26,14 +25,6 @@ const ConnectorsStore = lazy(() => import("./ConnectorsStore"));
 const TeamsSettings = lazy(() => import("./TeamsSettings"));
 
 export type Section = "general" | "skills" | "connectors" | "harness" | "memory" | "tools" | "bots" | "botconsole" | "workspace" | "teams";
-
-interface Props {
-  user: User | null;
-  projectRoot?: string;
-  projectId?: string;
-  /** Mount only the modal/listener, without the settings trigger button. */
-  hideTrigger?: boolean;
-}
 
 interface SectionItem {
   id: Section;
@@ -304,70 +295,6 @@ export function SettingsView({
           )}
         </Suspense>
       </div>
-    </>
-  );
-}
-
-export default function JeffSettings({ user, projectRoot, projectId, hideTrigger = false }: Props) {
-  const [open, setOpen] = useState(false);
-  const [section, setSection] = useState<Section>("general");
-  useEffect(() => {
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ section?: Section }>).detail;
-      if (detail?.section && sections.some((item) => item.id === detail.section)) {
-        setSection(detail.section);
-      }
-      setOpen(true);
-    };
-    const close = () => setOpen(false);
-    window.addEventListener("jeff:open-settings", handler);
-    window.addEventListener("jeff:close-settings", close);
-    return () => {
-      window.removeEventListener("jeff:open-settings", handler);
-      window.removeEventListener("jeff:close-settings", close);
-    };
-  }, []);
-
-  return (
-    <>
-      {hideTrigger ? null : (
-        <button
-          type="button"
-          aria-label="Abrir configurações"
-          title="Abrir configurações"
-          onClick={() => { setSection("general"); setOpen(true); }}
-          className="jeff-settings-trigger text-foreground-icon-secondary hover:text-foreground-icon-primary"
-        >
-          <span
-            className="jeff-settings-trigger__mark"
-            style={{
-              WebkitMaskImage: `url("${import.meta.env.BASE_URL}brand/jeff-mark-eyeless.png?v=5")`,
-              maskImage: `url("${import.meta.env.BASE_URL}brand/jeff-mark-eyeless.png?v=5")`,
-            }}
-            aria-hidden="true"
-          />
-        </button>
-      )}
-
-      <Modal
-        isOpen={open}
-        onClose={() => setOpen(false)}
-        label="Configurações"
-        size="full"
-        className="jeff-settings-dialog"
-      >
-        <div className="settings settings--dialog">
-          <SettingsView
-            user={user}
-            projectRoot={projectRoot}
-            projectId={projectId}
-            section={section}
-            onSection={setSection}
-            onClose={() => setOpen(false)}
-            compact={section === "teams"}
-          />
-        </div>
-      </Modal>
     </>
   );
 }

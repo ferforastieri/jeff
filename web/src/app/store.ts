@@ -50,7 +50,7 @@ export interface AiMessage {
 
 export interface AppNotification {
   id: string;
-  kind: "ai" | "system" | "push" | "aviso";
+  kind: "ai" | "system" | "push" | "aviso" | "room";
   title: string;
   body: string;
   createdAt: number;
@@ -189,6 +189,8 @@ interface AppState {
   markNotificationRead: (id: string) => void;
   markProjectNotificationsRead: (projectId: string) => void;
   markChatNotificationsRead: (chatId: string) => void;
+  markRoomNotificationsRead: (roomId: string) => void;
+  markSystemNotificationsRead: () => void;
   markAllNotificationsRead: () => void;
   clearNotifications: () => void;
 }
@@ -430,6 +432,26 @@ export const useApp = create<AppState>((set, get) => ({
         return notification;
       });
       if (!changed) return state;
+      persistNotifications(next);
+      return { notifications: next };
+    });
+  },
+  markRoomNotificationsRead: (roomId) => {
+    void api.markNotificationsRead({ roomId }).catch(() => undefined);
+    set((state) => {
+      const next = state.notifications.map((notification) =>
+        notification.roomId === roomId ? { ...notification, read: true } : notification,
+      );
+      persistNotifications(next);
+      return { notifications: next };
+    });
+  },
+  markSystemNotificationsRead: () => {
+    void api.markNotificationsRead({ withoutRoom: true }).catch(() => undefined);
+    set((state) => {
+      const next = state.notifications.map((notification) =>
+        notification.roomId ? notification : { ...notification, read: true },
+      );
       persistNotifications(next);
       return { notifications: next };
     });

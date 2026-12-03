@@ -244,15 +244,89 @@ impl Store {
         Ok(())
     }
 
+    /// Removes a member and every row that would otherwise keep the account
+    /// alive through a foreign key. Agent runs/messages and the member's room
+    /// messages are deleted first; the user delete then cascades the rest.
     pub async fn delete_user(&self, id: i64) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+        let session_ids = "SELECT id FROM agent_sessions WHERE user_id = $1";
+        let run_ids = format!("SELECT id FROM agent_runs WHERE session_id IN ({session_ids})");
+        sqlx::query(&format!(
+            "UPDATE agent_runs SET parent_id = NULL WHERE session_id IN ({session_ids})"
+        ))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        for table in [
+            "agent_run_recoveries",
+            "agent_tool_calls",
+            "agent_model_calls",
+            "agent_artifacts",
+        ] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE run_id IN ({run_ids})"))
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        for table in ["agent_messages", "agent_events"] {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE session_id IN ({session_ids})"
+            ))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        for table in ["agent_checkpoints", "agent_session_state"] {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE session_id IN ({session_ids})"
+            ))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query(&format!(
+            "DELETE FROM agent_runs WHERE session_id IN ({session_ids})"
+        ))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM agent_sessions WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM agent_profiles WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        for table in [
+            "agent_memories",
+            "agent_memory_store",
+            "agent_memory_selections",
+        ] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1"))
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        sqlx::query(
+            "DELETE FROM room_messages WHERE author_id IN (SELECT id FROM principals WHERE user_id = $1)",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM principals WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         let affected = sqlx::query("DELETE FROM users WHERE id = $1")
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?
             .rows_affected();
         if affected == 0 {
             return Err(AppError::NotFound);
         }
+        tx.commit().await?;
         Ok(())
     }
 

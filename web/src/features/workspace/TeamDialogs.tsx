@@ -23,6 +23,7 @@ import { ProfileAvatarDialog } from "../onboarding/ProfileAvatarDialog";
 import { ProfilePhotoDialog } from "../onboarding/ProfilePhotoDialog";
 import type { PersonRecipe } from "faang-ui";
 import { isBotAvatar, type BotAvatar as BotAvatarName } from "../agents/avatars";
+import { useConfirm } from "../../shared/ui/confirm";
 
 /** The invite that makes a person's account, with the cargo and how long it works. */
 export function InviteUserDialog({
@@ -181,6 +182,7 @@ export function EditPersonDialog({
   const [savingProfile, setSavingProfile] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const confirm = useConfirm();
 
   useEffect(() => {
     if (!user) return;
@@ -259,7 +261,13 @@ export function EditPersonDialog({
 
   async function remove() {
     if (!user) return;
-    if (!window.confirm(`Remover ${user.displayName || user.username} do workspace?`)) return;
+    const ok = await confirm({
+      title: `Remover ${user.displayName || user.username}?`,
+      message: "A conta sai do workspace e perde o acesso.",
+      confirmLabel: "Remover",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy("remove");
     setError("");
     try {
@@ -409,7 +417,6 @@ export function EditAgentDialog({
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState<BotAvatarName>("jeff-logo");
   const [color, setColor] = useState("#5AA8FF");
-  const [title, setTitle] = useState("");
   const [persona, setPersona] = useState("");
   const [engine, setEngine] = useState("opencode");
   const [model, setModel] = useState("");
@@ -426,7 +433,6 @@ export function EditAgentDialog({
     const look = (agent.avatar ?? {}) as { kind?: string; avatar?: string; color?: string };
     setAvatar(look.kind === "agent" && isBotAvatar(look.avatar) ? look.avatar : "jeff-logo");
     setColor(look.kind === "agent" && look.color ? look.color : "#5AA8FF");
-    setTitle(agent.bot?.title ?? "");
     setPersona(agent.bot?.persona ?? "");
     setEngine(agent.bot?.engine || "opencode");
     setModel(agent.bot?.model ?? "");
@@ -473,7 +479,6 @@ export function EditAgentDialog({
     try {
       const updated = await roomsApi.updateBot(agent.id, {
         name: name.trim(),
-        title: title.trim(),
         persona: persona.trim(),
         engine,
         model: model.trim(),
@@ -506,7 +511,7 @@ export function EditAgentDialog({
         if (!open) onClose();
       }}
       title="Editar agente"
-      description="Nome, papel, instruções e onde ele trabalha."
+      description="Nome, aparência, instruções e onde ele trabalha."
       closeLabel="Fechar"
       width={560}
     >
@@ -524,9 +529,6 @@ export function EditAgentDialog({
             onColorChange={setColor}
           />
         </section>
-        <Field label="O que ele faz">
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} />
-        </Field>
         <Field label="Instruções">
           <Textarea value={persona} onChange={(event) => setPersona(event.target.value)} rows={4} />
         </Field>

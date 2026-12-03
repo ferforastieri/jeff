@@ -27,7 +27,16 @@ fn principal_from_row(row: &sqlx::sqlite::SqliteRow) -> AppResult<Principal> {
         name: row.try_get("name")?,
         handle: row.try_get("handle")?,
         avatar: serde_json::from_str(&avatar).unwrap_or_else(|_| json!({})),
-        bot: bot.and_then(|raw| serde_json::from_str(&raw).ok()),
+        bot: bot
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .map(|mut value| {
+                // `title` is no longer an agent field; drop the legacy value
+                // from stored configs instead of exposing it again.
+                if let Some(object) = value.as_object_mut() {
+                    object.remove("title");
+                }
+                value
+            }),
         created_at: row.try_get("created_at")?,
     })
 }
@@ -177,7 +186,6 @@ impl Store {
             engine: input.engine,
             model: input.model,
             effort: input.effort,
-            title: input.title,
             persona: input.persona,
             folders: Vec::new(),
             proxy: input.proxy,
@@ -253,7 +261,6 @@ impl Store {
         config.engine = input.engine;
         config.model = input.model;
         config.effort = input.effort;
-        config.title = input.title;
         config.persona = input.persona;
         if !input.proxy.trim().is_empty() {
             config.proxy = input.proxy;
@@ -311,9 +318,15 @@ impl Store {
         let id = crate::crypto::new_id();
         let now = now_ms();
         let mut tx = self.pool.begin().await?;
+        let position: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM rooms WHERE project_id = $1",
+        )
+        .bind(project_id)
+        .fetch_one(&mut *tx)
+        .await?;
         sqlx::query(
-            "INSERT INTO rooms(id,project_id,kind,name,title,instructions,lead_id,isolated,archived,category_id,visibility,icon,repos,created_at,updated_at)
-             VALUES($1, $2, 'room', $3, $4, $5, $6, 0, 0, $7, $8, $9, $10, $11, $12)",
+            "INSERT INTO rooms(id,project_id,kind,name,title,instructions,lead_id,isolated,archived,category_id,visibility,icon,repos,position,created_at,updated_at)
+             VALUES($1, $2, 'room', $3, $4, $5, $6, 0, 0, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(&id)
         .bind(project_id)
@@ -325,6 +338,7 @@ impl Store {
         .bind(if input.visibility == "public" { "public" } else { "private" })
         .bind(&icon)
         .bind(serde_json::to_string(&input.repos)?)
+        .bind(position)
         .bind(now)
         .bind(now)
         .execute(&mut *tx)
@@ -419,8 +433,8 @@ impl Store {
 
     pub async fn list_rooms(&self, project_id: &str) -> AppResult<Vec<Room>> {
         let rows = sqlx::query(
-            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,created_at,updated_at
-             FROM rooms WHERE project_id = $1 AND archived = 0 ORDER BY updated_at DESC",
+            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,position,created_at,updated_at
+             FROM rooms WHERE project_id = $1 AND archived = 0 ORDER BY position, updated_at DESC",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -448,6 +462,7 @@ impl Store {
             archived: row.try_get::<i64, _>("archived")? != 0,
             created_at: row.try_get("created_at")?,
             updated_at: row.try_get("updated_at")?,
+            position: row.try_get("position").unwrap_or(0),
             members: Vec::new(),
             repos: serde_json::from_str(&repos).unwrap_or_default(),
             category_id: row.try_get("category_id").unwrap_or_default(),
@@ -589,7 +604,7 @@ impl Store {
 
     pub async fn room(&self, project_id: &str, room_id: &str) -> AppResult<Room> {
         let row = sqlx::query(
-            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,created_at,updated_at
+            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,position,created_at,updated_at
              FROM rooms WHERE id = $1 AND project_id = $2",
         )
         .bind(room_id)
@@ -606,7 +621,7 @@ impl Store {
     /// project check the HTTP route already did.
     pub async fn room_by_id(&self, room_id: &str) -> AppResult<Room> {
         let row = sqlx::query(
-            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,created_at,updated_at
+            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,position,created_at,updated_at
              FROM rooms WHERE id = $1",
         )
         .bind(room_id)
@@ -836,6 +851,54 @@ impl Store {
         if affected == 0 {
             return Err(AppError::NotFound);
         }
+        Ok(())
+    }
+
+    /// Persists the sidebar order. The list is the whole category list in the
+    /// order the sidebar shows it; positions are rewritten as 0..n.
+    pub async fn reorder_channel_categories(&self, ids: &[String]) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+        let now = now_ms();
+        for (position, id) in ids.iter().enumerate() {
+            let affected = sqlx::query(
+                "UPDATE channel_categories SET position = $1, updated_at = $2 WHERE id = $3",
+            )
+            .bind(position as i64)
+            .bind(now)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            if affected == 0 {
+                return Err(AppError::NotFound);
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Rewrites the channel order for one project. Only `room` rows move;
+    /// DMs are not part of the sidebar's channel list.
+    pub async fn reorder_rooms(&self, project_id: &str, ids: &[String]) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+        let now = now_ms();
+        for (position, id) in ids.iter().enumerate() {
+            let affected = sqlx::query(
+                "UPDATE rooms SET position = $1, updated_at = $2
+                 WHERE id = $3 AND project_id = $4 AND kind = 'room'",
+            )
+            .bind(position as i64)
+            .bind(now)
+            .bind(id)
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            if affected == 0 {
+                return Err(AppError::NotFound);
+            }
+        }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -1538,7 +1601,6 @@ mod tests {
         CreateBotInput {
             name: name.into(),
             handle: name.to_ascii_lowercase(),
-            title: String::new(),
             persona: String::new(),
             engine: "claude".into(),
             model: String::new(),

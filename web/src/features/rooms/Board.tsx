@@ -5,6 +5,7 @@ import {
   useState,
   type DragEvent,
 } from "react";
+import { useConfirm } from "../../shared/ui/confirm";
 import {
   Avatar,
   Button,
@@ -108,6 +109,7 @@ interface Props {
  * cards raised on it. Cards move between columns by drag or by their dialog.
  */
 export default function Board({ project, people, onOpenRoom }: Props) {
+  const confirm = useConfirm();
   const [cards, setCards] = useState<Card[]>([]);
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
@@ -276,7 +278,13 @@ export default function Board({ project, people, onOpenRoom }: Props) {
   }
 
   async function remove(card: Card) {
-    if (!window.confirm(`Apagar “${card.title}”?`)) return;
+    const ok = await confirm({
+      title: `Apagar “${card.title}”?`,
+      message: "O card sai do quadro.",
+      confirmLabel: "Apagar",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setFormError("");
     try {

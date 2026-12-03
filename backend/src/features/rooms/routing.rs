@@ -52,7 +52,6 @@ pub async fn route(
             json!({
                 "handle": bot.handle,
                 "nome": bot.name,
-                "titulo": config.title,
                 "persona": config.persona.chars().take(PERSONA).collect::<String>(),
             })
         })

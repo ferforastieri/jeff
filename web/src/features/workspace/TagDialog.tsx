@@ -11,6 +11,7 @@ import {
 import { tagsApi, type ChannelCategory, type Room, type Tag } from "../rooms/api";
 import ChannelAccessPicker from "./ChannelAccessPicker";
 import TagIconPicker from "./TagIconPicker";
+import { useConfirm } from "../../shared/ui/confirm";
 
 interface Props {
   tag: Tag | null;
@@ -22,6 +23,7 @@ interface Props {
 
 /** A tag is a named set of channels; every person with it sees that set. */
 export default function TagDialog({ tag, channels, categories, onClose, onSaved }: Props) {
+  const confirm = useConfirm();
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("");
   const [allChannels, setAllChannels] = useState(false);
@@ -71,7 +73,13 @@ export default function TagDialog({ tag, channels, categories, onClose, onSaved 
 
   async function remove() {
     if (!tag) return;
-    if (!window.confirm(`Excluir a tag ${tag.name}? Os membros com ela perdem esses canais.`)) return;
+    const ok = await confirm({
+      title: `Excluir a tag ${tag.name}?`,
+      message: "Os membros com ela perdem esses canais.",
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {

@@ -66,7 +66,6 @@ async fn room_message_reaches_the_queue_and_reports_a_failure() {
         .json(&serde_json::json!({
             "name": "Ana",
             "handle": "ana",
-            "title": "revisora",
             "persona": "Revise mudanças.",
             "engine": "grok",
             "model": "",

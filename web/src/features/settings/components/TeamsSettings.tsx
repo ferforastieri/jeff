@@ -10,6 +10,7 @@ import TagDialog from "../../workspace/TagDialog";
 import { TagGlyph, TagIconMark } from "../../workspace/WorkspaceGlyph";
 import { useAI } from "../../providers/store";
 import { PresenceLine } from "../../../shared/ui/PresenceLine";
+import { useConfirm } from "../../../shared/ui/confirm";
 import type { MemberStatus } from "../../../shared/ui/presence";
 
 interface Props {
@@ -24,6 +25,7 @@ interface Props {
 export default function TeamsSettings({ workspaceName, agents, userStatus = "online", onCreateAgent, onTeamChanged }: Props) {
   const me = useApp((state) => state.user);
   const notify = useApp((state) => state.notify);
+  const confirm = useConfirm();
   const models = useAI((state) => state.models);
   const loadModels = useAI((state) => state.loadModels);
   const isAdmin = me?.role === "admin";
@@ -75,7 +77,13 @@ export default function TeamsSettings({ workspaceName, agents, userStatus = "onl
   }, [loadModels]);
 
   async function removeBot(bot: Principal) {
-    if (!window.confirm(`Remover ${bot.name} da equipe? As mensagens dele nos canais também saem.`)) return;
+    const ok = await confirm({
+      title: `Remover ${bot.name}?`,
+      message: "As mensagens dele nos canais também saem.",
+      confirmLabel: "Remover",
+      danger: true,
+    });
+    if (!ok) return;
     setError("");
     try {
       await roomsApi.deleteBot(bot.id);
@@ -89,7 +97,13 @@ export default function TeamsSettings({ workspaceName, agents, userStatus = "onl
   }
 
   async function revokeInvite(invite: Invite) {
-    if (!window.confirm("Revogar este convite? O link deixa de funcionar.")) return;
+    const ok = await confirm({
+      title: "Revogar convite?",
+      message: "O link deixa de funcionar.",
+      confirmLabel: "Revogar",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.revokeInvite(invite.id);
       await load();
@@ -191,7 +205,6 @@ export default function TeamsSettings({ workspaceName, agents, userStatus = "onl
                     })}
                   </span>
                 </span>
-                <span>{bot.bot?.title || "agente"}</span>
               </span>
               {isAdmin ? (
                 <Button

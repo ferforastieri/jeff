@@ -338,4 +338,128 @@ async fn members_and_channel_visibility() {
     let rooms = rooms["rooms"].as_array().cloned().unwrap_or_default();
     assert!(rooms.iter().any(|room| room["name"] == "Geral"));
     assert!(rooms.iter().any(|room| room["kind"] == "dm"));
+
+    // A member who already posted in a channel can still be removed cleanly.
+    let sent = member
+        .post(format!("{base}/api/channels/{channel_id}/messages"))
+        .header("X-Jeff-CSRF", accepted["csrfToken"].as_str().unwrap_or(""))
+        .json(&serde_json::json!({"text": "mensagem da Ana"}))
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        sent.status().is_success(),
+        "member message failed: {}",
+        sent.status()
+    );
+    let member_id = accepted["user"]["id"].as_i64().unwrap();
+    let removed = admin
+        .delete(format!("{base}/api/team/{member_id}"))
+        .header("X-Jeff-CSRF", &csrf)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        removed.status(),
+        200,
+        "{}",
+        removed.text().await.unwrap_or_default()
+    );
+    let gone = member
+        .get(format!("{base}/api/onboarding"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(gone.status(), 401);
+
+    // Channels and categories keep the order the sidebar sends.
+    let second: Value = admin
+        .post(format!("{base}/api/channels"))
+        .header("X-Jeff-CSRF", &csrf)
+        .json(&serde_json::json!({"name":"Ordem"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let second_id = second["id"].as_str().unwrap();
+    let reordered = admin
+        .put(format!("{base}/api/channels/order"))
+        .header("X-Jeff-CSRF", &csrf)
+        .json(&serde_json::json!({"ids":[second_id, channel_id]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reordered.status(), 200);
+    let rooms: Value = admin
+        .get(format!("{base}/api/channels"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let position = |name: &str| {
+        rooms["rooms"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|room| room["name"] == name)
+            .and_then(|room| room["position"].as_i64())
+            .unwrap()
+    };
+    assert!(position("Ordem") < position("Vendas"));
+
+    let first_category: Value = admin
+        .post(format!("{base}/api/channel-categories"))
+        .header("X-Jeff-CSRF", &csrf)
+        .json(&serde_json::json!({"name":"Primeira"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let second_category: Value = admin
+        .post(format!("{base}/api/channel-categories"))
+        .header("X-Jeff-CSRF", &csrf)
+        .json(&serde_json::json!({"name":"Segunda"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let reordered = admin
+        .put(format!("{base}/api/channel-categories/order"))
+        .header("X-Jeff-CSRF", &csrf)
+        .json(&serde_json::json!({
+            "ids":[
+                second_category["id"].as_str().unwrap(),
+                first_category["id"].as_str().unwrap()
+            ]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reordered.status(), 200);
+    let categories: Value = admin
+        .get(format!("{base}/api/channel-categories"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let category_position = |name: &str| {
+        categories["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|category| category["name"] == name)
+            .and_then(|category| category["position"].as_i64())
+            .unwrap()
+    };
+    assert!(category_position("Segunda") < category_position("Primeira"));
 }

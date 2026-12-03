@@ -14,7 +14,7 @@ type Tab = (typeof TABS)[number];
 
 type Form = CreateBotBody & { id?: string };
 
-const emptyForm: Form = { name: "", title: "", persona: "", engine: "opencode", model: "", effort: "", proxy: "" };
+const emptyForm: Form = { name: "", persona: "", engine: "opencode", model: "", effort: "", proxy: "" };
 
 /** One place to inspect and edit what each Jeff knows, owns and can do. */
 export default function BotConsole({ projectId, bots = [] }: { projectId?: string; bots?: Principal[] }) {
@@ -69,7 +69,6 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
     setForm({
       id: bot.id,
       name: bot.name,
-      title: (bot.bot as Record<string, unknown> | null)?.title as string ?? "",
       persona: bot.bot?.persona ?? "",
       engine: bot.bot?.engine ?? "opencode",
       model: bot.bot?.model ?? "",
@@ -88,7 +87,6 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
     try {
       const body: CreateBotBody = {
         name: form.name.trim(),
-        title: form.title?.trim() ?? "",
         persona: form.persona?.trim() ?? "",
         engine: form.engine || "opencode",
         model: form.model?.trim() ?? "",
@@ -148,7 +146,6 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
             bot ? (
               <div className="bot-console__profile">
                 <h3>{bot.name}</h3>
-                <p>{(bot.bot as Record<string, unknown> | null)?.title as string || "Jeff do workspace"}</p>
                 <p>Harness: {bot.bot?.engine || "—"} · Modelo: {bot.bot?.model || "—"}</p>
                 <p className="bot-console__persona">{bot.bot?.persona || "Sem instruções extras."}</p>
               </div>
@@ -192,10 +189,6 @@ export default function BotConsole({ projectId, bots = [] }: { projectId?: strin
             <label className="bot-console__field">
               <span>Nome</span>
               <Input value={form.name} onChange={(value) => setForm({ ...form, name: value })} placeholder="Ex.: Revisor" autoFocus />
-            </label>
-            <label className="bot-console__field">
-              <span>Título</span>
-              <Input value={form.title ?? ""} onChange={(value) => setForm({ ...form, title: value })} placeholder="Ex.: revisa código e PRs" />
             </label>
             <label className="bot-console__field">
               <span>Harness</span>

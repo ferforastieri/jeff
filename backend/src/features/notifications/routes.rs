@@ -20,6 +20,10 @@ pub(super) struct MarkNotificationsRequest {
     #[serde(default)]
     project_id: String,
     #[serde(default)]
+    room_id: String,
+    #[serde(default)]
+    without_room: bool,
+    #[serde(default)]
     all: bool,
 }
 
@@ -40,6 +44,16 @@ pub(super) async fn mark_notifications_read(
         state
             .store
             .mark_project_notifications_read(user, input.project_id.trim())
+            .await?;
+    } else if !input.room_id.trim().is_empty() {
+        state
+            .store
+            .mark_room_notifications_read(user, input.room_id.trim())
+            .await?;
+    } else if input.without_room {
+        state
+            .store
+            .mark_notifications_without_room_read(user)
             .await?;
     } else if !input.ids.is_empty() {
         state

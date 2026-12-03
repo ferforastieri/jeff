@@ -231,13 +231,13 @@ export default function WorkspaceSearch({
     const agentEntries: SearchEntry[] = bots
       .filter((bot) => {
         if (!needle) return false;
-        return [bot.name, bot.handle, bot.bot?.title].filter(Boolean).join(" ").toLowerCase().includes(needle);
+        return bot.name.toLowerCase().includes(needle);
       })
       .slice(0, 4)
       .map((bot) =>
         entry(`a:${bot.id}`, "Agentes", highlighted(bot.name, term), () => onOpenAgent(bot), {
           face: <BotAvatar bot={{ name: bot.name, color: "#5AA8FF", avatar: "jeff-logo" }} size={20} look={false} />,
-          meta: bot.bot?.title || "Agente",
+          meta: "Agente",
         }),
       );
 
@@ -251,7 +251,7 @@ export default function WorkspaceSearch({
             room.members.some((member) => member.id === person.id) &&
             room.members.some((member) => member.id === me?.id),
         );
-        return dm && [person.name, person.handle].join(" ").toLowerCase().includes(needle);
+        return dm && person.name.toLowerCase().includes(needle);
       })
       .slice(0, 4)
       .map((person) => {
@@ -294,48 +294,100 @@ export default function WorkspaceSearch({
 
   const empty = !short && !loading && results && flat.length === 0;
 
+  function close() {
+    setOpen(false);
+    setQuery("");
+    setResults(null);
+  }
+
+  const searchField = (
+    <SearchField
+      ref={input}
+      value={query}
+      onChange={(event) => {
+        setQuery(event.target.value);
+        setOpen(true);
+      }}
+      onFocus={() => setOpen(true)}
+      onClear={() => {
+        setQuery("");
+        setResults(null);
+        input.current?.focus();
+      }}
+      clearLabel="Limpar busca"
+      placeholder="Buscar no workspace…"
+      aria-label="Buscar no workspace"
+      shortcut={
+        <span className="ws-kbd">
+          <Kbd>Ctrl</Kbd>
+          <Kbd>K</Kbd>
+        </span>
+      }
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+          return;
+        }
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          setActive((index) => (flat.length === 0 ? 0 : (index + 1) % flat.length));
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          setActive((index) => (flat.length === 0 ? 0 : (index - 1 + flat.length) % flat.length));
+        } else if (event.key === "Enter" && flat[active]) {
+          event.preventDefault();
+          run(flat[active] as SearchEntry);
+        }
+      }}
+    />
+  );
+
+  const resultsBody = (
+    <>
+      {error ? <p className="ws-search-panel__error">{error}</p> : null}
+      {short ? (
+        <p className="ws-search-panel__hintbody">
+          Digite ao menos 2 letras para buscar canais, mensagens, tarefas, agentes e membros.
+        </p>
+      ) : null}
+      <div className="ws-search-panel__body">
+        {groups.map((group) => (
+          <section className="ws-search-group" key={group.label}>
+            <h3>{group.label}</h3>
+            {group.entries.map((item) => {
+              const index = flat.findIndex((value) => value.key === item.key);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className="ws-search-result"
+                  data-active={index === active || undefined}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => run(item)}
+                >
+                  <span className="ws-search-result__lead">
+                    {item.face ?? (item.icon ? <Icon name={item.icon} size={16} /> : null)}
+                  </span>
+                  <span className="ws-search-result__copy">
+                    <span className="ws-search-result__label">{item.label}</span>
+                    {item.meta ? <span className="ws-search-result__meta">{item.meta}</span> : null}
+                    {item.snippet ? <span className="ws-search-result__snippet">{item.snippet}</span> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        ))}
+        {empty ? <p className="ws-search-panel__empty">Nada encontrado para “{term}”.</p> : null}
+      </div>
+    </>
+  );
+
   return (
     <div className="ws-search-box" ref={box}>
-      <SearchField
-        ref={input}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onClear={() => {
-          setQuery("");
-          setResults(null);
-          input.current?.focus();
-        }}
-        clearLabel="Limpar busca"
-        placeholder="Buscar…"
-        aria-label="Buscar no workspace"
-        shortcut={
-          <span className="ws-kbd">
-            <Kbd>Ctrl</Kbd>
-            <Kbd>K</Kbd>
-          </span>
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            setOpen(false);
-            return;
-          }
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setActive((index) => (flat.length === 0 ? 0 : (index + 1) % flat.length));
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            setActive((index) => (flat.length === 0 ? 0 : (index - 1 + flat.length) % flat.length));
-          } else if (event.key === "Enter" && flat[active]) {
-            event.preventDefault();
-            run(flat[active] as SearchEntry);
-          }
-        }}
-      />
+      {searchField}
       {open ? (
         <div className="ws-search-panel" role="dialog" aria-label="Resultados da busca">
           <header className="ws-search-panel__head">
@@ -349,46 +401,10 @@ export default function WorkspaceSearch({
               iconOnly
               icon="close"
               aria-label="Fechar busca"
-              onClick={() => setOpen(false)}
+              onClick={close}
             />
           </header>
-          {error ? <p className="ws-search-panel__error">{error}</p> : null}
-          {short ? (
-            <p className="ws-search-panel__hintbody">
-              Digite ao menos 2 letras para buscar canais, mensagens, tarefas, agentes e membros.
-            </p>
-          ) : null}
-          <div className="ws-search-panel__body">
-            {groups.map((group) => (
-              <section className="ws-search-group" key={group.label}>
-                <h3>{group.label}</h3>
-                {group.entries.map((item) => {
-                  const index = flat.findIndex((value) => value.key === item.key);
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className="ws-search-result"
-                      data-active={index === active || undefined}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onMouseEnter={() => setActive(index)}
-                      onClick={() => run(item)}
-                    >
-                      <span className="ws-search-result__lead">
-                        {item.face ?? (item.icon ? <Icon name={item.icon} size={16} /> : null)}
-                      </span>
-                      <span className="ws-search-result__copy">
-                        <span className="ws-search-result__label">{item.label}</span>
-                        {item.meta ? <span className="ws-search-result__meta">{item.meta}</span> : null}
-                        {item.snippet ? <span className="ws-search-result__snippet">{item.snippet}</span> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </section>
-            ))}
-            {empty ? <p className="ws-search-panel__empty">Nada encontrado para “{term}”.</p> : null}
-          </div>
+          {resultsBody}
         </div>
       ) : null}
     </div>

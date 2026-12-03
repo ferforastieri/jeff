@@ -709,14 +709,8 @@ fn system_prompt(
 ) -> String {
     let mut text = String::new();
     text.push_str(&format!(
-        "Você é {} (@{}), {}.\n",
-        principal.name,
-        principal.handle,
-        if config.title.trim().is_empty() {
-            "um membro bot da sala"
-        } else {
-            config.title.trim()
-        }
+        "Você é {} (@{}), um membro bot da sala.\n",
+        principal.name, principal.handle
     ));
     if !config.persona.trim().is_empty() {
         text.push('\n');

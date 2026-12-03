@@ -485,7 +485,7 @@ export const api = {
   /** Notifications persisted on the server, shared by every client. */
   async notifications(): Promise<Array<{
     id: string;
-    kind: "ai" | "system";
+    kind: "ai" | "system" | "room";
     title: string;
     body: string;
     createdAt: number;
@@ -498,11 +498,12 @@ export const api = {
     botId?: string;
     botName?: string;
     botRole?: string;
+    roomId?: string;
   }>> {
     return request("/notifications");
   },
 
-  async markNotificationsRead(input: { ids?: string[]; chatId?: string; projectId?: string; all?: boolean }): Promise<void> {
+  async markNotificationsRead(input: { ids?: string[]; chatId?: string; projectId?: string; roomId?: string; withoutRoom?: boolean; all?: boolean }): Promise<void> {
     await request("/notifications/read", { method: "POST", ...json(input) });
   },
 

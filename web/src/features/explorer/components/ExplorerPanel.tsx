@@ -11,6 +11,7 @@ import ModifiedFiles from "./ModifiedFiles";
 import FileIcon from "./FileIcon";
 import { basename, dirname } from "../../../shared/lib";
 import { useConfirm } from "../../../shared/ui/confirm";
+import { usePrompt } from "../../../shared/ui/prompt";
 import SidebarHeader from "../../../app/components/SidebarHeader";
 import { ProgressBar } from "@jeff/ui/app";
 import { Accordion, AccordionItem } from "@jeff/ui/app";
@@ -127,6 +128,7 @@ export default function ExplorerPanel({
   const notify = useApp((state) => state.notify);
   const setTerminalOpen = useApp((state) => state.setTerminalOpen);
   const confirm = useConfirm();
+  const prompt = usePrompt();
   const [rootOpen, setRootOpen] = useState(true);
   const [contextMenu, setContextMenu] = useState<ContextTarget | null>(null);
   const [selected, setSelected] = useState<FileEntry | null>(null);
@@ -171,7 +173,7 @@ export default function ExplorerPanel({
   }
 
   async function newFile(target = selected) {
-    const name = window.prompt("Nome do arquivo");
+    const name = await prompt({ title: "Novo arquivo", label: "Nome do arquivo", placeholder: "arquivo.ts", confirmLabel: "Criar" });
     if (!name?.trim()) return;
     try {
       const path = joinPath(targetDirectory(target), name.trim());
@@ -184,7 +186,7 @@ export default function ExplorerPanel({
   }
 
   async function newFolder(target = selected) {
-    const name = window.prompt("Nome da pasta");
+    const name = await prompt({ title: "Nova pasta", label: "Nome da pasta", placeholder: "pasta", confirmLabel: "Criar" });
     if (!name?.trim()) return;
     try {
       const path = joinPath(targetDirectory(target), name.trim());
@@ -341,7 +343,7 @@ export default function ExplorerPanel({
   }
 
   async function findInFolder(entry: FileEntry) {
-    const query = window.prompt(`Buscar em ${entry.path}`);
+    const query = await prompt({ title: `Buscar em ${entry.path}`, label: "Busca", placeholder: "texto", confirmLabel: "Buscar" });
     if (!query?.trim()) return;
     setSearchDialog({ title: `Busca em ${entry.path}`, results: null, error: "" });
     try {
@@ -385,7 +387,13 @@ export default function ExplorerPanel({
   }
 
   async function removeWorkspaceFolder(entry: FileEntry) {
-    if (!window.confirm(`Remover ${entry.name} dos workspaces?`)) return;
+    const ok = await confirm({
+      title: `Remover ${entry.name} dos workspaces?`,
+      message: "O diretório deixa de aparecer no explorador.",
+      confirmLabel: "Remover",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.removeWorkspaceRoot(absolutePath(entry));
       notify("success", `${entry.name} removido dos workspaces.`);

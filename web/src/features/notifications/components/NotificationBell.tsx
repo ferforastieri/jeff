@@ -9,6 +9,10 @@ import JeffBell from "../../../shared/ui/JeffBell";
 
 interface Props {
   className?: string;
+  /** Shows only the replies of this channel; without it, only notices outside rooms. */
+  roomId?: string;
+  /** A channel shows its bell only when there is something to read. */
+  hideWhenEmpty?: boolean;
   /** Where a row goes in the shell that owns it (Slack rooms, dev conversations). */
   onOpenNotification?: (notification: AppNotification) => void;
 }
@@ -17,18 +21,28 @@ interface Props {
  * The bell of a sidebar: the inbox as an animated popover, with the sound
  * configuration behind its gear instead of in Configurações.
  */
-export default function NotificationBell({ className, onOpenNotification }: Props) {
+export default function NotificationBell({
+  className,
+  roomId,
+  hideWhenEmpty = false,
+  onOpenNotification,
+}: Props) {
   const notifications = useApp((state) => state.notifications);
   const hydrate = useApp((state) => state.hydrateNotifications);
   const markRead = useApp((state) => state.markNotificationRead);
-  const markAll = useApp((state) => state.markAllNotificationsRead);
+  const markRoom = useApp((state) => state.markRoomNotificationsRead);
+  const markSystem = useApp((state) => state.markSystemNotificationsRead);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"list" | "sound">("list");
 
-  const unread = notifications.filter((notification) => !notification.read).length;
+  const scoped = useMemo(
+    () => notifications.filter((notification) => (roomId ? notification.roomId === roomId : !notification.roomId)),
+    [notifications, roomId],
+  );
+  const unread = scoped.filter((notification) => !notification.read).length;
   const sorted = useMemo(
-    () => [...notifications].sort((a, b) => b.createdAt - a.createdAt).slice(0, 20),
-    [notifications],
+    () => [...scoped].sort((a, b) => b.createdAt - a.createdAt).slice(0, 20),
+    [scoped],
   );
 
   // The Slack shell has no notification stream of its own; either way, opening
@@ -48,8 +62,12 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
   }, [open, hydrate]);
 
   function show(next: boolean) {
-    // Opening the inbox reads everything: no "mark all" button is needed.
-    if (next) markAll();
+    // Opening the inbox reads its scope: the channel's replies or the system
+    // notices. Channel replies are never cleared by the system bell.
+    if (next) {
+      if (roomId) markRoom(roomId);
+      else markSystem();
+    }
     setOpen(next);
     if (!next) setView("list");
   }
@@ -89,12 +107,15 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
     }
   }
 
+  if (hideWhenEmpty && unread === 0 && !open) return null;
+
+  const label = roomId ? "Respostas do canal" : "Notificações do sistema";
   const trigger = (
     <button
       type="button"
       className={cx("notification-bell", open && "is-open", className)}
-      aria-label={unread > 0 ? `Notificações, ${unread} não lidas` : "Notificações"}
-      title="Notificações"
+      aria-label={unread > 0 ? `${label}, ${unread} não lidas` : label}
+      title={label}
     >
       <JeffBell className="notification-bell__icon" />
       {unread > 0 ? (
@@ -108,15 +129,21 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
   return (
     <Popover
       trigger={trigger}
-      label="Notificações"
-      side="top"
+      label={label}
+      side={roomId ? "bottom" : "top"}
       align="end"
       open={open}
       onOpenChange={show}
       className="notification-menu"
     >
       <header className="notification-menu__head">
-        <strong>{view === "sound" ? "Som das notificações" : "Notificações"}</strong>
+        <strong>
+          {view === "sound"
+            ? "Som das notificações"
+            : roomId
+              ? "Respostas do canal"
+              : "Notificações do sistema"}
+        </strong>
         {view === "list" && unread > 0 ? (
           <span className="notification-menu__count" aria-label={`${unread} não lidas`}>
             {unread > 99 ? "99+" : unread}
@@ -138,11 +165,11 @@ export default function NotificationBell({ className, onOpenNotification }: Prop
       ) : sorted.length === 0 ? (
         <div className="notification-menu__empty">
           <JeffBell className="notification-menu__empty-icon" />
-          <span>Tudo em dia.</span>
+          <span>{roomId ? "Nenhuma resposta pendente." : "Tudo em dia."}</span>
         </div>
       ) : (
         <>
-          <ul className="notification-menu__list" aria-label="Notificações">
+          <ul className="notification-menu__list" aria-label={label}>
             {sorted.map((notification) => (
               <li key={notification.id}>
                 <button

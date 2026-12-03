@@ -24,7 +24,7 @@ export default function AgentComposerControls({ agent, models, onUpdated, onConn
     id: agent.id,
     name: agent.name,
     handle: agent.handle,
-    role: bot.title ?? "",
+    role: "",
     description: "",
     personality: "",
     prompt: "",
@@ -41,7 +41,7 @@ export default function AgentComposerControls({ agent, models, onUpdated, onConn
     avatar: agent.avatar,
     notifications: false,
     createdAt: agent.createdAt,
-  }) as unknown as ChatJeff, [agent, bot.effort, bot.engine, bot.model, bot.title]);
+  }) as unknown as ChatJeff, [agent, bot.effort, bot.engine, bot.model]);
 
   const chat = useMemo(() => ({
     id: agent.id,
@@ -66,7 +66,6 @@ export default function AgentComposerControls({ agent, models, onUpdated, onConn
         : currentEffort;
       const updated = await roomsApi.updateBot(agent.id, {
         name: agent.name,
-        title: bot.title ?? "",
         persona: bot.persona ?? "",
         engine: nextEngine,
         model: nextModel,

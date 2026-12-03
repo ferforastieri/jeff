@@ -97,7 +97,7 @@ describe("useNotificationStream", () => {
     });
   });
 
-  it("keeps room notices as system notifications", () => {
+  it("keeps room notices as channel notifications", () => {
     renderHook(() => useNotificationStream());
     const stream = FakeEventSource.instances[0];
 
@@ -114,7 +114,7 @@ describe("useNotificationStream", () => {
 
     expect(useApp.getState().notifications).toHaveLength(1);
     expect(useApp.getState().notifications[0]).toMatchObject({
-      kind: "push",
+      kind: "room",
       roomId: "r1",
       notificationId: "n2",
       title: "Beto respondeu em #eng",

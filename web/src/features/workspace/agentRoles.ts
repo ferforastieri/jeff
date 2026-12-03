@@ -7,7 +7,6 @@ export interface AgentRole {
   icon: IconName;
   /** The face's colour on the cargo list and on the card. */
   color: string;
-  title: string;
   persona: string;
 }
 
@@ -30,7 +29,6 @@ const role = (
   description,
   icon,
   color,
-  title: label,
   persona: `Você é ${label} do time. ${description} Trabalhe com autonomia, peça contexto quando faltar e confirme antes de ações arriscadas.`,
 });
 

@@ -62,8 +62,6 @@ export default function RoomsOverlay({ project }: { project: Project }) {
   const [roomMembers, setRoomMembers] = useState<string[]>([]);
   const [roomLead, setRoomLead] = useState("");
   const [botName, setBotName] = useState("");
-  const [botHandle, setBotHandle] = useState("");
-  const [botTitle, setBotTitle] = useState("");
   const [botPersona, setBotPersona] = useState("");
   const [botEngine, setBotEngine] = useState("claude");
   const [botModel, setBotModel] = useState("");
@@ -185,8 +183,6 @@ export default function RoomsOverlay({ project }: { project: Project }) {
     try {
       const created = await roomsApi.createBot({
         name,
-        handle: botHandle.trim() || undefined,
-        title: botTitle.trim(),
         persona: botPersona.trim(),
         engine: botEngine,
         model: botModel.trim(),
@@ -196,8 +192,6 @@ export default function RoomsOverlay({ project }: { project: Project }) {
       setBots((current) => [...current, created]);
       setShowBotForm(false);
       setBotName("");
-      setBotHandle("");
-      setBotTitle("");
       setBotPersona("");
       setBotModel("");
       setBotEffort("");
@@ -719,18 +713,6 @@ export default function RoomsOverlay({ project }: { project: Project }) {
                 value={botName}
                 onChange={(event) => setBotName(event.target.value)}
                 autoFocus
-              />
-              <KitInput raw
-                className={field}
-                placeholder="Handle (opcional)"
-                value={botHandle}
-                onChange={(event) => setBotHandle(event.target.value)}
-              />
-              <KitInput raw
-                className={field}
-                placeholder="Título (ex.: revisor de código)"
-                value={botTitle}
-                onChange={(event) => setBotTitle(event.target.value)}
               />
               <KitTextarea raw
                 className={`${field} min-h-20`}

@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { formatDateTime } from "../../shared/time";
 import { useApp } from "../../app/store";
+import { useConfirm } from "../../shared/ui/confirm";
 
 const field =
   "w-full rounded-lg border border-border-button-default bg-background-primary-default px-3 py-2 text-body-2-regular text-text-primary outline-none placeholder:text-text-tertiary focus:border-accent-500";
@@ -60,6 +61,7 @@ interface Props {
 }
 
 export default function RoutinesPanel({ project, room, bots }: Props) {
+  const confirm = useConfirm();
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [runs, setRuns] = useState<Record<string, RoutineRun[]>>({});
   const [error, setError] = useState("");
@@ -159,7 +161,13 @@ export default function RoutinesPanel({ project, room, bots }: Props) {
   }
 
   async function remove(routine: Routine) {
-    if (!window.confirm(`Apagar a rotina "${routine.name}"?`)) return;
+    const ok = await confirm({
+      title: `Apagar a rotina "${routine.name}"?`,
+      message: "Os próximos disparos serão cancelados.",
+      confirmLabel: "Apagar",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await roomsApi.deleteRoutine(project.id, routine.id);
       await refresh();

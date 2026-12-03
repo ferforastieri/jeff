@@ -83,7 +83,7 @@ interface Props {
   onDraft: (value: string) => void;
   onSend: (text: string, attachments: AgentAttachment[]) => void;
   onOpenNotification: (notification: AppNotification) => void;
-  onView: (view: "chat" | "tasks" | "calendar" | "settings") => void;
+  onView: (view: "chat" | "tasks" | "calendar") => void;
   onInvite: () => void;
 }
 

@@ -10,12 +10,10 @@ export type WorkspaceMenuSection = Section | "tasks" | "calendar";
 
 export const WORKSPACE_MENU_ITEMS: { section: WorkspaceMenuSection; label: string; icon: IconName }[] = [
   { section: "teams", label: "Equipes", icon: "members" },
-  { section: "tasks", label: "Tarefas", icon: "checks" },
-  { section: "calendar", label: "Calendário", icon: "calendar" },
   { section: "connectors", label: "Conectores e MCP", icon: "link" },
   { section: "skills", label: "Skills", icon: "routines" },
   { section: "harness", label: "Harness", icon: "plug" },
-  { section: "workspace", label: "Configurações do workspace", icon: "drive" },
+  { section: "workspace", label: "Workspace", icon: "drive" },
 ];
 
 interface Props {
@@ -27,7 +25,11 @@ interface Props {
   memberCount: number;
   botFaces: Array<{ id: string; face: ReactNode }>;
   isAdmin: boolean;
-  onSettings: (section: WorkspaceMenuSection) => void;
+  /** The section whose content is open on the right, if any. */
+  activeSection?: WorkspaceMenuSection | null;
+  onSection: (section: WorkspaceMenuSection) => void;
+  /** The section's own settings surface, rendered on the right. */
+  detail?: ReactNode;
 }
 
 /** The same full-screen workspace menu used by the Slack shell. */
@@ -40,7 +42,9 @@ export default function WorkspaceMenu({
   memberCount,
   botFaces,
   isAdmin,
-  onSettings,
+  activeSection = null,
+  onSection,
+  detail,
 }: Props) {
   const items = isAdmin
     ? WORKSPACE_MENU_ITEMS
@@ -71,14 +75,42 @@ export default function WorkspaceMenu({
       }
       backdrop={<WorkspaceMenuSky />}
     >
-      <MenuOverlayGroup label={`Menu do workspace ${teamName}`}>
-        {items.map((item) => (
-          <MenuOverlayItem key={item.section} icon={item.icon} onSelect={() => onSettings(item.section)}>
-            {item.label}
-          </MenuOverlayItem>
-        ))}
-      </MenuOverlayGroup>
-      <WorkspaceAccount onClose={() => onOpenChange(false)} />
+      <div className={`ws-menu-shell${detail ? " has-detail" : ""}`}>
+        <div className="ws-menu-nav">
+          <MenuOverlayGroup label={`Menu do workspace ${teamName}`}>
+            {items.map((item) => (
+              <MenuOverlayItem
+                key={item.section}
+                icon={item.icon}
+                current={activeSection === item.section}
+                onSelect={() => onSection(item.section)}
+              >
+                {item.label}
+              </MenuOverlayItem>
+            ))}
+          </MenuOverlayGroup>
+          <WorkspaceAccount onClose={() => onOpenChange(false)} />
+        </div>
+        {detail ? (
+          <section
+            key={activeSection ?? "detail"}
+            className="ws-menu-detail"
+            aria-label={WORKSPACE_MENU_ITEMS.find((item) => item.section === activeSection)?.label ?? "Seção"}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="close"
+              className="ws-menu-detail__close"
+              aria-label="Fechar menu"
+              title="Fechar menu"
+              onClick={() => onOpenChange(false)}
+            />
+            <div className="ws-menu-detail__body">{detail}</div>
+          </section>
+        ) : null}
+      </div>
     </MenuOverlay>
   );
 }

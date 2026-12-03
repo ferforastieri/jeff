@@ -3,6 +3,7 @@ import { Input as KitInput, NativeSelect as KitSelect } from "@jeff/ui/kit";
 import { useEffect, useState } from "react";
 import { Copy, Plus, Trash2 } from "@jeff/icons";
 import { useApp } from "../../app/store";
+import { useConfirm } from "../../shared/ui/confirm";
 import { api, type Invite, type Project, type User } from "../../shared/api";
 import { formatDate } from "../../shared/time";
 
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export default function TeamPanel({ project }: Props) {
+  const confirm = useConfirm();
   const me = useApp((state) => state.user);
   const [users, setUsers] = useState<User[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -79,7 +81,13 @@ export default function TeamPanel({ project }: Props) {
   }
 
   async function removeUser(user: User) {
-    if (!window.confirm(`Remover ${user.displayName || user.username} do time?`)) return;
+    const ok = await confirm({
+      title: `Remover ${user.displayName || user.username}?`,
+      message: "A conta sai do workspace e perde o acesso.",
+      confirmLabel: "Remover",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.removeUser(user.id);
       await refresh();

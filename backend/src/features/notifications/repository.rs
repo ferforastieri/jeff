@@ -119,6 +119,23 @@ impl Store {
         Ok(())
     }
 
+    pub async fn mark_room_notifications_read(&self, user_id: i64, room_id: &str) -> AppResult<()> {
+        sqlx::query("UPDATE notifications SET is_read = 1 WHERE user_id = $1 AND room_id = $2")
+            .bind(user_id)
+            .bind(room_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_notifications_without_room_read(&self, user_id: i64) -> AppResult<()> {
+        sqlx::query("UPDATE notifications SET is_read = 1 WHERE user_id = $1 AND room_id IS NULL")
+            .bind(user_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn mark_all_notifications_read(&self, user_id: i64) -> AppResult<()> {
         sqlx::query("UPDATE notifications SET is_read = 1 WHERE user_id = $1 AND is_read = 0")
             .bind(user_id)

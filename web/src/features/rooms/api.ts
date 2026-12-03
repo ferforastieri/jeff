@@ -16,7 +16,6 @@ export interface Principal {
     engine?: string;
     model?: string;
     effort?: string;
-    title?: string;
     persona?: string;
     folders?: string[];
   } | null;
@@ -40,6 +39,7 @@ export interface Room {
   categoryId: string | null;
   visibility: "public" | "private";
   icon: string;
+  position: number;
 }
 
 export interface ChannelCategory {
@@ -106,7 +106,6 @@ export interface CreateRoomBody {
 export interface CreateBotBody {
   name: string;
   handle?: string;
-  title?: string;
   persona?: string;
   engine?: string;
   model?: string;
@@ -284,9 +283,19 @@ export const channelsApi = {
       method: "PATCH",
       body: JSON.stringify({ name, icon }),
     }),
+  reorderCategories: (ids: string[]) =>
+    request<{ ok: boolean }>("/channel-categories/order", {
+      method: "PUT",
+      body: JSON.stringify({ ids }),
+    }),
   deleteCategory: (id: string) =>
     request<{ ok: boolean }>(`/channel-categories/${encodeURIComponent(id)}`, {
       method: "DELETE",
+    }),
+  reorder: (ids: string[]) =>
+    request<{ ok: boolean }>("/channels/order", {
+      method: "PUT",
+      body: JSON.stringify({ ids }),
     }),
   remove: (roomId: string) =>
     request<{ ok: boolean }>(`${channels}/${encodeURIComponent(roomId)}`, {
@@ -299,6 +308,10 @@ export const channelsApi = {
     }),
   openDm: (botId: string) =>
     request<Room>(`${channels}/dm`, json({ botId })),
+  closeDm: (roomId: string) =>
+    request<{ ok: boolean }>(`${channels}/dm/${encodeURIComponent(roomId)}`, {
+      method: "DELETE",
+    }),
 };
 
 export const roomsApi = {

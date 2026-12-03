@@ -244,7 +244,6 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
                 .create_bot(CreateBotInput {
                     name: agent_name.to_string(),
                     handle: handle.clone(),
-                    title: "configuração do Jeff".into(),
                     persona,
                     engine: "claude".into(),
                     model: String::new(),

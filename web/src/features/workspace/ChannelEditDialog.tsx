@@ -158,7 +158,6 @@ export default function ChannelEditDialog({
                 {faceOf(bot, 28)}
                 <span className="ws-picker-copy">
                   <strong>{bot.name}</strong>
-                  <small>{bot.bot?.title || "agente"}</small>
                 </span>
               </label>
             ))}
