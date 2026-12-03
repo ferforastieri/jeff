@@ -6,7 +6,8 @@ import type { AppNotification, Tab } from "../../../app/store";
 import { channelsApi, type ChannelCategory, type Principal, type Room, type RoomMessage } from "../../rooms/api";
 import type { Section } from "../../settings/components/JeffSettings";
 import { SettingsView } from "../../settings/components/JeffSettings";
-import type { MemberStatus } from "../../../shared/ui/presence";
+import { MEMBER_STATUS_LABEL, type MemberStatus } from "../../../shared/ui/presence";
+import { usePrefs } from "../../../shared/prefs";
 import { Icon, Menu, MenuRadioGroup, type IconName } from "faang-ui";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
@@ -23,7 +24,6 @@ import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
 import WorkspaceSearch from "../WorkspaceSearch";
 import ConversasScreen from "./ConversasScreen";
-import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
 import AlertsScreen from "./AlertsScreen";
 import ChannelToolsMobile from "./ChannelToolsMobile";
@@ -32,7 +32,9 @@ import ChannelFilesPanel from "../ChannelFilesPanel";
 import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
 import { WORKSPACE_MENU_ITEMS } from "../WorkspaceMenu";
 import { MobileEmpty } from "./mobile-ui";
+import type { MobileTeamMember } from "./team";
 import JeffBell from "../../../shared/ui/JeffBell";
+import { ThemeToggle } from "../../../shared/ui/ThemeToggle";
 
 const BotBrowserPanel = lazy(() => import("../../rooms/BotBrowserPanel"));
 
@@ -49,9 +51,9 @@ interface Props {
   me: Principal | null;
   rooms: Room[];
   categories: ChannelCategory[];
+  teamMembers: MobileTeamMember[];
+  channelMembers: MobileTeamMember[];
   user: User | null;
-  userName: string;
-  userFace: ReactNode;
   userStatus: MemberStatus;
   isAdmin: boolean;
   unread: number;
@@ -102,9 +104,9 @@ export default function WorkspaceMobile(props: Props) {
     me,
     rooms,
     categories,
+    teamMembers,
+    channelMembers,
     user,
-    userName,
-    userFace,
     userStatus,
     isAdmin,
     unread,
@@ -142,7 +144,6 @@ export default function WorkspaceMobile(props: Props) {
   const [channelQuery, setChannelQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
-  const sheetSwipeStart = useRef<{ x: number; y: number } | null>(null);
   const [activeTool, setChannelToolId] = useState<MobileChannelTool | null>(null);
   const [channelToolProjectId, setChannelToolProjectId] = useState<string | null>(null);
   const [channelToolRepoPath, setChannelToolRepoPath] = useState<string | null>(null);
@@ -551,6 +552,56 @@ export default function WorkspaceMobile(props: Props) {
       label: "Sua conta",
       rows: [
         drawerRow(
+          "status",
+          "Seu status",
+          <Icon name="person" size={16} />,
+          () => undefined,
+          {
+            hint: MEMBER_STATUS_LABEL[userStatus],
+            trailing: (
+              <Menu
+                align="end"
+                label="Seu status"
+                trigger={
+                  <button
+                    type="button"
+                    className="m-drawer__statusbtn"
+                    aria-label={`Seu status: ${MEMBER_STATUS_LABEL[userStatus]}`}
+                  >
+                    <span className="m-presence-dot" data-status={userStatus} aria-hidden="true" />
+                    {MEMBER_STATUS_LABEL[userStatus]}
+                  </button>
+                }
+              >
+                <MenuRadioGroup
+                  label="Seu status"
+                  value={userStatus}
+                  onValueChange={(value) =>
+                    usePrefs.getState().update({ userStatus: value as MemberStatus })
+                  }
+                  options={(["online", "working", "away", "busy", "offline"] as MemberStatus[]).map(
+                    (value) => ({
+                      value,
+                      label: MEMBER_STATUS_LABEL[value],
+                      leading: <span className="m-status-mark" data-status={value} />,
+                    }),
+                  )}
+                />
+              </Menu>
+            ),
+          },
+        ),
+        drawerRow(
+          "appearance",
+          "Aparência",
+          <Icon name="preference" size={16} />,
+          () => {
+            const theme = useSettings.getState().theme;
+            useSettings.getState().setTheme(theme === "light" ? "dark" : "light");
+          },
+          { trailing: <ThemeToggle /> },
+        ),
+        drawerRow(
           "signout",
           "Sair da conta",
           <Icon name="power" size={16} />,
@@ -580,6 +631,7 @@ export default function WorkspaceMobile(props: Props) {
         me={me}
         rooms={rooms}
         categories={categories}
+        teamMembers={teamMembers}
         unreadRoomIds={unreadRoomIds}
         renderFace={faceOf}
         isAdmin={isAdmin}
@@ -587,6 +639,8 @@ export default function WorkspaceMobile(props: Props) {
         searchQuery={channelQuery}
         onSearchQuery={setChannelQuery}
         onSelectRoom={openRoom}
+        onOpenAgent={(bot) => void openAgent(bot)}
+        onEditPerson={onEditPerson}
         onCreateChannel={onCreateChannel}
         onCreateCategory={onCreateCategory}
         onEditChannel={onEditChannel}
@@ -794,6 +848,7 @@ export default function WorkspaceMobile(props: Props) {
           subtitle={roomSubtitle}
           projectId={boardProject.id}
           projectRoot={status.workspaceRoot}
+          channelMembers={channelMembers}
           draft={draft}
           onBack={() => setPane("root")}
           onDraft={onDraft}
@@ -915,29 +970,11 @@ export default function WorkspaceMobile(props: Props) {
     const target = event.target as HTMLElement;
     const touch = event.touches[0];
     if (!touch) return;
-    // A tool sheet closes with a downward drag from its header, like a sheet.
-    if (activeTool && target.closest(".m-header")) {
-      sheetSwipeStart.current = { x: touch.clientX, y: touch.clientY };
-      return;
-    }
     if (target.closest(".m-view-tabs, .m-chatsearch, .m-segmented, .settings__groups")) return;
     swipeStart.current = { x: touch.clientX, y: touch.clientY };
   }
 
   function endSwipe(event: React.TouchEvent<HTMLDivElement>) {
-    const sheetStart = sheetSwipeStart.current;
-    sheetSwipeStart.current = null;
-    if (sheetStart) {
-      const sheetTouch = event.changedTouches[0];
-      if (
-        sheetTouch &&
-        sheetTouch.clientY - sheetStart.y > 80 &&
-        Math.abs(sheetTouch.clientX - sheetStart.x) < 70
-      ) {
-        setChannelToolId(null);
-      }
-      return;
-    }
     const start = swipeStart.current;
     swipeStart.current = null;
     if (!start || drawerOpen) return;
@@ -951,15 +988,6 @@ export default function WorkspaceMobile(props: Props) {
     <div className="m-app" onTouchStart={beginSwipe} onTouchEnd={endSwipe}>
       <div className="m-app__body">
         {pane === "root" ? rootScreen() : pushedScreen()}
-        {pane === "root" || pane === "chat" ? (
-          <MobileYouBar
-            userFace={userFace}
-            userName={userName}
-            userStatus={userStatus}
-            unread={unread}
-            onOpenAlerts={() => selectTab("alertas")}
-          />
-        ) : null}
       </div>
       {activeTool ? <div className="m-sheet-grabber" aria-hidden="true" /> : null}
       <MobileDrawer

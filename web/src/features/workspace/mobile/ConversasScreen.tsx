@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
-import { Icon, Menu, MenuItem } from "faang-ui";
+import { Avatar, Icon, Menu, MenuItem } from "faang-ui";
 import { Plus, Search, Settings2 } from "@jeff/icons";
 import { usePrefs } from "../../../shared/prefs";
 import type { ChannelCategory, Principal, Room } from "../../rooms/api";
+import type { User } from "../../../shared/api";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import { MobileEmpty, MobileSectionTitle, MobileWorkspaceButton } from "./mobile-ui";
-import { CategoryGlyph, ChannelGlyph } from "../WorkspaceGlyph";
+import { CategoryGlyph, ChannelGlyph, TagIconMark } from "../WorkspaceGlyph";
+import type { MobileTeamMember } from "./team";
 
 interface Props {
   teamName: string;
@@ -17,6 +19,7 @@ interface Props {
   me: Principal | null;
   rooms: Room[];
   categories: ChannelCategory[];
+  teamMembers: MobileTeamMember[];
   unreadRoomIds: Set<string>;
   renderFace: (principal: Principal | null | undefined, size?: number) => ReactNode;
   isAdmin: boolean;
@@ -24,6 +27,8 @@ interface Props {
   searchQuery: string;
   onSearchQuery: (value: string) => void;
   onSelectRoom: (room: Room) => void;
+  onOpenAgent: (agent: Principal) => void;
+  onEditPerson: (user: User) => void;
   onCreateChannel: (categoryId?: string | null) => void;
   onCreateCategory: () => void;
   onEditChannel: (room: Room) => void;
@@ -40,6 +45,7 @@ export default function ConversasScreen({
   me,
   rooms,
   categories,
+  teamMembers,
   unreadRoomIds,
   renderFace,
   isAdmin,
@@ -47,6 +53,8 @@ export default function ConversasScreen({
   searchQuery,
   onSearchQuery,
   onSelectRoom,
+  onOpenAgent,
+  onEditPerson,
   onCreateChannel,
   onCreateCategory,
   onEditChannel,
@@ -55,6 +63,7 @@ export default function ConversasScreen({
   const prefs = usePrefs((state) => state.prefs);
   const openSections = {
     channels: prefs.sidebarSections?.channels !== false,
+    agents: prefs.sidebarSections?.agents !== false,
     dms: prefs.sidebarSections?.dms !== false,
   };
   const openCategories = prefs.sidebarCategories ?? {};
@@ -67,9 +76,10 @@ export default function ConversasScreen({
     .map((category) => ({ category, rooms: channels.filter((room) => room.categoryId === category.id) }))
     .filter((group) => group.rooms.length > 0 || !query);
   const dms = rooms.filter((room) => room.kind === "dm" && !room.members.some((member) => member.kind === "bot"));
+  const people = teamMembers.filter((member) => matches(member.name));
   const activeCategoryId = rooms.find((room) => room.id === selectedRoomId)?.categoryId ?? null;
 
-  function toggleSection(section: "channels" | "dms") {
+  function toggleSection(section: "channels" | "agents" | "dms") {
     usePrefs.getState().update({
       sidebarSections: { ...prefs.sidebarSections, [section]: !openSections[section] },
     });
@@ -230,6 +240,48 @@ export default function ConversasScreen({
             {dms.length === 0 ? (
               <MobileEmpty title="Nenhuma conversa direta">Convide alguém para o workspace.</MobileEmpty>
             ) : null}
+          </div>
+        ) : null}
+
+        <MobileSectionTitle
+          title="Equipe"
+          count={people.length}
+          open={openSections.agents}
+          onToggle={() => toggleSection("agents")}
+        />
+        {openSections.agents ? (
+          <div className="m-section__body">
+            {people.map((member) => (
+              <button
+                key={member.key}
+                type="button"
+                className="m-row m-row--person"
+                onClick={() => {
+                  if (member.bot) onOpenAgent(member.bot);
+                  else if (member.user) onEditPerson(member.user);
+                }}
+              >
+                <span className="m-row__face">
+                  {member.principal ? renderFace(member.principal, 32) : <Avatar name={member.name} size="md" />}
+                </span>
+                <span className="m-row__copy">
+                  <span className="m-row__line">
+                    <span className="m-row__name">{member.name}</span>
+                    {(member.tags ?? []).slice(0, 2).map((tag) => (
+                      <span className="m-row__tag" key={tag}>
+                        <TagIconMark icon={member.tagIcons?.[tag]} size={12} />
+                        {tag}
+                      </span>
+                    ))}
+                  </span>
+                  <span className="m-row__sub" data-status={member.status}>
+                    <span className="m-presence-dot" data-status={member.status} aria-hidden="true" />
+                    {member.statusText}
+                  </span>
+                </span>
+              </button>
+            ))}
+            {people.length === 0 ? <MobileEmpty title="Ninguém na equipe ainda" /> : null}
           </div>
         ) : null}
         <div className="m-scroll__end" />

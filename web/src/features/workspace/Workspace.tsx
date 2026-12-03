@@ -193,6 +193,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const userStatus = (prefs.userStatus ?? "online") as MemberStatus;
   const openSections = {
     channels: prefs.sidebarSections?.channels !== false,
+    agents: prefs.sidebarSections?.agents !== false,
     dms: prefs.sidebarSections?.dms !== false,
   };
   const openCategories = prefs.sidebarCategories ?? {};
@@ -1045,7 +1046,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
     savePosition(selectedRoomId, next);
   }
 
-  function toggleSection(section: "channels" | "dms") {
+  function toggleSection(section: "channels" | "agents" | "dms") {
     updatePrefs({
       sidebarSections: { ...openSections, [section]: !openSections[section] },
     });
@@ -2038,9 +2039,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
           me={me}
           rooms={allRooms}
           categories={categories}
+          teamMembers={teamMembers}
+          channelMembers={channelTeamMembers}
           user={user}
-          userName={userName}
-          userFace={userFace}
           userStatus={userStatus}
           isAdmin={status.isAdmin}
           unread={notifications.filter((notification) => !notification.read).length}
@@ -2452,6 +2453,60 @@ export default function Workspace({ status, onStatusChange }: Props) {
               </div>
             ) : null}
           </section>
+
+          <section className="ws-group" data-open={openSections.agents} style={{ order: 2 }}>
+            <div className="ws-group-head">
+              <button
+                type="button"
+                className="ws-group-toggle"
+                aria-expanded={openSections.agents}
+                onClick={() => toggleSection("agents")}
+              >
+                <span className="ws-group-label">Equipe</span>
+                <Icon name="chevronDown" size={14} className="ws-group-chevron" />
+              </button>
+            </div>
+            {openSections.agents ? (
+              <div className="ws-group-body">
+                {teamMembers.map((member) => (
+                  <div className="ws-agent-wrap ws-team-member" key={member.key}>
+                    <button
+                      type="button"
+                      className="ws-agent-row"
+                      onClick={() => {
+                        if (member.bot) void openAgent(member.bot);
+                        else if (member.user) setPersonEdit(member.user);
+                      }}
+                    >
+                      <span className="ws-member-face">
+                        {member.principal ? faceOf(member.principal, 36) : <Avatar name={member.name} size="md" />}
+                      </span>
+                      <span className="ws-agent-copy">
+                        <span className="ws-member-line">
+                          <strong>{member.name}</strong>
+                          {member.tags.length > 0 ? (
+                            <span className="ws-member-tags">
+                              {member.tags.slice(0, 2).map((tag) => (
+                                <span className="ws-tag" key={tag}>
+                                  <TagIconMark icon={member.tagIcons[tag]} size={12} />
+                                  {tag}
+                                </span>
+                              ))}
+                            </span>
+                          ) : null}
+                        </span>
+                        <PresenceLine
+                          status={member.status}
+                          label={member.statusText}
+                          className="ws-member-status"
+                        />
+                      </span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
         </div>
 
         <footer className="ws-user">
@@ -2797,9 +2852,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
           <SidebarJeffs subtle />
           {rightView === "team" ? (
             <div className="ws-team-scroll">
-              <section className="ws-group" aria-label="Equipe">
+              <section className="ws-group" aria-label="Participantes">
                 <div className="ws-group-head">
-                  <span className="ws-group-label">Equipe</span>
+                  <span className="ws-group-label">Participantes</span>
                   <span className="ws-group-count">{channelTeamMembers.length}</span>
                   <span className="ws-group-spacer" aria-hidden="true" />
                   {status.isAdmin ? (

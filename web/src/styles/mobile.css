@@ -543,6 +543,23 @@
   color: var(--faint);
 }
 
+.m-drawer__statusbtn {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.m-drawer__statusbtn:hover {
+  background: var(--side-hover);
+  color: var(--ink);
+}
+
 .m-drawer__add:hover,
 .m-drawer__gear:hover {
   background: var(--side-hover);
@@ -944,6 +961,9 @@
 }
 
 .m-row__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   flex: none;
   border-radius: 5px;
   background: var(--plate);
@@ -2084,9 +2104,84 @@
   gap: 1px;
 }
 
+.m-details__member {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  padding: 5px 6px;
+  text-align: start;
+}
+
+.m-details__member:hover {
+  background: var(--side-hover);
+}
+
+.m-details__memberface {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+}
+
+.m-details__memberface .ws-face,
+.m-details__memberface .ac-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.m-details__membercopy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.m-details__memberline {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.m-details__memberline strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-details__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 5px;
+  background: var(--plate-soft);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+
 .m-details__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--faint);
   font-size: 10.5px;
+}
+
+.m-details__status .m-presence-dot {
+  width: 6px;
+  height: 6px;
 }
 
 /* ---------- Settings and pushed screens ---------- */

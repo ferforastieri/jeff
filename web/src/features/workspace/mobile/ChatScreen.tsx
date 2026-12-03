@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Avatar,
   Button,
   Chip,
   Dialog,
   DialogBody,
   GroupHeading,
-  ListRow,
   Menu,
   MenuCheckboxItem,
   Message,
@@ -13,7 +13,7 @@ import {
   SearchField,
 } from "faang-ui";
 import { Info, Search, SlidersHorizontal } from "@jeff/icons";
-import { ChannelGlyph } from "../WorkspaceGlyph";
+import { ChannelGlyph, TagIconMark } from "../WorkspaceGlyph";
 import type { User } from "../../../shared/api";
 import type { Principal, Room, RoomMessage } from "../../rooms/api";
 import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
@@ -23,6 +23,7 @@ import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconB
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import NotificationBell from "../../notifications/components/NotificationBell";
 import type { AppNotification } from "../../../app/store";
+import type { MobileTeamMember } from "./team";
 import { formatTime } from "../../../shared/time";
 import { basename } from "../../../shared/lib";
 
@@ -37,6 +38,7 @@ interface Props {
   subtitle: string;
   projectId: string;
   projectRoot?: string;
+  channelMembers: MobileTeamMember[];
   draft: string;
   onBack: () => void;
   onDraft: (value: string) => void;
@@ -65,6 +67,7 @@ export default function ChatScreen({
   subtitle,
   projectId,
   projectRoot,
+  channelMembers,
   draft,
   onBack,
   onDraft,
@@ -309,19 +312,39 @@ export default function ChatScreen({
           ) : null}
 
           <section className="m-details__section">
-            <GroupHeading title="Membros" />
+            <GroupHeading title="Participantes" />
             <div className="m-details__members">
-              {room.members.map((member) => (
-                <ListRow
-                  key={member.id}
-                  lead={renderFace(member, 28)}
-                  title={member.name}
-                  meta={member.kind === "bot" ? "agente" : "membro"}
+              {channelMembers.map((member) => (
+                <button
+                  key={member.key}
+                  type="button"
+                  className="m-details__member"
                   onClick={() => {
-                    if (member.kind === "bot") onOpenAgent(member);
-                    else if (member.userId) onOpenMember({ id: member.userId, username: member.handle } as User);
+                    if (member.bot) onOpenAgent(member.bot);
+                    else if (member.user) onOpenMember(member.user);
                   }}
-                />
+                >
+                  <span className="m-details__memberface">
+                    {member.principal
+                      ? renderFace(member.principal, 32)
+                      : <Avatar name={member.name} size="md" />}
+                  </span>
+                  <span className="m-details__membercopy">
+                    <span className="m-details__memberline">
+                      <strong>{member.name}</strong>
+                      {(member.tags ?? []).slice(0, 2).map((tag) => (
+                        <span className="m-details__tag" key={tag}>
+                          <TagIconMark icon={member.tagIcons?.[tag]} size={12} />
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="m-details__status" data-status={member.status}>
+                      <span className="m-presence-dot" data-status={member.status} aria-hidden="true" />
+                      {member.statusText}
+                    </span>
+                  </span>
+                </button>
               ))}
             </div>
           </section>
