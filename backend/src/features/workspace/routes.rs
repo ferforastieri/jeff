@@ -401,6 +401,45 @@ pub(super) async fn git_changes(
     Ok(Json(json!({ "changes": changes })))
 }
 
+pub(super) async fn git_branches(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.project(&project_id).await?;
+    let root = state.workspace.validate_root(FsPath::new(&project.root))?;
+    let (current, branches) = state.workspace.git_branches(&root).await?;
+    Ok(Json(json!({ "current": current, "branches": branches })))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct BranchRequest {
+    name: String,
+    #[serde(default)]
+    create: bool,
+}
+
+pub(super) async fn set_git_branch(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+    Json(input): Json<BranchRequest>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.project(&project_id).await?;
+    let root = state.workspace.validate_root(FsPath::new(&project.root))?;
+    let current = if input.create {
+        state
+            .workspace
+            .git_create_branch(&root, &input.name)
+            .await?
+    } else {
+        state
+            .workspace
+            .git_switch_branch(&root, &input.name)
+            .await?
+    };
+    Ok(Json(json!({ "current": current, "branch": current })))
+}
+
 pub(super) async fn list_repos(
     State(state): State<Arc<AppState>>,
     Query(query): Query<HashMap<String, String>>,

@@ -391,7 +391,7 @@ export default function Board({ project, people, onOpenRoom }: Props) {
         ...people
           .slice()
           .sort((a, b) => a.name.localeCompare(b.name))
-          .map((person) => ({ value: person.id, label: `${person.name} (@${person.handle})` })),
+          .map((person) => ({ value: person.id, label: person.name })),
       ]}
     />
   );
@@ -497,7 +497,7 @@ export default function Board({ project, people, onOpenRoom }: Props) {
           onChange={setOwners}
           clearLabel="Limpar responsável"
           searchLabel="Buscar responsável"
-          searchPlaceholder="Buscar pessoa ou agente"
+          searchPlaceholder="Buscar membro ou agente"
           noResults="Ninguém encontrado."
         />
         <FilterChip

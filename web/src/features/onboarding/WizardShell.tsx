@@ -19,7 +19,7 @@ const STEP_LABELS = [
   "O que vocês fazem",
   "Sobre você",
   "Conectar uma IA",
-  "Convidar pessoas",
+  "Convidar membros",
 ] as const;
 
 interface Props {
@@ -67,8 +67,8 @@ export function WizardShell({
     `Oi, ${firstName}. Eu sou o Jeff. Vou montar o time com você em uns dois minutos.`,
     "Com isso eu já sei quem chamar para o time.",
     "Prazer. Como você quer ser chamado?",
-    "Escolha a IA que você já usa e eu acordo. Depois, falta só chamar as pessoas.",
-    "Agora as pessoas. Mande o link e eu te mostro cada pedido.",
+    "Escolha a IA que você já usa e eu acordo. Depois, falta só chamar os membros.",
+    "Agora os membros. Mande o link e eu te mostro cada pedido.",
   ][Math.min(step, 4)];
 
   return (
@@ -263,7 +263,7 @@ export function WizardShell({
                   }
                 />
                 <p className="ws-dm-note">
-                  Suas conversas com pessoas aparecem aqui.{" "}
+                  Suas conversas com membros aparecem aqui.{" "}
                   <Button variant="link">Nova mensagem</Button>
                 </p>
               </div>

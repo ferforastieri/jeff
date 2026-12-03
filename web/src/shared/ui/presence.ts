@@ -4,6 +4,6 @@ export const MEMBER_STATUS_LABEL: Record<MemberStatus, string> = {
   online: "Online",
   working: "Trabalhando",
   away: "Ausente",
-  busy: "Não perturbe",
+  busy: "Ocupado",
   offline: "Offline",
 };

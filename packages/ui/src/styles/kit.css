@@ -1310,6 +1310,22 @@ body:has(.jeff-workspace-home) .ac-avatar {
   -webkit-user-drag: none;
 }
 
+.jeff-logo-crop__zoom {
+  display: flex;
+  width: 100%;
+  max-width: 320px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.jeff-logo-crop__zoom input[type="range"] {
+  min-width: 0;
+  flex: 1;
+  accent-color: #5aa8ff;
+}
+
 .jeff-logo-crop__controls {
   display: flex;
   align-items: center;
@@ -2204,4 +2220,43 @@ body:has(.jeff-workspace-home) .ac-avatar {
   .jeff-wizard__guide {
     display: none;
   }
+}
+
+/* One field ruler in every screen: the same compact 32px controls as onboarding,
+   whether the field is an input, a textarea, a select, a date picker or a search. */
+.ac-input,
+.ac-input-affix,
+.ac-select__trigger,
+.ac-searchfield {
+  height: var(--control-h-sm);
+  border-radius: var(--control-r-sm);
+  font-size: var(--control-fs-sm);
+}
+
+.ac-input {
+  padding: 0 var(--control-px-sm);
+}
+
+.ac-select__trigger {
+  padding: 0 var(--space-3) 0 var(--control-px-sm);
+}
+
+.ac-input-affix input:first-child {
+  padding-inline-start: var(--control-px-sm);
+}
+
+.ac-searchfield {
+  --tool-h: var(--control-h-sm);
+  --tool-r: var(--control-r-sm);
+}
+
+.ac-searchfield__input {
+  font-size: var(--control-fs-sm);
+}
+
+textarea.ac-input {
+  padding: 8px var(--control-px-sm);
+  border-radius: var(--control-r-sm);
+  font-size: var(--control-fs-sm);
+  line-height: 20px;
 }

@@ -55,6 +55,7 @@ export const usePrefs = create<PrefsStore>((set, get) => ({
           devToolOrder: Array.isArray(saved.devToolOrder) ? saved.devToolOrder : DEFAULTS.devToolOrder,
           taskLayout: saved.taskLayout === "list" ? "list" : "board",
           userStatus:
+            saved.userStatus === "working" ||
             saved.userStatus === "away" ||
             saved.userStatus === "busy" ||
             saved.userStatus === "offline" ||

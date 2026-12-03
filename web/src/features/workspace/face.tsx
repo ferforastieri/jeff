@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Avatar, type PersonRecipe } from "faang-ui";
 import type { Principal } from "../rooms/api";
 import { PersonFace } from "../onboarding/PersonFace";
+import { avatarColorStyle } from "../agents/components/JeffEyes";
+import { isBotAvatar } from "../agents/avatars";
 
-export const AGENT_FACE = `${import.meta.env.BASE_URL}jeffs/jeff-logo.png`;
 export const WORKSPACE_FACE = `${import.meta.env.BASE_URL}brand/jeff-mark.png`;
 
 /** The face of a person or agent: photo, pixel portrait, the Jeff mark or initials. */
@@ -29,9 +30,16 @@ export function faceOf(principal: Principal | null | undefined, size = 36): Reac
     );
   }
   if (principal?.kind === "bot") {
+    const look = (principal.avatar ?? {}) as { kind?: string; avatar?: string; color?: string };
+    const id = look.kind === "agent" && isBotAvatar(look.avatar) ? look.avatar : "jeff-logo";
+    const color = look.kind === "agent" && look.color ? look.color : "#5AA8FF";
+    const src = `${import.meta.env.BASE_URL}jeffs/${id}.png`;
     return (
       <span className="ws-face ws-face--agent" style={{ width: size, height: size }}>
-        <img src={AGENT_FACE} alt="" draggable={false} />
+        <span className="ws-agent-art">
+          <img src={src} alt="" draggable={false} />
+          <span className="ws-agent-tint" style={avatarColorStyle(color, src)} aria-hidden="true" />
+        </span>
       </span>
     );
   }

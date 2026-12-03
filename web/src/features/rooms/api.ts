@@ -7,6 +7,11 @@ export interface Principal {
   name: string;
   handle: string;
   avatar: Record<string, unknown>;
+  /** Tag names assigned to this person; bots have none. */
+  tags?: string[];
+  tagIds?: string[];
+  /** Tag name to uploaded icon, so chips can show the tag image. */
+  tagIcons?: Record<string, string>;
   bot: {
     engine?: string;
     model?: string;
@@ -34,6 +39,7 @@ export interface Room {
   repos: string[];
   categoryId: string | null;
   visibility: "public" | "private";
+  icon: string;
 }
 
 export interface ChannelCategory {
@@ -43,6 +49,14 @@ export interface ChannelCategory {
   position: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  allChannels: boolean;
+  icon: string;
+  channelIds: string[];
 }
 
 export interface AgentActivity {
@@ -70,6 +84,7 @@ export interface UpdateChannelBody {
   title: string;
   instructions?: string;
   visibility: "public" | "private";
+  icon: string;
   categoryId: string | null;
   memberIds: string[];
   agentIds: string[];
@@ -84,6 +99,7 @@ export interface CreateRoomBody {
   memberIds?: string[];
   categoryId?: string | null;
   visibility?: "public" | "private";
+  icon?: string;
   repos?: string[];
 }
 
@@ -96,6 +112,8 @@ export interface CreateBotBody {
   model?: string;
   effort?: string;
   proxy?: string;
+  avatar?: string;
+  color?: string;
 }
 
 export interface Card {
@@ -202,6 +220,22 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+export const tagsApi = {
+  list: () => request<{ tags: Tag[] }>("/tags"),
+  create: (body: { name: string; allChannels: boolean; icon: string; channelIds: string[] }) =>
+    request<{ tag: Tag }>("/tags", json(body)),
+  update: (
+    id: string,
+    body: { name: string; allChannels: boolean; icon: string; channelIds: string[] },
+  ) =>
+    request<{ tag: Tag }>(`/tags/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  remove: (id: string) =>
+    request<{ ok: boolean }>(`/tags/${encodeURIComponent(id)}`, { method: "DELETE" }),
+};
+
 export const channelsApi = {
   list: () => request<{ rooms: Room[] }>(channels),
   create: (body: CreateRoomBody) => request<Room>(channels, json(body)),
@@ -264,11 +298,6 @@ export const channelsApi = {
     }),
   openDm: (botId: string) =>
     request<Room>(`${channels}/dm`, json({ botId })),
-  setAccess: (roomId: string, userId: number, allowed: boolean) =>
-    request<{ ok: boolean; allowed: boolean }>(
-      `${channels}/${encodeURIComponent(roomId)}/access`,
-      { method: "PUT", body: JSON.stringify({ userId, allowed }) },
-    ),
 };
 
 export const roomsApi = {

@@ -129,7 +129,7 @@ export default function TeamPanel({ project }: Props) {
         <div className="min-w-0 flex-1">
           <h2 className="text-body-1-medium">Time</h2>
           <p className="truncate text-caption-1-regular text-text-tertiary">
-            {users.length} pessoa{users.length === 1 ? "" : "s"} · quem vê {project.name}
+            {users.length} membro{users.length === 1 ? "" : "s"} · quem vê {project.name}
           </p>
         </div>
         <KitButton variant="raw" className={primaryButton} onClick={() => void createInvite()} disabled={busy}>
@@ -161,7 +161,7 @@ export default function TeamPanel({ project }: Props) {
         ) : null}
 
         <section>
-          <h3 className="mb-2 text-caption-1-semibold text-text-secondary">Pessoas</h3>
+          <h3 className="mb-2 text-caption-1-semibold text-text-secondary">Membros</h3>
           <div className="space-y-1">
             {users.map((user) => (
               <div
@@ -174,7 +174,7 @@ export default function TeamPanel({ project }: Props) {
                     {me?.id === user.id ? " (você)" : ""}
                   </span>
                   <span className="block truncate text-caption-2-regular text-text-tertiary">
-                    @{user.username} · {user.activity || "sem atividade"}
+                    {user.activity || "sem atividade"}
                   </span>
                 </span>
                 <KitSelect raw

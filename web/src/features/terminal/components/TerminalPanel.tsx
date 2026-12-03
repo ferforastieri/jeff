@@ -42,14 +42,18 @@ interface Props {
   commandTarget?: string;
   /** A private terminal (login, onboarding) that is closed with its panel. */
   ephemeral?: boolean;
+  /** Docked at the bottom of the workspace instead of floating as a sheet. */
+  dock?: boolean;
+  /** Bumped when the agent uses the terminal, so the panel reattaches live. */
+  activityNonce?: number;
   onOutput?: (chunk: string) => void;
 }
 
 const terminalTabs = [
-  { id: "problems", label: "Problems" },
-  { id: "output", label: "Output" },
+  { id: "problems", label: "Problemas" },
+  { id: "output", label: "Saída" },
   { id: "terminal", label: "Terminal" },
-  { id: "ports", label: "Ports" },
+  { id: "ports", label: "Portas" },
 ] as const;
 
 type TerminalTab = (typeof terminalTabs)[number]["id"];
@@ -62,7 +66,7 @@ function stripAnsi(value: string): string {
     .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "");
 }
 
-export default function TerminalPanel({ project, onOpenFile, sheet = false, onClose, initialCommand, commandTarget, ephemeral = false, onOutput }: Props) {
+export default function TerminalPanel({ project, onOpenFile, sheet = false, dock = false, onClose, initialCommand, commandTarget, ephemeral = false, activityNonce = 0, onOutput }: Props) {
   const [tab, setTab] = useState<TerminalTab>("terminal");
   const [focusNonce, setFocusNonce] = useState(0);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -167,10 +171,19 @@ export default function TerminalPanel({ project, onOpenFile, sheet = false, onCl
         }));
         if (restored.length > 0) {
           setSessions(restored);
-          setActiveId(restored[0].id);
+          setActiveId(
+            existing.activeId && restored.some((item) => item.id === existing.activeId)
+              ? existing.activeId
+              : restored[0].id,
+          );
           return;
         }
-        await createSession("bash");
+        // No terminal yet: adopt the agent's terminal instead of creating a
+        // second PTY, so the user watches exactly what the agent drives.
+        const created = await api.agentTerminal(project.id);
+        if (cancelled) return;
+        setSessions([{ id: created.id, shell: created.shell, title: created.shell }]);
+        setActiveId(created.id);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Não foi possível abrir o terminal.");
       }
@@ -180,6 +193,38 @@ export default function TerminalPanel({ project, onOpenFile, sheet = false, onCl
       initialized.current = false;
     };
   }, [createSession, ephemeral, project.id]);
+
+  useEffect(() => {
+    if (ephemeral || !activityNonce) return;
+    let cancelled = false;
+    void api.terminalSessions(project.id)
+      .then((result) => {
+        if (cancelled) return;
+        const restored = result.terminals.map((item) => ({
+          id: item.id,
+          shell: item.shell,
+          title: item.shell,
+        }));
+        setSessions((current) => {
+          const byId = new Map(restored.map((item) => [item.id, item]));
+          for (const item of current) {
+            if (!byId.has(item.id)) byId.set(item.id, item);
+          }
+          return [...byId.values()];
+        });
+        if (result.activeId && result.terminals.some((item) => item.id === result.activeId)) {
+          setActiveId(result.activeId);
+        }
+        setTab("terminal");
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [activityNonce, ephemeral, project.id]);
+
+  useEffect(() => {
+    if (ephemeral || !activeId) return;
+    void api.setActiveTerminal(project.id, activeId).catch(() => undefined);
+  }, [activeId, ephemeral, project.id]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -329,8 +374,8 @@ export default function TerminalPanel({ project, onOpenFile, sheet = false, onCl
 
   return (
     <section
-      className={cx("flex w-full min-w-0 flex-col overflow-hidden", sheet ? "h-full min-h-0" : "min-h-[180px] shrink-0")}
-      style={sheet ? { height: "100%" } : { height: maximized ? "calc(100dvh - 120px)" : "var(--terminal-height)" }}
+      className={cx("flex w-full min-w-0 flex-col overflow-hidden", sheet ? "h-full min-h-0" : "min-h-[180px] shrink-0", dock && "terminal-dock")}
+      style={sheet ? { height: "100%" } : { height: maximized && !dock ? "calc(100dvh - 120px)" : "var(--terminal-height)" }}
     >
       {!sheet && <ResizeHandle className="terminal-resize -mb-1" orientation="horizontal" value={terminalHeight} min={180} max={640} invert label="Resize terminal" onChange={(height) => document.documentElement.style.setProperty("--terminal-height", `${height}px`)} onCommit={(height) => updateSettings({ terminalHeight: height })} />}
       <div className="terminal-surface flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border-button-white bg-background-inner-default shadow-sidebar">
@@ -377,7 +422,7 @@ export default function TerminalPanel({ project, onOpenFile, sheet = false, onCl
               </DropdownGroup>
             </DropdownPopover>
           </Dropdown>
-          {!sheet && <Button variant="ghost" size="xs" iconOnly leadingIcon={maximized ? Minimize : Maximize} aria-label={maximized ? "Restaurar terminal" : "Maximizar terminal"} title={maximized ? "Restaurar" : "Maximizar"} onClick={() => setMaximized((value) => !value)} />}
+          {!sheet && !dock && <Button variant="ghost" size="xs" iconOnly leadingIcon={maximized ? Minimize : Maximize} aria-label={maximized ? "Restaurar terminal" : "Maximizar terminal"} title={maximized ? "Restaurar" : "Maximizar"} onClick={() => setMaximized((value) => !value)} />}
           <Button variant="ghost" size="xs" iconOnly leadingIcon={X} aria-label="Fechar terminal" title="Fechar painel" onClick={onClose ?? (() => setTerminalOpen(false))} />
         </div>
       </div>

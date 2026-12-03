@@ -227,7 +227,7 @@ export function toolStep(message: NativeMessage): ToolStepView {
     const busy = parse(result)?.busy === true;
     return {
       label: busy ? "Já estava respondendo" : "Passou para",
-      detail: agent ? `@${agent.replace(/^@/, "")}` : "outro Jeff",
+      detail: agent ? agent.replace(/^@/, "") : "outro Jeff",
     };
   }
   if (/email_send/.test(name)) {

@@ -478,8 +478,59 @@ impl WorkspaceService {
                 });
             }
         }
-        repos.sort_by(|a, b| a.relative.cmp(&b.relative));
-        repos
+        // A repository owns everything below it. A package.json inside a repo
+        // (workspace packages, examples, fixtures) is part of that repo, not a
+        // separate repository the picker should offer.
+        repos.sort_by_key(|repo| Path::new(&repo.path).components().count());
+        let mut kept: Vec<Repository> = Vec::new();
+        for repo in repos {
+            if kept
+                .iter()
+                .any(|parent| Path::new(&repo.path).starts_with(&parent.path))
+            {
+                continue;
+            }
+            kept.push(repo);
+        }
+        kept.sort_by(|a, b| a.relative.cmp(&b.relative));
+        kept
+    }
+
+    /// The branch the repo is on and the local branches the select can offer.
+    pub async fn git_branches(&self, root: &Path) -> AppResult<(String, Vec<String>)> {
+        let current = git_current_branch(root).await;
+        let raw = git_output(
+            root,
+            &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+        )
+        .await
+        .unwrap_or_default();
+        let mut branches = raw
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        if !current.is_empty() && !branches.iter().any(|name| name == &current) {
+            branches.push(current.clone());
+        }
+        branches.sort();
+        branches.dedup();
+        Ok((current, branches))
+    }
+
+    /// Creates and checks out a branch in the repo itself. This never creates
+    /// a worktree: agents must work in the channel's repo, not a sibling folder.
+    pub async fn git_create_branch(&self, root: &Path, name: &str) -> AppResult<String> {
+        git_validate_branch(root, name).await?;
+        git_run(root, &["checkout", "-b", name.trim()]).await?;
+        Ok(git_current_branch(root).await)
+    }
+
+    pub async fn git_switch_branch(&self, root: &Path, name: &str) -> AppResult<String> {
+        git_validate_branch(root, name).await?;
+        git_run(root, &["checkout", name.trim()]).await?;
+        Ok(git_current_branch(root).await)
     }
 
     /// Read-only diff data: working tree (staged included) against HEAD. No
@@ -735,6 +786,49 @@ fn validate_repo_name(name: &str) -> AppResult<String> {
     Ok(value)
 }
 
+async fn git_current_branch(root: &Path) -> String {
+    git_output(root, &["branch", "--show-current"])
+        .await
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+async fn git_validate_branch(root: &Path, name: &str) -> AppResult<()> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 200 || name.starts_with('-') || name.contains('\0') {
+        return Err(crate::errors::bad_request("Nome de branch inválido."));
+    }
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["check-ref-format", "--branch", name])
+        .output()
+        .await?;
+    if !output.status.success() {
+        return Err(crate::errors::bad_request("Nome de branch inválido."));
+    }
+    Ok(())
+}
+
+async fn git_run(root: &Path, args: &[&str]) -> AppResult<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .await?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(crate::errors::bad_request(if stderr.is_empty() {
+            "O git não conseguiu concluir a operação.".to_string()
+        } else {
+            format!("Git: {stderr}")
+        }));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
 async fn git_output(root: &Path, args: &[&str]) -> AppResult<String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(root).args(args);
@@ -825,11 +919,14 @@ mod tests {
     }
 
     #[test]
-    fn scan_repos_finds_nested_project_folders() {
+    fn scan_repos_keeps_only_the_outer_repository() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::create_dir_all(root.join("pessoal/toph/src")).unwrap();
         std::fs::write(root.join("pessoal/toph/package.json"), "{}").unwrap();
+        // A workspace package inside the repo must not become a second repo.
+        std::fs::create_dir_all(root.join("pessoal/toph/packages/ui")).unwrap();
+        std::fs::write(root.join("pessoal/toph/packages/ui/package.json"), "{}").unwrap();
         std::fs::create_dir_all(root.join("pessoal/sem-manifesto/src")).unwrap();
         std::fs::write(root.join("pessoal/sem-manifesto/src/a.ts"), "").unwrap();
         let service = WorkspaceService::new(vec![root.to_path_buf()]).unwrap();
@@ -839,6 +936,10 @@ mod tests {
             .map(|repo| repo.relative)
             .collect();
         assert!(paths.contains(&"pessoal/toph".to_string()), "{paths:?}");
+        assert!(
+            !paths.contains(&"pessoal/toph/packages/ui".to_string()),
+            "{paths:?}"
+        );
         assert!(
             !paths.iter().any(|path| path.ends_with("/src")),
             "{paths:?}"
@@ -882,5 +983,52 @@ mod tests {
         assert_eq!(changes[0].path, "a.txt");
         assert_eq!(changes[0].original, "old");
         assert_eq!(changes[0].modified, "new");
+    }
+
+    #[tokio::test]
+    async fn git_branches_create_and_switch_in_the_repo() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(root.join("a.txt"), "x").unwrap();
+        git(&["add", "--", "a.txt"]);
+        git(&[
+            "-c",
+            "user.email=jeff@example.com",
+            "-c",
+            "user.name=Jeff",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ]);
+        let service = WorkspaceService::new(vec![root.to_path_buf()]).unwrap();
+        let (initial, _) = service.git_branches(root).await.unwrap();
+        assert!(!initial.is_empty());
+        assert_eq!(
+            service.git_create_branch(root, "feat/test").await.unwrap(),
+            "feat/test"
+        );
+        let (current, branches) = service.git_branches(root).await.unwrap();
+        assert_eq!(current, "feat/test");
+        assert!(
+            branches.iter().any(|name| name == "feat/test"),
+            "{branches:?}"
+        );
+        assert!(service.git_create_branch(root, "feat/test").await.is_err());
+        assert!(service.git_create_branch(root, "-invalida").await.is_err());
+        assert_eq!(
+            service.git_switch_branch(root, &initial).await.unwrap(),
+            initial
+        );
     }
 }

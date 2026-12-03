@@ -59,7 +59,7 @@ export default function MobileYouBar({
           label="Seu status"
           value={userStatus}
           onValueChange={(value) => setStatus({ userStatus: value as MemberStatus })}
-          options={(["online", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
+          options={(["online", "working", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
             value,
             label: MEMBER_STATUS_LABEL[value],
             leading: <span className="m-status-mark" data-status={value} />,

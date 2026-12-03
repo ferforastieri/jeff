@@ -1,40 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Avatar,
-  Button,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  Field,
-  Icon,
-  Input,
-  Menu,
-  MenuItem,
-  Select,
-  Textarea,
-} from "faang-ui";
+import { Avatar, Button, Icon } from "faang-ui";
 import { api, type Invite, type User } from "../../../shared/api";
-import { channelsApi, roomsApi, type Principal, type Room } from "../../rooms/api";
+import { channelsApi, roomsApi, tagsApi, type ChannelCategory, type Principal, type Room, type Tag } from "../../rooms/api";
 import { useApp } from "../../../app/store";
 import { faceOf } from "../../workspace/face";
 import { formatDate } from "../../../shared/time";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "../../workspace/TeamDialogs";
-import { modelSelectOptions, useAI } from "../../providers/store";
+import TagDialog from "../../workspace/TagDialog";
+import { TagGlyph, TagIconMark } from "../../workspace/WorkspaceGlyph";
+import { useAI } from "../../providers/store";
+import { PresenceLine } from "../../../shared/ui/PresenceLine";
+import type { MemberStatus } from "../../../shared/ui/presence";
 
-interface NewBot {
-  name: string;
-  handle: string;
-  title: string;
-  persona: string;
-  engine: string;
-  model: string;
-  effort: string;
+interface Props {
+  workspaceName?: string;
+  agents?: Principal[];
+  userStatus?: MemberStatus;
+  onCreateAgent?: () => void;
+  onTeamChanged?: () => void;
 }
 
-const emptyBot: NewBot = { name: "", handle: "", title: "", persona: "", engine: "opencode", model: "", effort: "" };
-
-/** The team page: people, bots and invites in one place, reachable from Settings. */
-export default function TeamsSettings({ workspaceName }: { workspaceName?: string }) {
+/** The team page: people, agents and invites in one place, reachable from Settings. */
+export default function TeamsSettings({ workspaceName, agents, userStatus = "online", onCreateAgent, onTeamChanged }: Props) {
   const me = useApp((state) => state.user);
   const notify = useApp((state) => state.notify);
   const models = useAI((state) => state.models);
@@ -43,84 +30,66 @@ export default function TeamsSettings({ workspaceName }: { workspaceName?: strin
 
   const [users, setUsers] = useState<User[]>([]);
   const [bots, setBots] = useState<Principal[]>([]);
+  const [teamPrincipals, setTeamPrincipals] = useState<Principal[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [categories, setCategories] = useState<ChannelCategory[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [tagEdit, setTagEdit] = useState<Tag | "new" | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"members" | "invites">("members");
-  const [roleFilter, setRoleFilter] = useState<"all" | "admin" | "member">("all");
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [personEdit, setPersonEdit] = useState<User | null>(null);
   const [agentEdit, setAgentEdit] = useState<Principal | null>(null);
-  const [newBotOpen, setNewBotOpen] = useState(false);
-  const [draft, setDraft] = useState<NewBot>(emptyBot);
 
   const load = useCallback(async () => {
     try {
-      const [team, principals, channelList, inviteList] = await Promise.all([
+      const [team, principals, channelList, categoryList, inviteList, humanPrincipals, tagList] = await Promise.all([
         api.team(),
         roomsApi.principals(),
         channelsApi.list(),
+        channelsApi.categories(),
         isAdmin ? api.invites() : Promise.resolve({ invites: [] as Invite[] }),
+        isAdmin ? api.teamPrincipals() : Promise.resolve({ principals: [] as Principal[] }),
+        tagsApi.list(),
       ]);
       setUsers(team.users);
       setBots(principals.bots);
       setRooms(channelList.rooms);
+      setCategories(categoryList.categories);
       setInvites(inviteList.invites);
+      setTags(tagList.tags);
+      setTeamPrincipals(humanPrincipals.principals);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível carregar a equipe.");
     }
   }, [isAdmin]);
 
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void loadModels(); }, [loadModels]);
+  useEffect(() => {
+    void load();
+  }, [load, agents?.length]);
 
-  async function createBot() {
-    if (!draft.name.trim()) {
-      setError("Dê um nome ao bot.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await roomsApi.createBot({
-        name: draft.name.trim(),
-        handle: draft.handle.trim(),
-        title: draft.title.trim(),
-        persona: draft.persona.trim(),
-        engine: draft.engine,
-        model: draft.model.trim(),
-        effort: draft.effort,
-      });
-      setDraft(emptyBot);
-      setNewBotOpen(false);
-      await load();
-      notify("success", "Bot criado.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível criar o bot.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    void loadModels();
+  }, [loadModels]);
 
   async function removeBot(bot: Principal) {
     if (!window.confirm(`Remover ${bot.name} da equipe? As mensagens dele nos canais também saem.`)) return;
-    setBusy(true);
     setError("");
     try {
       await roomsApi.deleteBot(bot.id);
       await load();
+      onTeamChanged?.();
+      setAgentEdit(null);
       notify("success", `${bot.name} removido.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível remover o bot.");
-    } finally {
-      setBusy(false);
     }
   }
 
   async function revokeInvite(invite: Invite) {
+    if (!window.confirm("Revogar este convite? O link deixa de funcionar.")) return;
     try {
       await api.revokeInvite(invite.id);
       await load();
@@ -129,120 +98,146 @@ export default function TeamsSettings({ workspaceName }: { workspaceName?: strin
     }
   }
 
-  const modelOptions = modelSelectOptions(models);
-  if (draft.model && !modelOptions.some((option) => option.value === draft.model)) {
-    modelOptions.unshift({ value: draft.model, label: draft.model });
-  }
-
   const workspaceLabel = workspaceName?.trim();
   const membership = workspaceLabel ? `da ${workspaceLabel}` : "do workspace";
-  const peopleWord = users.length === 1 ? "pessoa" : "pessoas";
+  const peopleWord = users.length === 1 ? "membro" : "membros";
   const agentWord = bots.length === 1 ? "agente" : "agentes";
-  const visibleUsers = users.filter((user) =>
-    roleFilter === "all" ? true : roleFilter === "admin" ? user.role === "admin" : user.role !== "admin",
-  );
+  const personPrincipal = personEdit
+    ? teamPrincipals.find((principal) => principal.userId === personEdit.id)
+    : undefined;
 
   return (
     <div className="team-page">
-      <div className="team-tabs" role="tablist" aria-label="Equipes">
-        <button type="button" role="tab" aria-selected={tab === "members"} className={`team-tab${tab === "members" ? " is-active" : ""}`} onClick={() => setTab("members")}>Membros</button>
-        {isAdmin ? <button type="button" role="tab" aria-selected={tab === "invites"} className={`team-tab${tab === "invites" ? " is-active" : ""}`} onClick={() => setTab("invites")}>Convites</button> : null}
-      </div>
-
       {error ? <p className="ws-error" role="alert">{error}</p> : null}
 
-      {tab === "members" ? (
-        <>
-          <div className="team-page__head">
-            <div className="team-page__copy">
-              <h2>Membros</h2>
-              <p>Quem faz parte {membership}: {users.length} {peopleWord} e {bots.length} {agentWord}.</p>
-            </div>
-            {isAdmin ? <Button variant="default" icon="personAdd" onClick={() => setInviteOpen(true)}>Convidar pessoas</Button> : null}
-          </div>
+      <div className="team-page__head">
+        <div className="team-page__copy">
+          <h2>Equipe</h2>
+          <p>Quem faz parte {membership}: {users.length} {peopleWord} e {bots.length} {agentWord}.</p>
+        </div>
+      </div>
 
-          <section className="team-section">
-            <div className="team-section__head">
-              <h3>Pessoas</h3>
-              <Menu
-                align="start"
-                label="Filtrar por cargo"
-                trigger={<Button variant="default" size="sm" icon="members">Cargo</Button>}
-              >
-                <MenuItem icon={roleFilter === "all" ? "check" : undefined} onSelect={() => setRoleFilter("all")}>Todos</MenuItem>
-                <MenuItem icon={roleFilter === "admin" ? "check" : undefined} onSelect={() => setRoleFilter("admin")}>Dono</MenuItem>
-                <MenuItem icon={roleFilter === "member" ? "check" : undefined} onSelect={() => setRoleFilter("member")}>Membro</MenuItem>
-              </Menu>
-            </div>
-            <div className="team-list">
-              {visibleUsers.map((user) => {
-                const self = user.id === me?.id;
-                const admin = user.role === "admin";
-                return (
-                  <div className="team-row" key={user.id}>
-                    <Avatar name={user.displayName || user.username} size="md" />
-                    <span className="team-row__copy">
-                      <strong>{user.displayName || user.username}{self ? " (você)" : ""}</strong>
-                      <span>@{user.username}</span>
-                      <span className="team-role"><Icon name={admin ? "crown" : "person"} size={14} />{admin ? "Dono" : "Membro"}</span>
+      <section className="team-section">
+        <div className="team-section__head">
+          <h3>Membros</h3>
+        </div>
+        <div className="team-list">
+          {users.map((user) => {
+            const self = user.id === me?.id;
+            const principal = teamPrincipals.find((item) => item.userId === user.id);
+            return (
+              <div className="team-row" key={user.id}>
+                {principal ? faceOf(principal, 36) : <Avatar name={user.displayName || user.username} size="md" />}
+                <span className="team-row__copy">
+                  <span className="team-row__name">
+                    <strong>{user.displayName || user.username}{self ? " (você)" : ""}</strong>
+                    <span className="team-row__tags">
+                      {(principal?.tags ?? []).map((tag) => {
+                        const icon = principal?.tagIcons?.[tag];
+                        return (
+                          <span className="team-tag" key={tag}>
+                            <TagIconMark icon={icon} size={14} />
+                            {tag}
+                          </span>
+                        );
+                      })}
                     </span>
-                    {self ? <span className="team-status"><i aria-hidden="true" />Ativo agora</span> : null}
-                    {isAdmin ? (
-                      <Menu
-                        align="end"
-                        label={`Ações de ${user.username}`}
-                        trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={`Ações de ${user.username}`} />}
-                      >
-                        <MenuItem icon="edit" onSelect={() => setPersonEdit(user)}>Editar pessoa</MenuItem>
-                      </Menu>
-                    ) : null}
-                  </div>
-                );
-              })}
-              {visibleUsers.length === 0 ? <p className="team-empty">Ninguém com este cargo.</p> : null}
-            </div>
-          </section>
+                    {self ? <PresenceLine status={userStatus} className="team-status" /> : null}
+                  </span>
+                </span>
+                {isAdmin ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="cog"
+                    aria-label={`Editar ${user.displayName || user.username}`}
+                    title="Editar membro"
+                    onClick={() => setPersonEdit(user)}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+          {users.length === 0 ? <p className="team-empty">Ninguém na equipe ainda.</p> : null}
+        </div>
+      </section>
 
-          <section className="team-section">
-            <div className="team-section__head">
-              <h3>Agentes</h3>
-              {isAdmin ? <button type="button" className="team-link" onClick={() => { setDraft(emptyBot); setNewBotOpen(true); }}>Criar agente</button> : null}
+      <section className="team-section">
+        <div className="team-section__head">
+          <h3>Agentes</h3>
+          {isAdmin && onCreateAgent ? (
+            <Button variant="default" size="sm" icon="plus" onClick={onCreateAgent}>
+              Criar agente
+            </Button>
+          ) : null}
+        </div>
+        <div className="team-list">
+          {bots.map((bot) => (
+            <div className="team-row" key={bot.id}>
+              <span className="team-row__face">{faceOf(bot, 36)}</span>
+              <span className="team-row__copy">
+                <strong>{bot.name}</strong>
+                <span>{bot.bot?.title || "agente"}</span>
+              </span>
+              {isAdmin ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="cog"
+                  aria-label={`Editar ${bot.name}`}
+                  title="Editar agente"
+                  onClick={() => setAgentEdit(bot)}
+                />
+              ) : null}
             </div>
-            <div className="team-list">
-              {bots.map((bot) => (
-                <div className="team-row" key={bot.id}>
-                  <button type="button" className="team-agent" onClick={() => setAgentEdit(bot)}>
-                    <span className="team-row__face">{faceOf(bot, 36)}</span>
-                    <span className="team-row__copy">
-                      <strong>{bot.name}</strong>
-                      <span>{bot.bot?.title || `@${bot.handle}`}</span>
-                    </span>
-                    <Icon name="chevronRight" size={14} className="team-chevron" />
-                  </button>
-                  {isAdmin ? (
-                    <Menu
-                      align="end"
-                      label={`Ações de ${bot.name}`}
-                      trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={`Ações de ${bot.name}`} />}
-                    >
-                      <MenuItem icon="edit" onSelect={() => setAgentEdit(bot)}>Editar agente</MenuItem>
-                      <MenuItem icon="trash" onSelect={() => void removeBot(bot)}>Remover</MenuItem>
-                    </Menu>
-                  ) : null}
-                </div>
-              ))}
-              {bots.length === 0 ? <p className="team-empty">Nenhum agente ainda.</p> : null}
+          ))}
+          {bots.length === 0 ? <p className="team-empty">Nenhum agente ainda.</p> : null}
+        </div>
+      </section>
+
+      <section className="team-section">
+        <div className="team-section__head">
+          <h3>Tags</h3>
+          {isAdmin ? (
+            <Button variant="default" size="sm" icon="plus" onClick={() => setTagEdit("new")}>
+              Nova tag
+            </Button>
+          ) : null}
+        </div>
+        <div className="team-list">
+          {tags.map((tag) => (
+            <div className="team-row" key={tag.id}>
+              <span className="team-row__face"><TagGlyph tag={tag} size={16} /></span>
+              <span className="team-row__copy">
+                <strong>{tag.name}</strong>
+                <span>{tag.allChannels ? "Todos os canais" : `${tag.channelIds.length} canais`}</span>
+              </span>
+              {isAdmin ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="cog"
+                  aria-label={`Editar ${tag.name}`}
+                  title="Editar tag"
+                  onClick={() => setTagEdit(tag)}
+                />
+              ) : null}
             </div>
-          </section>
-        </>
-      ) : (
-        <>
-          <div className="team-page__head">
-            <div className="team-page__copy">
-              <h2>Convites</h2>
-              <p>Links abertos para novas pessoas entrarem no workspace.</p>
-            </div>
-            <Button variant="default" icon="personAdd" onClick={() => setInviteOpen(true)}>Convidar pessoas</Button>
+          ))}
+          {tags.length === 0 ? <p className="team-empty">Nenhuma tag ainda.</p> : null}
+        </div>
+      </section>
+
+      {isAdmin ? (
+        <section className="team-section">
+          <div className="team-section__head">
+            <h3>Convites</h3>
+            <Button variant="default" size="sm" icon="personAdd" onClick={() => setInviteOpen(true)}>
+              Convidar membros
+            </Button>
           </div>
           <div className="team-list">
             {invites.map((invite) => (
@@ -253,28 +248,46 @@ export default function TeamsSettings({ workspaceName }: { workspaceName?: strin
                   <span>Vale até {formatDate(invite.expiresAt)}{invite.usedAt ? " · usado" : ""}</span>
                 </span>
                 {!invite.usedAt ? (
-                  <Menu
-                    align="end"
-                    label="Ações do convite"
-                    trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label="Ações do convite" />}
-                  >
-                    <MenuItem icon="trash" onSelect={() => void revokeInvite(invite)}>Revogar convite</MenuItem>
-                  </Menu>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="trash"
+                    aria-label="Revogar convite"
+                    title="Revogar convite"
+                    onClick={() => void revokeInvite(invite)}
+                  />
                 ) : null}
               </div>
             ))}
             {invites.length === 0 ? <p className="team-empty">Nenhum convite aberto.</p> : null}
           </div>
-        </>
-      )}
+        </section>
+      ) : null}
 
+      {tagEdit ? (
+        <TagDialog
+          tag={tagEdit === "new" ? null : tagEdit}
+          channels={rooms}
+          categories={categories}
+          onClose={() => setTagEdit(null)}
+          onSaved={() => {
+            void load();
+            onTeamChanged?.();
+          }}
+        />
+      ) : null}
       <InviteUserDialog open={inviteOpen} onOpenChange={setInviteOpen} onCreated={() => void load()} />
       <EditPersonDialog
         user={personEdit}
-        channels={rooms}
+        avatar={personPrincipal?.avatar}
+        tagIds={personPrincipal?.tagIds}
         currentUserId={me?.id ?? null}
         onClose={() => setPersonEdit(null)}
-        onChanged={() => void load()}
+        onChanged={() => {
+          void load();
+          onTeamChanged?.();
+        }}
       />
       <EditAgentDialog
         agent={agentEdit}
@@ -282,61 +295,12 @@ export default function TeamsSettings({ workspaceName }: { workspaceName?: strin
         models={models}
         onConnect={() => window.dispatchEvent(new CustomEvent("jeff:open-settings", { detail: { section: "harness" } }))}
         onClose={() => setAgentEdit(null)}
-        onSaved={() => void load()}
+        onRemove={agentEdit ? () => void removeBot(agentEdit) : undefined}
+        onSaved={() => {
+          void load();
+          onTeamChanged?.();
+        }}
       />
-
-      <Dialog open={newBotOpen} onOpenChange={setNewBotOpen} title="Novo bot" description="Nome, instruções e modelo do novo membro do time." closeLabel="Fechar" width={560}>
-        <DialogBody className="ws-form">
-          <div className="ws-form-grid">
-            <Field label="Nome">
-              <Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} autoFocus />
-            </Field>
-            <Field label="Handle">
-              <Input value={draft.handle} onChange={(event) => setDraft({ ...draft, handle: event.target.value })} placeholder={draft.name.toLowerCase().replace(/\s+/g, "-")} />
-            </Field>
-          </div>
-          <Field label="O que ele faz">
-            <Input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-          </Field>
-          <Field label="Instruções">
-            <Textarea value={draft.persona} onChange={(event) => setDraft({ ...draft, persona: event.target.value })} rows={4} />
-          </Field>
-          <div className="ws-form-grid">
-            <Field label="Engine">
-              <Select value={draft.engine} onValueChange={(value) => setDraft({ ...draft, engine: value })} options={[
-                { value: "opencode", label: "OpenCode" },
-                { value: "claude", label: "Claude Code" },
-                { value: "codex", label: "Codex" },
-              ]} />
-            </Field>
-            <Field label="Esforço">
-              <Select value={draft.effort} onValueChange={(value) => setDraft({ ...draft, effort: value })} placeholder="Padrão" options={[
-                { value: "", label: "Padrão" },
-                { value: "low", label: "Baixo" },
-                { value: "medium", label: "Médio" },
-                { value: "high", label: "Alto" },
-              ]} />
-            </Field>
-          </div>
-          <Field label="Modelo">
-            <Select
-              value={draft.model}
-              onValueChange={(value) => {
-                setDraft({ ...draft, model: value });
-                const found = models.find((item) => item.id === value);
-                if (found?.engine) setDraft((current) => ({ ...current, engine: found.engine ?? current.engine }));
-              }}
-              placeholder="Escolha um modelo"
-              options={modelOptions}
-            />
-          </Field>
-          {error ? <p className="ws-error">{error}</p> : null}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="default" onClick={() => setNewBotOpen(false)}>Cancelar</Button>
-          <Button variant="primary" loading={busy} onClick={() => void createBot()}>Criar bot</Button>
-        </DialogFooter>
-      </Dialog>
     </div>
   );
 }

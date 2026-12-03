@@ -94,7 +94,7 @@ async fn members_and_channel_visibility() {
     let accepted: Value = member
         .post(format!("{base}/api/auth/invite/{token}"))
         .json(&serde_json::json!({
-            "username": "ana",
+            "email": "ana@example.com",
             "password": "senha-forte",
             "displayName": "Ana"
         }))
@@ -104,7 +104,6 @@ async fn members_and_channel_visibility() {
         .json()
         .await
         .unwrap();
-    let member_id = accepted["user"]["id"].as_i64().unwrap();
     assert_eq!(accepted["user"]["role"], "member");
     assert!(accepted["user"]["devAccess"].is_null());
 
@@ -152,11 +151,34 @@ async fn members_and_channel_visibility() {
         .unwrap();
     assert!(visible["rooms"].as_array().unwrap().is_empty());
 
-    // Granting the channel is per member.
+    // Granting the channel happens through the member's tag.
+    let tags: Value = admin
+        .get(format!("{base}/api/tags"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let member_tag = tags["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tag| tag["name"] == "Membro")
+        .unwrap();
+    let mut channel_ids = member_tag["channelIds"].as_array().unwrap().clone();
+    channel_ids.push(serde_json::json!(channel_id));
     let granted = admin
-        .put(format!("{base}/api/channels/{channel_id}/access"))
+        .patch(format!(
+            "{base}/api/tags/{}",
+            member_tag["id"].as_str().unwrap()
+        ))
         .header("X-Jeff-CSRF", &csrf)
-        .json(&serde_json::json!({"userId": member_id, "allowed": true}))
+        .json(&serde_json::json!({
+            "name": "Membro",
+            "allChannels": false,
+            "channelIds": channel_ids
+        }))
         .send()
         .await
         .unwrap();

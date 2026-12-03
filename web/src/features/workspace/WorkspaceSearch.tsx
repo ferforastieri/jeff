@@ -237,7 +237,7 @@ export default function WorkspaceSearch({
       .map((bot) =>
         entry(`a:${bot.id}`, "Agentes", highlighted(bot.name, term), () => onOpenAgent(bot), {
           face: <BotAvatar bot={{ name: bot.name, color: "#5AA8FF", avatar: "jeff-logo" }} size={20} look={false} />,
-          meta: bot.bot?.title || `@${bot.handle}`,
+          meta: bot.bot?.title || "Agente",
         }),
       );
 
@@ -261,11 +261,11 @@ export default function WorkspaceSearch({
             room.members.some((member) => member.id === person.id) &&
             room.members.some((member) => member.id === me?.id),
         );
-        return entry(`p:${person.id}`, "Pessoas", highlighted(person.name, term), () => {
+        return entry(`p:${person.id}`, "Membros", highlighted(person.name, term), () => {
           if (dm) onOpenRoom(dm.id);
         }, {
           face: <Avatar name={person.name} size="xs" />,
-          meta: `@${person.handle}`,
+          meta: "Membro",
         });
       });
 
@@ -275,7 +275,7 @@ export default function WorkspaceSearch({
       { label: "Mensagens", entries: messages },
       { label: "Tarefas", entries: cards },
       { label: "Agentes", entries: agentEntries },
-      { label: "Pessoas", entries: peopleEntries },
+      { label: "Membros", entries: peopleEntries },
     ];
     return list.filter((group) => group.entries.length > 0);
   }, [bots, me?.id, onOpenAgent, onOpenCard, onOpenRoom, onOpenView, open, people, results, rooms, term, views]);
@@ -355,7 +355,7 @@ export default function WorkspaceSearch({
           {error ? <p className="ws-search-panel__error">{error}</p> : null}
           {short ? (
             <p className="ws-search-panel__hintbody">
-              Digite ao menos 2 letras para buscar canais, mensagens, tarefas, agentes e pessoas.
+              Digite ao menos 2 letras para buscar canais, mensagens, tarefas, agentes e membros.
             </p>
           ) : null}
           <div className="ws-search-panel__body">

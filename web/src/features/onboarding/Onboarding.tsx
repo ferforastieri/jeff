@@ -497,7 +497,7 @@ export default function Onboarding({ status, onDone }: Props) {
             <ol className="jeff-invite__steps">
               <li>
                 <span>1</span>
-                <p>A pessoa abre o link e diz quem é.</p>
+                <p>O membro abre o link e diz quem é.</p>
               </li>
               <li>
                 <span>2</span>
@@ -505,7 +505,7 @@ export default function Onboarding({ status, onDone }: Props) {
               </li>
               <li>
                 <span>3</span>
-                <p>Você aprova e escolhe com que cargo a pessoa entra.</p>
+                <p>Você aprova e escolhe com que cargo o membro entra.</p>
               </li>
             </ol>
             {error ? <p className="jeff-server__error">{error}</p> : null}

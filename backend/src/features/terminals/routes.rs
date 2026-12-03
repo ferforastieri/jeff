@@ -26,6 +26,24 @@ pub(super) async fn create_terminal(
         .into_response())
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SetActiveTerminalInput {
+    terminal_id: String,
+}
+
+pub(super) async fn set_active_terminal(
+    State(state): State<Arc<AppState>>,
+    Path(project_id): Path<String>,
+    Json(input): Json<SetActiveTerminalInput>,
+) -> AppResult<Json<Value>> {
+    state.store.project(&project_id).await?;
+    state
+        .terminals
+        .set_active(&project_id, input.terminal_id.trim())?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 /// The terminal the agent drives. Created on demand so the UI can attach its
 /// WebSocket before the first command is sent.
 pub(super) async fn agent_terminal_info(
@@ -47,7 +65,10 @@ pub(super) async fn list_terminals(
     State(state): State<Arc<AppState>>,
     Path(project_id): Path<String>,
 ) -> Json<Value> {
-    Json(json!({ "terminals": state.terminals.list_project(&project_id) }))
+    Json(json!({
+        "terminals": state.terminals.list_project(&project_id),
+        "activeId": state.terminals.active_id(&project_id),
+    }))
 }
 
 pub(super) async fn terminal_shells() -> Json<Value> {
@@ -121,6 +142,7 @@ pub(super) async fn terminal_socket(
                 last_client = tokio::time::Instant::now();
                 match incoming {
                     Some(Ok(Message::Binary(data))) => {
+                        session.user_input(&data);
                         if session.write(&data).is_err() { break; }
                     }
                     Some(Ok(Message::Text(text))) => {

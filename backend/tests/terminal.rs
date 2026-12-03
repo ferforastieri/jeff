@@ -57,7 +57,7 @@ async fn terminal_websocket_streams_commands_and_output() {
     let project_id = status["projectId"].as_str().unwrap();
     let terminal: serde_json::Value = client
         .post(format!("{origin}/api/projects/{project_id}/terminals"))
-        .header("X-Jeff-CSRF", csrf)
+        .header("X-Jeff-CSRF", csrf.as_str())
         .json(&serde_json::json!({}))
         .send()
         .await
@@ -83,6 +83,67 @@ async fn terminal_websocket_streams_commands_and_output() {
             .any(|item| item["id"] == terminal_id),
         "created terminal should remain listed for its project"
     );
+
+    // The user can keep several terminals open. The one they focus is the
+    // terminal the agent drives, so both must point at the same PTY.
+    let second: serde_json::Value = client
+        .post(format!("{origin}/api/projects/{project_id}/terminals"))
+        .header("X-Jeff-CSRF", csrf.as_str())
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let second_id = second["id"].as_str().unwrap();
+    let selected: serde_json::Value = client
+        .put(format!(
+            "{origin}/api/projects/{project_id}/terminals/active"
+        ))
+        .header("X-Jeff-CSRF", csrf.as_str())
+        .json(&serde_json::json!({ "terminalId": second_id }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(selected["ok"], true);
+
+    let listed: serde_json::Value = client
+        .get(format!("{origin}/api/projects/{project_id}/terminals"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(listed["activeId"], second_id);
+
+    let agent_terminal: serde_json::Value = client
+        .get(format!("{origin}/api/projects/{project_id}/agent/terminal"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        agent_terminal["id"], second_id,
+        "the agent must run in the terminal the user selected"
+    );
+
+    // Leave the first terminal selected for the websocket part below.
+    client
+        .put(format!(
+            "{origin}/api/projects/{project_id}/terminals/active"
+        ))
+        .header("X-Jeff-CSRF", csrf.as_str())
+        .json(&serde_json::json!({ "terminalId": terminal_id }))
+        .send()
+        .await
+        .unwrap();
 
     let ws_url = format!("ws://{}/api/terminals/{terminal_id}/ws", server.addr);
     let mut request = ws_url.into_client_request().unwrap();

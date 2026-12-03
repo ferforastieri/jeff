@@ -85,6 +85,12 @@ impl Database {
         )
         .await
         .map_err(|error| AppError::Internal(anyhow::anyhow!("sqlite schema: {error}")))?;
+        ensure_column(pool, "rooms", "icon", "TEXT NOT NULL DEFAULT ''")
+            .await
+            .map_err(|error| AppError::Internal(anyhow::anyhow!("sqlite schema: {error}")))?;
+        ensure_column(pool, "tags", "icon", "TEXT NOT NULL DEFAULT ''")
+            .await
+            .map_err(|error| AppError::Internal(anyhow::anyhow!("sqlite schema: {error}")))?;
         Ok(Self { connection })
     }
 

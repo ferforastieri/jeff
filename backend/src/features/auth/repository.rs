@@ -130,18 +130,44 @@ impl Store {
     }
 
     pub async fn set_user_display_name(&self, id: i64, name: &str) -> AppResult<()> {
+        let handle = crate::features::rooms::models::normalize_handle(name);
+        let mut username = handle.clone();
+        let taken: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM users WHERE username = $1 AND id <> $2")
+                .bind(&username)
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await?;
+        if taken > 0 {
+            username = format!("{handle}-{id}");
+        }
+        let mut principal_handle = handle.clone();
+        let taken: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM principals
+             WHERE handle = $1 AND (user_id IS NULL OR user_id <> $2)",
+        )
+        .bind(&principal_handle)
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await?;
+        if taken > 0 {
+            principal_handle = format!("{handle}-{id}");
+        }
         let mut transaction = self.pool.begin().await?;
-        sqlx::query("UPDATE users SET display_name = $1 WHERE id = $2")
+        sqlx::query("UPDATE users SET display_name = $1, username = $2 WHERE id = $3")
             .bind(name)
+            .bind(&username)
             .bind(id)
             .execute(&mut *transaction)
             .await?;
         // Chat principals are created once and reused; keep their visible name
-        // in sync so a renamed person no longer appears as "admin" in messages.
+        // and @handle in sync so a renamed person is one identity everywhere.
         sqlx::query(
-            "UPDATE principals SET name = $1, updated_at = $2 WHERE user_id = $3 AND kind = 'human'",
+            "UPDATE principals SET name = $1, handle = $2, updated_at = $3
+             WHERE user_id = $4 AND kind = 'human'",
         )
         .bind(name)
+        .bind(&principal_handle)
         .bind(chrono::Utc::now().timestamp_millis())
         .bind(id)
         .execute(&mut *transaction)
@@ -305,6 +331,7 @@ impl Store {
     pub async fn accept_invite(
         &self,
         token: &str,
+        email: &str,
         username: &str,
         password_hash: &str,
         display_name: &str,
@@ -322,10 +349,11 @@ impl Store {
         .ok_or(AppError::NotFound)?;
         let created = now();
         let user_id: i64 = sqlx::query_scalar(
-            "INSERT INTO users(username, password_hash, created_at, role, display_name)
-             VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            "INSERT INTO users(username, email, password_hash, created_at, role, display_name)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
         )
         .bind(username)
+        .bind(email)
         .bind(password_hash)
         .bind(&created)
         .bind(&invite.role)

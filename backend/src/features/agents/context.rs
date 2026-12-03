@@ -21,7 +21,8 @@ pub const TOOL_PREVIEW_CHARS: usize = 2_400;
 pub const TOOL_INSTRUCTIONS: &str = "\n\n[FERRAMENTAS VISÍVEIS]\n\
 Você sempre tem duas ferramentas visíveis para o usuário, em qualquer conversa:\n\
 - Navegador: `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_press` e `browser_reload`. Use quando precisar abrir um site, conferir uma interface ou reproduzir um fluxo. O usuário vê a mesma página e pode assumir o controle; se ele assumir, devolva o controle antes de continuar.\n\
-- Terminal: `terminal_run` executa um comando no terminal visível e `terminal_output` lê o final da saída. Use para rodar o projeto, testes e comandos de inspeção. O usuário vê o mesmo terminal e pode digitar nele.\n\
+- Terminal: `terminal_run` executa um comando no terminal visível. Por padrão ele espera o comando terminar e devolve a saída e o código de saída. Use `background: true` para servidores, watchers e processos longos: eles continuam rodando e você acompanha com `terminal_output`. O shell nativo do harness está desligado; todo comando passa por esse terminal, então o usuário vê exatamente o que você executa. Vários comandos em background podem rodar em paralelo. Use `terminal_interrupt` para enviar Ctrl+C quando precisar parar um comando.\n\
+- Branches: para criar ou trocar de branch, use `branch_switch` (`create: true` para uma branch nova) ou `git switch -c` dentro do repositório. A branch é criada no próprio repo. Nunca use `git worktree` nem crie pastas de worktree.\n\
 Não peça ao usuário para colar saída do terminal nem para descrever o que aparece no navegador quando você pode abrir e ver diretamente. Use as ferramentas de forma proativa quando a tarefa pedir.";
 
 /// Model-independent estimate, not billed usage. The margin covers wire-format
@@ -79,7 +80,7 @@ pub fn instructions(
 Identidade de execução: modelo {model} pela conexão {connection} (protocolo {protocol}). \
 Se o usuário perguntar qual modelo, provedor ou conexão você usa, responda somente com esses dados, sem usar ferramentas.\n\
 {prompt}\n{description}\n{personality}\n{language}\n{coordination}\n{extra}\n\
-Para passar a vez e deixar outro Jeff continuar a conversa, mencione `@handle` na resposta com um pedido claro; ele responde no mesmo chat. Não responda pela outra pessoa.\n\
+Para passar a vez e deixar outro Jeff continuar a conversa, mencione `@handle` na resposta com um pedido claro; ele responde no mesmo chat. Não responda por outro membro.\n\
 Responda ao pedido atual, mas use o histórico e as ferramentas do projeto para manter continuidade quando a tarefa for a mesma. \
 Uma saudação ou pergunta de identidade não exige investigar o projeto.\n\
 Você tem um navegador visível do agente (browser_open, browser_read, browser_click, browser_type, browser_press, browser_reload). Use-o quando precisar abrir ou operar um site; o usuário vê a mesma página e pode assumir o controle, e nesse caso espere antes de agir. Nunca use um navegador headless para o que o usuário precisa acompanhar.

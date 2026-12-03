@@ -346,7 +346,9 @@ impl AppState {
             store.clone(),
             workspace.clone(),
             browser.clone(),
+            terminals.clone(),
             vault.clone(),
+            config.data_dir.clone(),
         ));
         let routines = crate::features::rooms::routine_scheduler::RoutineScheduler::new(
             store.clone(),
@@ -965,7 +967,6 @@ fn router(state: Arc<AppState>) -> Router {
             "/api/channels/{room_id}/agents",
             put(set_channel_agents).post(add_channel_agent),
         )
-        .route("/api/channels/{room_id}/access", put(set_channel_access))
         .route("/api/projects", get(list_projects).post(create_project))
         .route("/api/tools", get(crate::features::tools::catalog))
         .route("/api/principals", get(list_principals).post(create_bot))
@@ -1069,6 +1070,8 @@ fn router(state: Arc<AppState>) -> Router {
         )
         .route("/api/workspace/state", put(set_workspace_state))
         .route("/api/workspace/profile", put(update_workspace_profile))
+        .route("/api/tags", get(list_tags).post(create_tag))
+        .route("/api/tags/{tag_id}", patch(update_tag).delete(delete_tag))
         .route(
             "/api/workspace/preferences",
             get(workspace_preferences).put(set_workspace_preferences),
@@ -1128,6 +1131,10 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/api/projects/{project_id}/search", post(search))
         .route("/api/projects/{project_id}/git/changes", get(git_changes))
         .route(
+            "/api/projects/{project_id}/git/branches",
+            get(git_branches).post(set_git_branch),
+        )
+        .route(
             "/api/projects/{project_id}/workspace",
             get(get_layout)
                 .put(save_layout)
@@ -1146,6 +1153,10 @@ fn router(state: Arc<AppState>) -> Router {
             get(list_terminals)
                 .post(create_terminal)
                 .delete(close_terminals),
+        )
+        .route(
+            "/api/projects/{project_id}/terminals/active",
+            put(set_active_terminal),
         )
         .route(
             "/api/projects/{project_id}/agent/terminal",

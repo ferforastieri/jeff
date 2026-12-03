@@ -49,6 +49,8 @@ pub struct Room {
     pub category_id: Option<String>,
     #[serde(default)]
     pub visibility: String,
+    #[serde(default)]
+    pub icon: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, sqlx::FromRow)]
@@ -140,6 +142,8 @@ pub struct CreateRoomInput {
     #[serde(default)]
     pub visibility: String,
     #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
     pub repos: Vec<String>,
 }
 
@@ -161,6 +165,10 @@ pub struct CreateBotInput {
     pub effort: String,
     #[serde(default)]
     pub proxy: String,
+    #[serde(default)]
+    pub avatar: String,
+    #[serde(default)]
+    pub color: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]

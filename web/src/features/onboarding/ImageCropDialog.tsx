@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Button } from "faang-ui/components/Button";
 import { Dialog, DialogBody, DialogFooter } from "faang-ui/components/Dialog";
 import { FileUpload } from "faang-ui/components/FileUpload";
@@ -8,6 +8,10 @@ interface Props {
   title: string;
   description: string;
   placeholder: ReactNode;
+  /** A file already chosen by the caller, loaded as soon as the dialog opens. */
+  initialSrc?: string;
+  /** "fit" shows the whole image at first; "fill" starts with the square covered. */
+  initialView?: "fit" | "fill";
   onClose: () => void;
   onSave: (image: string) => void;
 }
@@ -19,18 +23,28 @@ interface Loaded {
 }
 
 const VIEWPORT = 260;
-const OUTPUT = 512;
+const OUTPUT = 256;
 const ZOOM_STEP = 0.25;
 const MAX_ZOOM = 4;
 const ACCEPT = "image/png,image/jpeg,image/webp";
 const MAX_SIZE = 8 * 1024 * 1024;
 
-/** A square image picker with drag, zoom and a 512px PNG export. */
+/** The zoom where the whole image fits inside the square viewport. */
+function fitZoomFor(width: number, height: number) {
+  if (!width || !height) return 1;
+  const fit = Math.min(VIEWPORT / width, VIEWPORT / height);
+  const cover = Math.max(VIEWPORT / width, VIEWPORT / height);
+  return Math.min(1, fit / cover);
+}
+
+/** A square image picker with drag, zoom and a 256px PNG export. */
 export function ImageCropDialog({
   open,
   title,
   description,
   placeholder,
+  initialSrc,
+  initialView = "fill",
   onClose,
   onSave,
 }: Props) {
@@ -41,11 +55,29 @@ export function ImageCropDialog({
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!open || !initialSrc || image?.src === initialSrc) return;
+    const loaded = new Image();
+    loaded.onload = () => {
+      setImage({ src: initialSrc, width: loaded.naturalWidth, height: loaded.naturalHeight });
+      setZoom(
+        initialView === "fit"
+          ? fitZoomFor(loaded.naturalWidth, loaded.naturalHeight)
+          : 1,
+      );
+      setOffset({ x: 0, y: 0 });
+      setError("");
+    };
+    loaded.onerror = () => setError("Não foi possível abrir a imagem.");
+    loaded.src = initialSrc;
+  }, [open, initialSrc, initialView, image?.src]);
+
   const baseScale = image
     ? Math.max(VIEWPORT / image.width, VIEWPORT / image.height)
     : 1;
   const displayWidth = image ? image.width * baseScale * zoom : 0;
   const displayHeight = image ? image.height * baseScale * zoom : 0;
+  const fitZoom = image ? fitZoomFor(image.width, image.height) : 1;
 
   function clampOffset(next: { x: number; y: number }, atZoom = zoom) {
     if (!image) return next;
@@ -86,7 +118,11 @@ export function ImageCropDialog({
       const loaded = new Image();
       loaded.onload = () => {
         setImage({ src, width: loaded.naturalWidth, height: loaded.naturalHeight });
-        setZoom(1);
+        setZoom(
+          initialView === "fit"
+            ? fitZoomFor(loaded.naturalWidth, loaded.naturalHeight)
+            : 1,
+        );
         setOffset({ x: 0, y: 0 });
         setError("");
       };
@@ -98,7 +134,7 @@ export function ImageCropDialog({
   }
 
   function setZoomAt(next: number) {
-    const value = Math.min(MAX_ZOOM, Math.max(1, next));
+    const value = Math.min(MAX_ZOOM, Math.max(fitZoom, next));
     setZoom(value);
     setOffset((current) => clampOffset(current, value));
   }
@@ -205,21 +241,34 @@ export function ImageCropDialog({
                 }}
               />
             </div>
-            <div className="jeff-logo-crop__controls">
+            <div className="jeff-logo-crop__zoom">
               <Button
-                variant="link"
-                disabled={zoom <= 1}
+                variant="default"
+                size="sm"
+                disabled={zoom <= fitZoom + 0.001}
                 onClick={() => setZoomAt(zoom - ZOOM_STEP)}
               >
                 Afastar
               </Button>
+              <input
+                type="range"
+                min={fitZoom}
+                max={MAX_ZOOM}
+                step={0.01}
+                value={zoom}
+                aria-label="Zoom do ícone"
+                onChange={(event) => setZoomAt(Number(event.target.value))}
+              />
               <Button
-                variant="link"
+                variant="default"
+                size="sm"
                 disabled={zoom >= MAX_ZOOM}
                 onClick={() => setZoomAt(zoom + ZOOM_STEP)}
               >
                 Aproximar
               </Button>
+            </div>
+            <div className="jeff-logo-crop__controls">
               <Button variant="link" onClick={() => picker.current?.click()}>
                 Outra imagem
               </Button>

@@ -5,7 +5,7 @@ import { api } from "../../shared/api";
 
 export default function AcceptInvite({ token }: { token: string }) {
   const [info, setInfo] = useState<{ valid: boolean; role: string } | null>(null);
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -19,15 +19,15 @@ export default function AcceptInvite({ token }: { token: string }) {
   }, [token]);
 
   async function submit() {
-    if (!username.trim() || password.length < 6) {
-      setError("Usuário e senha de pelo menos 6 caracteres.");
+    if (!email.trim().includes("@") || displayName.trim().length < 2 || password.length < 6) {
+      setError("Informe seu nome, um e-mail válido e uma senha de pelo menos 6 caracteres.");
       return;
     }
     setBusy(true);
     setError("");
     try {
       await api.acceptInvite(token, {
-        username: username.trim(),
+        email: email.trim(),
         password,
         displayName: displayName.trim(),
       });
@@ -63,22 +63,24 @@ export default function AcceptInvite({ token }: { token: string }) {
       <section className="w-full max-w-md rounded-[10px] border border-border-button-white bg-background-primary-default p-6 shadow-2xl">
         <h1 className="text-title-2-medium">Entrar no time</h1>
         <p className="mt-1 text-body-2-regular text-text-secondary">
-          Você foi convidado como <strong>{info.role}</strong>. Crie sua conta.
+          Você foi convidado como <strong>{info.role === "admin" ? "dono" : "membro"}</strong>. Crie sua conta.
         </p>
         <FormStack className="mt-4">
-          <Field label="Usuário">
-            <Input
-              placeholder="seu.usuario"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="Seu nome (opcional)">
+          <Field label="Seu nome">
             <Input
               placeholder="Como o time te chama"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
+              autoFocus
+            />
+          </Field>
+          <Field label="E-mail">
+            <Input
+              type="email"
+              autoComplete="email"
+              placeholder="voce@exemplo.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
             />
           </Field>
           <Field label="Senha" example="Pelo menos 6 caracteres.">

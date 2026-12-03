@@ -18,13 +18,15 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use crate::browser::BrowserManager;
-use crate::errors::{bad_request, AppResult};
+use crate::errors::{bad_request, AppError, AppResult};
+use crate::features::agents::tools as agent_tools;
 use crate::features::browser::vault::VaultService;
 use crate::features::rooms::models::*;
 use crate::features::rooms::queue::RoomQueue;
 use crate::features::rooms::schedule::Schedule;
 use crate::model::Project;
 use crate::platform::store::Store;
+use crate::terminal::TerminalManager;
 use crate::workspace::WorkspaceService;
 
 #[derive(Clone)]
@@ -32,6 +34,7 @@ pub struct RoomGateway {
     store: Store,
     rooms: RoomQueue,
     browser: Arc<BrowserManager>,
+    terminals: Arc<TerminalManager>,
     principal: Principal,
     room_id: String,
     room_name: String,
@@ -51,6 +54,7 @@ impl RoomGateway {
         store: Store,
         rooms: RoomQueue,
         browser: Arc<BrowserManager>,
+        terminals: Arc<TerminalManager>,
         principal: Principal,
         room_id: String,
         room_name: String,
@@ -65,10 +69,24 @@ impl RoomGateway {
         let port = listener.local_addr()?.port();
         let token = crate::crypto::new_id();
         let routine_tools = routine_run_id.is_some();
+        // Only a channel with a repo has a dock the user can see. DMs keep
+        // their tools but do not get a hidden shell.
+        let terminal_enabled = store
+            .room_by_id(&room_id)
+            .await
+            .map(|room| {
+                room.kind == "room"
+                    && room
+                        .repos
+                        .iter()
+                        .any(|repo| workspace.validate_root(std::path::Path::new(repo)).is_ok())
+            })
+            .unwrap_or(false);
         let state = Self {
             store,
             rooms,
             browser,
+            terminals,
             principal,
             room_id,
             room_name,
@@ -78,7 +96,17 @@ impl RoomGateway {
             workspace,
             admin,
             vault,
-            tools: definitions(routine_tools, admin),
+            tools: {
+                let mut tools = definitions(routine_tools, admin);
+                // The visible terminal is shared with the user, so the room
+                // bot has the same foreground/background tool the dev gateway
+                // exposes instead of a hidden native shell.
+                if terminal_enabled {
+                    tools.extend(agent_tools::terminal_definitions());
+                    tools.extend(agent_tools::branch_definitions());
+                }
+                tools
+            },
             token: token.clone(),
         };
         let app = Router::new()
@@ -135,6 +163,47 @@ impl RoomGateway {
             }
         }
         match name {
+            "terminal_run" => {
+                let command = args["command"].as_str().unwrap_or("").trim();
+                if command.is_empty() || command.len() > 8192 || command.contains('\0') {
+                    return Err(bad_request("Comando inválido"));
+                }
+                if command.to_lowercase().contains("worktree") {
+                    return Err(bad_request(
+                        "Não use git worktree. Crie ou troque a branch no próprio repositório com branch_switch.",
+                    ));
+                }
+                let (project_id, root) = self.terminal_target().await?;
+                let background = args["background"].as_bool().unwrap_or(false);
+                let timeout = args["timeout"].as_u64();
+                self.terminals
+                    .agent_run(&project_id, &root, command, background, timeout)
+                    .await
+            }
+            "branch_switch" => {
+                let branch = args["name"].as_str().unwrap_or("").trim();
+                let create = args["create"].as_bool().unwrap_or(false);
+                if branch.is_empty() {
+                    return Err(bad_request("Informe o nome da branch."));
+                }
+                let (_, root) = self.terminal_target().await?;
+                let current = if create {
+                    self.workspace.git_create_branch(&root, branch).await?
+                } else {
+                    self.workspace.git_switch_branch(&root, branch).await?
+                };
+                Ok(json!({ "current": current, "created": create }))
+            }
+            "terminal_output" => {
+                let (project_id, _) = self.terminal_target().await?;
+                let tail = args["tailBytes"].as_u64().unwrap_or(16_000) as usize;
+                let tail = tail.clamp(1_000, 128_000);
+                Ok(json!({ "output": self.terminals.agent_output(&project_id, tail)? }))
+            }
+            "terminal_interrupt" => {
+                let (project_id, _) = self.terminal_target().await?;
+                self.terminals.agent_interrupt(&project_id)
+            }
             "create_card" => {
                 let title = args["title"].as_str().unwrap_or("").trim().to_string();
                 if title.is_empty() {
@@ -311,6 +380,8 @@ impl RoomGateway {
                         model: args["model"].as_str().unwrap_or("").to_string(),
                         effort: String::new(),
                         proxy: args["proxy"].as_str().unwrap_or("").to_string(),
+                        avatar: String::new(),
+                        color: String::new(),
                     })
                     .await?;
                 Ok(json!({ "agent": bot }))
@@ -350,6 +421,7 @@ impl RoomGateway {
                             member_ids: members,
                             category_id: None,
                             visibility: "private".into(),
+                            icon: String::new(),
                             repos: Vec::new(),
                         },
                     )
@@ -584,6 +656,55 @@ impl RoomGateway {
             .session(&format!("bot-{}", self.principal.id), &self.root)
             .await
     }
+
+    /// The channel's repo is where the user's dock terminal starts. Resolve the
+    /// same project by root so the bot and the user share one visible PTY.
+    async fn terminal_target(&self) -> AppResult<(String, PathBuf)> {
+        let Ok(room) = self.store.room_by_id(&self.room_id).await else {
+            return Ok((self.project_id.clone(), self.root.clone()));
+        };
+        if room.kind != "room" {
+            return Ok((self.project_id.clone(), self.root.clone()));
+        }
+        let roots = room
+            .repos
+            .iter()
+            .filter_map(|repo| {
+                self.workspace
+                    .validate_root(std::path::Path::new(repo))
+                    .ok()
+            })
+            .collect::<Vec<_>>();
+        if let Some(session) = self.terminals.active_for_cwds(&roots) {
+            return Ok((session.project_id.clone(), session.cwd.clone()));
+        }
+        let Some(root) = roots.first().cloned() else {
+            return Ok((self.project_id.clone(), self.root.clone()));
+        };
+        let root_string = root.to_string_lossy().to_string();
+        let project = match self.store.project_by_root(&root_string).await {
+            Ok(project) => project,
+            Err(AppError::NotFound) => {
+                let name = root
+                    .file_name()
+                    .map(|value| value.to_string_lossy().to_string())
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or_else(|| "repo".into());
+                self.store
+                    .create_project(Project {
+                        id: crate::crypto::new_id(),
+                        name,
+                        root: root_string,
+                        color: "#0063D1".into(),
+                        created_at: String::new(),
+                        updated_at: String::new(),
+                    })
+                    .await?
+            }
+            Err(error) => return Err(error),
+        };
+        Ok((project.id, root))
+    }
 }
 
 fn teach_skill(title: &str, steps: &[Value]) -> String {
@@ -637,7 +758,7 @@ pub(crate) fn definitions(routine: bool, admin: bool) -> Vec<Value> {
     let mut tools = vec![
         text_tool(
             "create_card",
-            "Abre um card no quadro do repo. Use quando a pessoa pedir trabalho que precisa de acompanhamento.",
+            "Abre um card no quadro do repo. Use quando o membro pedir trabalho que precisa de acompanhamento.",
             json!({
                 "title": { "type": "string", "description": "Título curto do card." },
                 "description": { "type": "string" },
@@ -884,7 +1005,7 @@ pub(crate) fn definitions(routine: bool, admin: bool) -> Vec<Value> {
         ));
         tools.push(text_tool(
             "create_room",
-            "Cria um canal e coloca você e as pessoas do canal atual dentro.",
+            "Cria um canal e coloca você e os membros do canal atual dentro.",
             json!({
                 "name": { "type": "string" },
                 "title": { "type": "string" },
@@ -1046,6 +1167,29 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("workspace");
         std::fs::create_dir_all(&root).unwrap();
+        let repo_path = root.to_string_lossy().to_string();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(root.join("a.txt"), "x").unwrap();
+        git(&["add", "--", "a.txt"]);
+        git(&[
+            "-c",
+            "user.email=jeff@example.com",
+            "-c",
+            "user.name=Jeff",
+            "commit",
+            "-q",
+            "-m",
+            "init",
+        ]);
         let store = Store::open(&dir.path().join("jeff.db")).await.unwrap();
         sqlx::query(
             "INSERT INTO users(id,username,password_hash,created_at) VALUES(1,'fer','x','now')",
@@ -1060,6 +1204,13 @@ mod tests {
         .execute(&store.pool)
         .await
         .unwrap();
+        sqlx::query(
+            "INSERT INTO projects(id,name,root,color,created_at,updated_at) VALUES('workspace','W',$1,'#000','0','0')",
+        )
+        .bind(dir.path().to_string_lossy().to_string())
+        .execute(&store.pool)
+        .await
+        .unwrap();
         let me = store.ensure_human_principal(1).await.unwrap();
         let bot = store
             .create_bot(CreateBotInput {
@@ -1071,12 +1222,14 @@ mod tests {
                 model: String::new(),
                 effort: String::new(),
                 proxy: String::new(),
+                avatar: String::new(),
+                color: String::new(),
             })
             .await
             .unwrap();
         let room = store
             .create_room(
-                "p1",
+                "workspace",
                 &me,
                 CreateRoomInput {
                     name: "Geral".into(),
@@ -1086,12 +1239,15 @@ mod tests {
                     member_ids: vec![bot.id.clone()],
                     category_id: None,
                     visibility: "private".into(),
-                    repos: Vec::new(),
+                    icon: String::new(),
+                    repos: vec![repo_path.clone()],
                 },
             )
             .await
             .unwrap();
 
+        assert_eq!(room.kind, "room");
+        assert_eq!(room.repos, vec![repo_path.clone()], "room repos");
         let browser = Arc::new(BrowserManager::new(dir.path().to_path_buf()));
         let vault = Arc::new(
             crate::features::browser::vault::VaultService::new(
@@ -1100,16 +1256,20 @@ mod tests {
             )
             .unwrap(),
         );
+        let terminals = Arc::new(TerminalManager::new(Some("/bin/bash".into())));
         let queue = RoomQueue::new(
             store.clone(),
             WorkspaceService::new(vec![root.clone()]).unwrap(),
             browser.clone(),
+            terminals.clone(),
             vault.clone(),
+            dir.path().to_path_buf(),
         );
         let (url, handle) = RoomGateway::start(
             store.clone(),
             queue,
             browser,
+            terminals.clone(),
             bot.clone(),
             room.id.clone(),
             room.name.clone(),
@@ -1137,7 +1297,73 @@ mod tests {
         assert!(names.contains(&"create_card"));
         assert!(names.contains(&"remember"));
         assert!(names.contains(&"browser_snapshot"));
+        assert!(names.contains(&"terminal_run"));
+        assert!(names.contains(&"terminal_output"));
+        assert!(names.contains(&"terminal_interrupt"));
+        assert!(names.contains(&"branch_switch"));
         assert!(!names.contains(&"routine_no_update"));
+
+        let terminal = rpc(
+            &url,
+            json!({
+                "jsonrpc":"2.0","id":3,"method":"tools/call",
+                "params":{"name":"terminal_run","arguments":{"command":"echo room-terminal-ok"}}
+            }),
+        )
+        .await;
+        assert_eq!(terminal["result"]["isError"], false, "{terminal}");
+        let terminal: Value =
+            serde_json::from_str(terminal["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(terminal["exitCode"], 0, "{terminal}");
+        assert!(
+            terminal["output"]
+                .as_str()
+                .unwrap()
+                .contains("room-terminal-ok"),
+            "{terminal}"
+        );
+        let repo_project = store.project_by_root(&repo_path).await.unwrap();
+        assert_eq!(
+            terminals.active_id(&repo_project.id).as_deref(),
+            terminal["terminalId"].as_str(),
+            "the bot must drive the same project as the channel dock"
+        );
+        assert_eq!(terminals.active_id("workspace"), None);
+        assert_eq!(
+            terminals.active_id("p1").as_deref(),
+            terminal["terminalId"].as_str()
+        );
+
+        let worktree = rpc(
+            &url,
+            json!({
+                "jsonrpc":"2.0","id":6,"method":"tools/call",
+                "params":{"name":"terminal_run","arguments":{"command":"git worktree add /tmp/forbidden"}}
+            }),
+        )
+        .await;
+        assert_eq!(worktree["result"]["isError"], true, "{worktree}");
+        assert!(
+            worktree["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("worktree"),
+            "{worktree}"
+        );
+
+        let branch = rpc(
+            &url,
+            json!({
+                "jsonrpc":"2.0","id":5,"method":"tools/call",
+                "params":{"name":"branch_switch","arguments":{"name":"feat/gateway","create":true}}
+            }),
+        )
+        .await;
+        assert_eq!(branch["result"]["isError"], false, "{branch}");
+        let branch: Value =
+            serde_json::from_str(branch["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(branch["current"], "feat/gateway", "{branch}");
 
         let card = rpc(
             &url,
@@ -1148,7 +1374,7 @@ mod tests {
         )
         .await;
         assert_eq!(card["result"]["isError"], false);
-        let cards = store.list_cards("p1").await.unwrap();
+        let cards = store.list_cards("workspace").await.unwrap();
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].owner_id.as_deref(), Some(bot.id.as_str()));
         assert_eq!(cards[0].priority, "high");

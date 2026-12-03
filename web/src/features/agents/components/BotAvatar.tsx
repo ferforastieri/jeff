@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { ChatJeff } from "../../conversations/store";
 import { cx } from "@jeff/ui";
 import { usePointerLook } from "../../../shared/ui/usePointerLook";
@@ -14,17 +14,26 @@ interface Props {
 
 const AVATAR_BASE = `${import.meta.env.BASE_URL}jeffs/`;
 const AVATAR_VERSION = "?v=7";
-/** The logo's Jeff: the only character. */
-const AVATAR = "jeff-logo";
-const CORE_AVATAR = `${AVATAR_BASE}${AVATAR}.png${AVATAR_VERSION}`;
-const CORE_EYELESS = `${AVATAR_BASE}${AVATAR}-eyeless.png${AVATAR_VERSION}`;
+const FALLBACK = "jeff-logo";
+const FALLBACK_IMAGE = `${AVATAR_BASE}${FALLBACK}.png${AVATAR_VERSION}`;
 
 export default function BotAvatar({ bot, size = 36, className, style, look = true }: Props) {
+  const avatar = bot.avatar || FALLBACK;
+  const source = `${AVATAR_BASE}${avatar}.png${AVATAR_VERSION}`;
+  const [image, setImage] = useState(source);
   const [eyesMissing, setEyesMissing] = useState(false);
   const lookRef = usePointerLook<HTMLSpanElement>({ disabled: !look });
+  const activeAvatar = image === source ? avatar : FALLBACK;
   // Without an eye sprite the still art (with its own eyes) is the honest fallback.
   const animated = look && !eyesMissing;
-  const base = animated ? CORE_EYELESS : CORE_AVATAR;
+  const base = animated
+    ? `${AVATAR_BASE}${activeAvatar}-eyeless.png${AVATAR_VERSION}`
+    : image;
+
+  useEffect(() => {
+    setImage(source);
+    setEyesMissing(false);
+  }, [source]);
 
   return (
     <span
@@ -41,13 +50,14 @@ export default function BotAvatar({ bot, size = 36, className, style, look = tru
           width={size}
           height={size}
           draggable={false}
+          onError={() => setImage(FALLBACK_IMAGE)}
           className="size-full select-none object-contain grayscale drop-shadow-[0_1px_1px_rgba(0,0,0,0.18)]"
         />
         <JeffColorOverlay color={bot.color} image={base} data-avatar-color={bot.color} />
       </span>
       {animated ? (
         <JeffEyes
-          avatar={AVATAR}
+          avatar={activeAvatar}
           color={bot.color}
           imageClassName="grayscale"
           onMissing={() => setEyesMissing(true)}

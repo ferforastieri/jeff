@@ -308,7 +308,7 @@ export default function VoicePanel({ project, room, meId }: Props) {
           <p className="text-caption-1-regular text-text-tertiary">
             {joined
               ? `${participants.length} na sala · você está ao vivo`
-              : "entre para falar com as pessoas da sala"}
+              : "entre para falar com os membros da sala"}
           </p>
         </div>
         {joined ? (

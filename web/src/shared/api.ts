@@ -810,6 +810,13 @@ export const api = {
     return request(`/team/${userId}`, { method: "PATCH", ...json({ role }) });
   },
 
+  async updateTeamMember(
+    userId: number,
+    input: { role?: string; displayName?: string; avatar?: Record<string, unknown>; tagIds?: string[] },
+  ): Promise<{ ok: boolean }> {
+    return request(`/team/${userId}`, { method: "PATCH", ...json(input) });
+  },
+
   async removeUser(userId: number): Promise<{ ok: boolean }> {
     return request(`/team/${userId}`, { method: "DELETE" });
   },
@@ -838,7 +845,7 @@ export const api = {
 
   async acceptInvite(
     token: string,
-    input: { username: string; password: string; displayName?: string },
+    input: { email: string; password: string; displayName: string },
   ): Promise<{ csrfToken: string; user: User }> {
     return request(`/auth/invite/${encodeURIComponent(token)}`, {
       method: "POST",
@@ -865,6 +872,25 @@ export const api = {
   async gitChanges(projectId: string): Promise<{ changes: GitChange[] }> {
     return request<{ changes: GitChange[] }>(
       `/projects/${encodeURIComponent(projectId)}/git/changes`,
+    );
+  },
+
+  /** Current branch and the local branches the channel select offers. */
+  async gitBranches(projectId: string): Promise<{ current: string; branches: string[] }> {
+    return request<{ current: string; branches: string[] }>(
+      `/projects/${encodeURIComponent(projectId)}/git/branches`,
+    );
+  },
+
+  /** Creates (create=true) or switches to a branch in the repo itself. */
+  async gitBranch(
+    projectId: string,
+    name: string,
+    create = false,
+  ): Promise<{ current: string; branch: string }> {
+    return request<{ current: string; branch: string }>(
+      `/projects/${encodeURIComponent(projectId)}/git/branches`,
+      { method: "POST", ...json({ name, create }) },
     );
   },
 
@@ -1004,8 +1030,18 @@ export const api = {
     });
   },
 
-  async terminalSessions(projectId: string): Promise<{ terminals: Array<{ id: string; projectId: string; shell: string }> }> {
+  async terminalSessions(projectId: string): Promise<{
+    terminals: Array<{ id: string; projectId: string; shell: string }>;
+    activeId?: string | null;
+  }> {
     return request(`/projects/${encodeURIComponent(projectId)}/terminals`);
+  },
+
+  async setActiveTerminal(projectId: string, terminalId: string): Promise<{ ok: boolean }> {
+    return request(`/projects/${encodeURIComponent(projectId)}/terminals/active`, {
+      method: "PUT",
+      body: JSON.stringify({ terminalId }),
+    });
   },
 
   async terminalShells(): Promise<{ shells: string[] }> {

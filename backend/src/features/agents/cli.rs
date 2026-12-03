@@ -129,6 +129,7 @@ pub fn native_server(accounts: &[String], data_dir: &std::path::Path) -> Option<
         token: String::new(),
         timeout_seconds: 120,
         auto_approve: true,
+        codemode: true,
     })
 }
 
@@ -244,7 +245,7 @@ fn native_mcp(servers: &[Server], envs: &mut HashMap<String, String>) -> Value {
             }
             value
         };
-        entry["codemode"] = json!(false);
+        entry["codemode"] = json!(server.codemode);
         out.insert(name, entry);
     }
     Value::Object(out)
@@ -324,12 +325,58 @@ async fn claude_plugin(work: &Path, skills: &[ManagedSkill]) -> AppResult<Option
     Ok(Some(root))
 }
 
-fn opencode_config(system: &str, skills: Option<&Path>, mcp: Value) -> Value {
+fn opencode_config(
+    system: &str,
+    skills: Option<&Path>,
+    mcp: Value,
+    cwd: &Path,
+    allowed_roots: &[PathBuf],
+    denied_roots: &[PathBuf],
+) -> Value {
+    let mut permissions = Vec::new();
+    // A channel bot sees only the repos selected for that channel. Deny the
+    // workspace roots first, then allow each selected repo by absolute path.
+    // Rules are last-match-wins, so the narrower allows below win.
+    for root in denied_roots {
+        let path = root.to_string_lossy();
+        for resource in [path.to_string(), format!("{path}/*")] {
+            permissions.push(json!({"action": "read", "resource": resource, "effect": "deny"}));
+            permissions.push(json!({"action": "edit", "resource": resource, "effect": "deny"}));
+            permissions.push(
+                json!({"action": "external_directory", "resource": resource, "effect": "deny"}),
+            );
+        }
+    }
+    for root in allowed_roots {
+        let path = root.to_string_lossy();
+        for resource in [path.to_string(), format!("{path}/*")] {
+            permissions.push(json!({"action": "read", "resource": resource, "effect": "allow"}));
+            permissions.push(json!({"action": "edit", "resource": resource, "effect": "allow"}));
+            permissions.push(
+                json!({"action": "external_directory", "resource": resource, "effect": "allow"}),
+            );
+        }
+    }
+    if !allowed_roots.is_empty() {
+        let path = cwd.to_string_lossy();
+        for resource in [path.to_string(), format!("{path}/*")] {
+            permissions.push(json!({"action": "read", "resource": resource, "effect": "allow"}));
+            permissions.push(json!({"action": "edit", "resource": resource, "effect": "allow"}));
+            permissions.push(
+                json!({"action": "external_directory", "resource": resource, "effect": "allow"}),
+            );
+        }
+    }
+    // The native shell would run commands behind the visible terminal.
+    // Denying it globally also covers subagents; the Jeff gateway's
+    // terminal_run is the only shell the agent gets.
+    permissions.push(json!({"action": "shell", "resource": "*", "effect": "deny"}));
     let mut config = json!({
         "$schema": "https://opencode.ai/config.json",
         "share": "disabled",
         "autoupdate": false,
         "snapshot": false,
+        "permissions": permissions,
         "agents": {
             "jeff": {
                 "mode": "primary",
@@ -612,6 +659,7 @@ pub async fn run_claude(
     system: &str,
     prompt: &str,
     cwd: &Path,
+    work: &Path,
     skills: &[ManagedSkill],
     mcp_servers: &[Server],
     session: &str,
@@ -629,10 +677,11 @@ pub async fn run_claude(
         "--output-format".into(),
         "json".into(),
         "--dangerously-skip-permissions".into(),
-        // The headless question tool has no one to answer; Jeff exposes
-        // ask_user through MCP instead.
+        // Bash would run commands hidden from the user; the Jeff gateway's
+        // terminal_run is the only shell. AskUserQuestion has no one to answer
+        // in headless mode, so Jeff exposes ask_user through MCP instead.
         "--disallowedTools".into(),
-        "AskUserQuestion".into(),
+        "AskUserQuestion,Bash".into(),
         "--append-system-prompt".into(),
         system.to_string(),
     ];
@@ -651,14 +700,14 @@ pub async fn run_claude(
         args.push("--effort".into());
         args.push(effort.trim().to_string());
     }
-    if let Some(plugin) = claude_plugin(cwd, skills).await? {
+    if let Some(plugin) = claude_plugin(work, skills).await? {
         args.push("--plugin-dir".into());
         args.push(plugin.display().to_string());
     }
     let mut secrets = HashMap::new();
     if !mcp_servers.is_empty() {
-        tokio::fs::create_dir_all(cwd).await?;
-        let path = cwd.join("jeff-mcp.json");
+        tokio::fs::create_dir_all(work).await?;
+        let path = work.join("jeff-mcp.json");
         tokio::fs::write(
             &path,
             claude_mcp_config(mcp_servers, &mut secrets).to_string(),
@@ -811,6 +860,7 @@ pub async fn run_codex(
     system: &str,
     prompt: &str,
     cwd: &Path,
+    work: &Path,
     skills: &[ManagedSkill],
     mcp_servers: &[Server],
     session: Option<&str>,
@@ -823,12 +873,12 @@ pub async fn run_codex(
         )
     })?;
     let mut args = vec!["exec".to_string(), "--json".into()];
-    if let Some(session) = session {
-        args.push("resume".into());
-        args.push(session.to_string());
-    }
     args.extend([
         "--skip-git-repo-check".into(),
+        // Codex's native shell would run commands hidden from the user. The
+        // Jeff gateway exposes terminal_run/terminal_output instead.
+        "--disable".into(),
+        "shell_tool".into(),
         "--sandbox".into(),
         "danger-full-access".into(),
         "-C".into(),
@@ -873,8 +923,14 @@ pub async fn run_codex(
         args.push("-m".into());
         args.push(model);
     }
+    // `resume` is a subcommand of `exec`: parent flags (sandbox, cwd, config)
+    // must come before it, and the session id after it.
+    if let Some(session) = session {
+        args.push("resume".into());
+        args.push(session.to_string());
+    }
     args.push("-".into());
-    let codex_home = codex_home(cwd, skills).await?;
+    let codex_home = codex_home(work, skills).await?;
     envs.push(("CODEX_HOME".into(), codex_home.display().to_string()));
     let (stdout, stderr) = run_capture(&binary, &args, &envs, cwd, prompt, cancel).await?;
     let mut text = String::new();
@@ -1252,6 +1308,8 @@ pub async fn run_opencode<F, R, T>(
     prompt: &str,
     session_id: &str,
     project: &Path,
+    allowed_roots: &[PathBuf],
+    denied_roots: &[PathBuf],
     attachments: &[Attachment],
     files: &[PathBuf],
     skills: &[ManagedSkill],
@@ -1273,6 +1331,9 @@ where
         system,
         skill_root.as_deref(),
         native_mcp(mcp_servers, &mut envs),
+        project,
+        allowed_roots,
+        denied_roots,
     );
     tokio::fs::create_dir_all(&home).await?;
     let config_path = home.join("opencode.json");
@@ -1473,13 +1534,79 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{opencode_session_id, server_secret, session_uuid};
+    use super::{native_mcp, opencode_config, opencode_session_id, server_secret, session_uuid};
+    use crate::features::integrations::mcp::Server;
 
     #[test]
     fn opencode_session_id_starts_with_the_required_prefix() {
         let id = opencode_session_id("room:1:bot:2");
         assert!(id.starts_with("ses_"), "{id}");
         assert_eq!(id, format!("ses_{}", session_uuid("room:1:bot:2")));
+    }
+
+    #[test]
+    fn native_mcp_keeps_the_gateway_direct() {
+        let server = |name: &str, codemode| Server {
+            id: name.into(),
+            name: name.into(),
+            transport: "http".into(),
+            url: "http://127.0.0.1:1".into(),
+            command: Vec::new(),
+            env: std::collections::HashMap::new(),
+            token: String::new(),
+            timeout_seconds: 120,
+            auto_approve: true,
+            codemode,
+        };
+        let mut envs = std::collections::HashMap::new();
+        let config = native_mcp(&[server("jeff", false), server("other", true)], &mut envs);
+        assert_eq!(config["jeff"]["codemode"], false, "{config}");
+        assert_eq!(config["other"]["codemode"], true, "{config}");
+    }
+
+    #[test]
+    fn opencode_config_blocks_the_native_shell() {
+        let config = opencode_config(
+            "system",
+            None,
+            serde_json::json!({}),
+            std::path::Path::new("/scope"),
+            &[],
+            &[],
+        );
+        let rules = config["permissions"].as_array().expect("permissions");
+        assert!(
+            rules.iter().any(|rule| {
+                rule["action"] == "shell" && rule["resource"] == "*" && rule["effect"] == "deny"
+            }),
+            "{config}"
+        );
+    }
+
+    #[test]
+    fn opencode_config_scopes_a_channel_to_its_repos() {
+        let config = opencode_config(
+            "system",
+            None,
+            serde_json::json!({}),
+            std::path::Path::new("/data/channel-scopes/room"),
+            &[std::path::PathBuf::from("/work/repos/a")],
+            &[std::path::PathBuf::from("/work/repos")],
+        );
+        let rules = config["permissions"].as_array().expect("permissions");
+        let rule = |action: &str, resource: &str, effect: &str| {
+            rules.iter().any(|item| {
+                item["action"] == action && item["resource"] == resource && item["effect"] == effect
+            })
+        };
+        assert!(rule("read", "/work/repos/*", "deny"), "{config}");
+        assert!(rule("read", "/work/repos/a/*", "allow"), "{config}");
+        assert!(rule("edit", "/work/repos/a/*", "allow"), "{config}");
+        assert!(
+            rule("external_directory", "/work/repos/a/*", "allow"),
+            "{config}"
+        );
+        assert!(rule("shell", "*", "deny"), "{config}");
     }
 
     #[test]

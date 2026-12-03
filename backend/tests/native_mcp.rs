@@ -31,6 +31,7 @@ for line in sys.stdin:
             command: vec!["python3".into(), "-u".into(), "-c".into(), script.into()],
             timeout_seconds: 120,
             auto_approve: false,
+            codemode: true,
         })
         .await
         .unwrap();
@@ -114,6 +115,7 @@ async fn streamable_http_reuses_the_negotiated_session() {
             env: std::collections::HashMap::new(),
             timeout_seconds: 120,
             auto_approve: false,
+            codemode: true,
         })
         .await
         .unwrap();

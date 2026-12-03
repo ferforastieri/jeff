@@ -46,10 +46,18 @@ pub struct Server {
     /// inspect-only servers such as Chrome DevTools.
     #[serde(default)]
     pub auto_approve: bool,
+    /// OpenCode's Code Mode hides tools behind a meta-tool. The Jeff gateway
+    /// must stay direct so terminal and browser calls cost one round trip.
+    #[serde(default = "default_codemode")]
+    pub codemode: bool,
 }
 
 fn default_timeout() -> u64 {
     120
+}
+
+fn default_codemode() -> bool {
+    true
 }
 
 /// The model usually knows an MCP server by its display name, while the Jeff
@@ -301,6 +309,7 @@ impl Service {
             token: String::new(),
             timeout_seconds: 180,
             auto_approve: false,
+            codemode: true,
         });
         server.name = name.to_string();
         server.transport = "http".into();
@@ -582,6 +591,7 @@ mod tests {
             token: String::new(),
             timeout_seconds: 120,
             auto_approve: false,
+            codemode: true,
         }
     }
 

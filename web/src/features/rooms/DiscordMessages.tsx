@@ -16,9 +16,9 @@ interface Props {
   projectRoot?: string;
 }
 
-/** The same face the right sidebar uses: Jeff mark for bots, kit avatar for people. */
+/** The same face the right sidebar uses, including a person's chosen photo. */
 function messageFace(person: Principal | undefined, name: string) {
-  if (person?.kind === "bot") return faceOf(person, 36);
+  if (person) return faceOf(person, 36);
   return <Avatar name={name} size="md" />;
 }
 

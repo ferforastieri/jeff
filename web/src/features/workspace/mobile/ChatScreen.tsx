@@ -15,7 +15,7 @@ import {
   SearchField,
 } from "faang-ui";
 import { Info, Search, SlidersHorizontal, Users } from "@jeff/icons";
-import { CategoryGlyph } from "../WorkspaceGlyph";
+import { CategoryGlyph, ChannelGlyph } from "../WorkspaceGlyph";
 import type { User } from "../../../shared/api";
 import type { ChannelCategory, Principal, Room, RoomMessage } from "../../rooms/api";
 import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
@@ -105,7 +105,7 @@ export default function ChatScreen({
             <span className="m-chathead__icons">
               {category?.icon ? <CategoryGlyph category={category} size={20} /> : null}
               {category?.icon ? <Icon name="chevronRight" size={14} className="m-chathead__chevron" /> : null}
-              <Icon name="channel" size={18} />
+              <ChannelGlyph room={room} size={18} />
             </span>
           ) : (
             renderFace(other, 24)
@@ -165,7 +165,7 @@ export default function ChatScreen({
             >
               <MessageText>
                 Oi, eu sou {agent.name}. Monto o time com você. Crio os agentes, conecto os apps e
-                convido as pessoas. Nada muda sem você pedir, e eu faço só o que você pode fazer.
+                convido os membros. Nada muda sem você pedir, e eu faço só o que você pode fazer.
               </MessageText>
             </Message>
           ) : null}
@@ -226,7 +226,7 @@ export default function ChatScreen({
         <DialogBody className="m-details">
           <div className="m-details__hero">
             {room.kind === "room" ? (
-              <span className="m-details__channel"><Icon name="channel" size={20} /></span>
+              <span className="m-details__channel"><ChannelGlyph room={room} size={20} /></span>
             ) : (
               renderFace(other, 48)
             )}
@@ -279,7 +279,7 @@ export default function ChatScreen({
                   key={member.id}
                   lead={renderFace(member, 28)}
                   title={member.name}
-                  meta={member.kind === "bot" ? "agente" : "pessoa"}
+                  meta={member.kind === "bot" ? "agente" : "membro"}
                   onClick={() => {
                     if (member.kind === "bot") onOpenAgent(member);
                     else if (member.userId) onOpenMember({ id: member.userId, username: member.handle } as User);

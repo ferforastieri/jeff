@@ -352,9 +352,8 @@ pub(super) async fn logout(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AcceptInviteRequest {
-    username: String,
+    email: String,
     password: String,
-    #[serde(default)]
     display_name: String,
 }
 
@@ -386,13 +385,27 @@ pub(super) async fn accept_invite(
             .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
         return response;
     }
-    let username = input.username.trim();
+    let email = input.email.trim().to_lowercase();
     let display_name = input.display_name.trim();
-    if username.len() < 2 || username.len() > 64 || input.password.len() < 6 {
-        return AppError::BadRequest(
-            "Usuário com 2 a 64 caracteres e senha com pelo menos 6.".into(),
-        )
-        .into_response();
+    if !email.contains('@') || email.len() < 5 {
+        return AppError::BadRequest("Informe um e-mail válido.".into()).into_response();
+    }
+    if display_name.chars().count() < 2 {
+        return AppError::BadRequest("Informe seu nome.".into()).into_response();
+    }
+    if input.password.len() < 6 {
+        return AppError::BadRequest("A senha precisa de pelo menos 6 caracteres.".into())
+            .into_response();
+    }
+    if state.store.user_by_email(&email).await.is_ok() {
+        return AppError::BadRequest("Este e-mail já está cadastrado.".into()).into_response();
+    }
+    let base = crate::features::rooms::models::normalize_handle(display_name);
+    let mut username = base.clone();
+    let mut suffix = 1;
+    while state.store.user_by_username(&username).await.is_ok() {
+        suffix += 1;
+        username = format!("{base}-{suffix}");
     }
     let hash = match hash_password(&input.password) {
         Ok(hash) => hash,
@@ -400,16 +413,7 @@ pub(super) async fn accept_invite(
     };
     let user = match state
         .store
-        .accept_invite(
-            &token,
-            username,
-            &hash,
-            if display_name.is_empty() {
-                username
-            } else {
-                display_name
-            },
-        )
+        .accept_invite(&token, &email, &username, &hash, display_name)
         .await
     {
         Ok(user) => user,
@@ -509,9 +513,19 @@ pub(super) async fn list_team_principals(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
+    crate::features::rooms::tags::ensure_defaults(&state.store).await?;
     let mut principals = Vec::new();
     for user in state.store.list_users().await? {
-        principals.push(state.store.ensure_human_principal(user.id).await?);
+        let principal = state.store.ensure_human_principal(user.id).await?;
+        let tags = crate::features::rooms::tags::ensure_principal_default(
+            &state.store,
+            &principal.id,
+            user.is_admin(),
+        )
+        .await?;
+        principals.push(crate::features::rooms::tags::json_for_principal(
+            &principal, &tags,
+        ));
     }
     Ok(Json(json!({ "principals": principals })))
 }
@@ -521,6 +535,12 @@ pub(super) async fn list_team_principals(
 pub(super) struct RoleRequest {
     #[serde(default)]
     role: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    avatar: Option<Value>,
+    #[serde(default)]
+    tag_ids: Option<Vec<String>>,
 }
 
 pub(super) async fn set_role(
@@ -532,10 +552,43 @@ pub(super) async fn set_role(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
-    if input.role.is_none() {
+    if input.role.is_none()
+        && input.display_name.is_none()
+        && input.avatar.is_none()
+        && input.tag_ids.is_none()
+    {
         return Err(AppError::BadRequest("Nada para atualizar.".into()));
     }
     let target = state.store.user_by_id(user_id).await?;
+    if let Some(display_name) = input.display_name.as_deref() {
+        let name = display_name.trim();
+        if name.len() < 2 || name.len() > 64 {
+            return Err(AppError::BadRequest(
+                "O nome precisa ter de 2 a 64 caracteres.".into(),
+            ));
+        }
+        state.store.ensure_human_principal(user_id).await?;
+        state.store.set_user_display_name(user_id, name).await?;
+    }
+    if let Some(avatar) = input.avatar.as_ref() {
+        if serde_json::to_string(avatar)
+            .map(|value| value.len())
+            .unwrap_or(0)
+            > 2_000_000
+        {
+            return Err(AppError::BadRequest("O avatar é grande demais.".into()));
+        }
+        let principal = state.store.ensure_human_principal(user_id).await?;
+        state
+            .store
+            .set_principal_avatar(&principal.id, avatar)
+            .await?;
+    }
+    if let Some(tag_ids) = input.tag_ids.as_ref() {
+        let principal = state.store.ensure_human_principal(user_id).await?;
+        crate::features::rooms::tags::set_principal_tags(&state.store, &principal.id, tag_ids)
+            .await?;
+    }
     if let Some(role) = input.role.as_deref() {
         if !["admin", "member"].contains(&role) {
             return Err(AppError::BadRequest("Papel inválido.".into()));

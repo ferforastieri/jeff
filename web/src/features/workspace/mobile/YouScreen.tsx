@@ -116,7 +116,7 @@ export default function YouScreen({
           </span>
           <div className="m-profilecard__copy">
             <strong>{userName}</strong>
-            <small>{user?.username?.includes("@") ? user.username : `@${user?.username ?? "você"}`}</small>
+            <small>{user?.role === "admin" ? "Dono" : "Membro"}</small>
             <Menu
               align="start"
               label="Seu status"
@@ -132,7 +132,7 @@ export default function YouScreen({
                 label="Seu status"
                 value={userStatus}
                 onValueChange={(value) => setUserStatus({ userStatus: value as MemberStatus })}
-                options={(["online", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
+                options={(["online", "working", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
                   value,
                   label: MEMBER_STATUS_LABEL[value],
                   leading: <span className="m-status-mark" data-status={value} />,

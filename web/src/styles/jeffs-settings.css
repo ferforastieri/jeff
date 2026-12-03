@@ -879,22 +879,6 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   font-weight: 600;
 }
 
-.team-link {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.team-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .team-list {
   overflow: hidden;
   border: 1px solid var(--line);
@@ -989,26 +973,6 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   color: var(--ink-muted);
 }
 
-.team-agent {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  border: 0;
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.team-chevron {
-  flex: none;
-  color: var(--ink-muted);
-}
-
 .team-empty {
   margin: 0;
   padding: 14px 12px;
@@ -1023,4 +987,64 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   .team-page__head > .ac-btn {
     width: 100%;
   }
+}
+
+.team-row__copy strong .team-role {
+  margin: 0 0 0 6px;
+  vertical-align: middle;
+}
+
+.team-row__tags {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.team-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  padding: 1px 6px;
+  background: var(--plate-soft);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.team-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.team-tag img {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.team-row__name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.team-row__name > strong {
+  min-width: 0;
+}
+
+.team-row__name .team-row__tags {
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+.team-row__name .team-status {
+  flex: none;
 }

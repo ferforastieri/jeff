@@ -1,5 +1,6 @@
 pub mod files;
 pub mod gateway;
+pub mod icons;
 pub mod memory_store;
 pub mod models;
 pub mod queue;
@@ -8,3 +9,4 @@ pub mod routine_scheduler;
 pub mod routine_store;
 pub mod routing;
 pub mod schedule;
+pub mod tags;

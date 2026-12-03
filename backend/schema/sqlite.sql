@@ -420,6 +420,7 @@ CREATE TABLE IF NOT EXISTS rooms (
     isolated INTEGER NOT NULL DEFAULT 0,
     archived INTEGER NOT NULL DEFAULT 0,
     repos TEXT NOT NULL DEFAULT '[]',
+    icon TEXT NOT NULL DEFAULT '',
     category_id TEXT REFERENCES channel_categories(id) ON DELETE SET NULL,
     visibility TEXT NOT NULL DEFAULT 'private',
     created_at INTEGER NOT NULL,
@@ -432,6 +433,27 @@ CREATE TABLE IF NOT EXISTS room_members (
     principal_id TEXT NOT NULL REFERENCES principals(id) ON DELETE CASCADE,
     joined_at INTEGER NOT NULL,
     PRIMARY KEY(room_id, principal_id)
+);
+
+CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    all_channels INTEGER NOT NULL DEFAULT 0,
+    icon TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tag_channels (
+    tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    PRIMARY KEY(tag_id, room_id)
+);
+
+CREATE TABLE IF NOT EXISTS principal_tags (
+    principal_id TEXT NOT NULL REFERENCES principals(id) ON DELETE CASCADE,
+    tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY(principal_id, tag_id)
 );
 
 CREATE TABLE IF NOT EXISTS room_messages (

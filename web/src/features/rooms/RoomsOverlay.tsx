@@ -535,7 +535,7 @@ export default function RoomsOverlay({ project }: { project: Project }) {
                 {room.members.map((member) => (
                   <span
                     key={member.id}
-                    title={`${member.name} (@${member.handle})`}
+                    title={member.name}
                     className={`flex size-7 items-center justify-center rounded-full text-caption-2-medium ${
                       member.kind === "bot"
                         ? "bg-accent-500/15 text-accent-500"

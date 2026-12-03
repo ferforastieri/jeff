@@ -443,18 +443,20 @@ pub fn terminal_definitions() -> Vec<Value> {
     vec![
         json!({
             "name": "terminal_run",
-            "description": "Run a command in the visible terminal the user is watching. Use it to start the program, run tests and inspect state. The command and its output appear in real time.",
+            "description": "Run a command in the visible terminal the user is watching. By default it waits for the command to finish and returns its output and exit code. Set background=true for a dev server, watcher or other long-running process: it starts as a background job, returns immediately and keeps running. The user sees the same terminal and can type in it.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "command": {"type": "string", "description": "Shell command to execute in the project directory."}
+                    "command": {"type": "string", "description": "Shell command to execute in the project directory."},
+                    "background": {"type": "boolean", "description": "Start the command as a background job and return immediately. Use for dev servers, watchers and other long-running processes."},
+                    "timeout": {"type": "integer", "description": "Foreground timeout in milliseconds (default 120000, max 600000). On timeout the command keeps running; use terminal_output to read more."}
                 },
                 "required": ["command"]
             }
         }),
         json!({
             "name": "terminal_output",
-            "description": "Read the tail of the visible terminal output. Use after terminal_run to see the result, including while a command is still running.",
+            "description": "Read the tail of the visible terminal output, including commands still running in the background. ANSI codes are stripped.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -462,7 +464,32 @@ pub fn terminal_definitions() -> Vec<Value> {
                 }
             }
         }),
+        json!({
+            "name": "terminal_interrupt",
+            "description": "Send Ctrl+C to the visible terminal to stop the command currently running.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        }),
     ]
+}
+
+/// Branch changes happen in the repo the user is already watching. A worktree
+/// would silently move the files somewhere else, so the tool never creates one.
+pub fn branch_definitions() -> Vec<Value> {
+    vec![json!({
+        "name": "branch_switch",
+        "description": "Create (create=true) or switch to an existing branch in the current repository. The branch is created in this repo; never use git worktree and never create a worktree folder.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Branch name, for example feat/checkout."},
+                "create": {"type": "boolean", "description": "true to create a new branch and switch to it; false (default) to switch to an existing branch."}
+            },
+            "required": ["name"]
+        }
+    })]
 }
 
 /// The agent's own visible browser, available in every run. The same page is

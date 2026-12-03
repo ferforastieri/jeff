@@ -576,7 +576,7 @@ export default function WorkspaceMobile(props: Props) {
     {
       id: "dms",
       label: "Mensagens diretas",
-      note: drawerDms.length === 0 ? "Suas conversas com pessoas aparecem aqui." : undefined,
+      note: drawerDms.length === 0 ? "Suas conversas com membros aparecem aqui." : undefined,
       rows: drawerDms.length
         ? drawerDms.map((room) => {
             const other = room.members.find((member) => member.id !== me?.id);
@@ -748,7 +748,7 @@ export default function WorkspaceMobile(props: Props) {
         return (
           <div className="m-screen">
             <MobileScreenHeader title="Conversa" onBack={() => setPane("root")} />
-            <MobileEmpty title="Nenhuma conversa aberta">Escolha um canal ou uma pessoa.</MobileEmpty>
+            <MobileEmpty title="Nenhuma conversa aberta">Escolha um canal ou um membro.</MobileEmpty>
           </div>
         );
       }
@@ -847,7 +847,7 @@ export default function WorkspaceMobile(props: Props) {
     if (pane === "search") {
       return (
         <div className="m-screen">
-          <MobileScreenHeader title="Buscar" subtitle="Canais, mensagens, tarefas e pessoas" onBack={() => setPane("root")} backLabel="Fechar busca" />
+          <MobileScreenHeader title="Buscar" subtitle="Canais, mensagens, tarefas e membros" onBack={() => setPane("root")} backLabel="Fechar busca" />
           <div className="m-searchscreen" ref={searchHost}>
             <WorkspaceSearch
               projectId={boardProject.id}
@@ -967,8 +967,8 @@ export default function WorkspaceMobile(props: Props) {
             <input
               value={drawerQuery}
               onChange={(event) => setDrawerQuery(event.target.value)}
-              placeholder="Buscar canais e pessoas"
-              aria-label="Buscar canais e pessoas"
+              placeholder="Buscar canais e membros"
+              aria-label="Buscar canais e membros"
               inputMode="search"
             />
             {drawerQuery ? (

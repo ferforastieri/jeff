@@ -22276,45 +22276,76 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   color: var(--color-text-tertiary);
 }
 
-.ws-live {
-  flex: none;
-  max-height: 180px;
-  overflow: auto;
-  margin: 0 16px 6px;
-  border: 1px solid color-mix(in oklab, var(--color-accent-500) 22%, transparent);
-  border-radius: 12px;
-  padding: 8px 12px;
-  background: color-mix(in oklab, var(--color-accent-500) 5%, var(--color-background-secondary-default));
+/* The in-flight assistant message: a transcript balloon that carries the
+   reasoning, the tool being used and the streamed text. */
+.live-agent {
+  border-color: color-mix(in srgb, var(--agent, #7aa2ff) 24%, var(--line, rgba(255, 255, 255, 0.1)));
 }
-.ws-live__status {
-  display: flex;
+
+.live-agent__status {
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
-  color: var(--color-accent-500);
-  font-size: 12px;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--agent, #7aa2ff);
+  font-size: 10px;
   font-weight: 600;
-}
-.ws-live__label {
-  flex: none;
-}
-.ws-live__note {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-live__text {
-  margin-top: 6px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
+
+.live-agent__thinking {
+  margin: 4px 12px 6px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--plate-soft, rgba(127, 127, 127, 0.08));
+  color: var(--muted, var(--color-text-tertiary));
+  font-size: 12px;
   line-height: 1.5;
 }
-.ws-live__text > div > :first-child { margin-top: 0; }
-.ws-live__text > div > :last-child { margin-bottom: 0; }
+
+.live-agent__thinking-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--faint, var(--color-text-tertiary));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.live-agent__thinking p {
+  margin: 0;
+}
+
+.live-agent__tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 12px 6px;
+  color: var(--agent, #7aa2ff);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.live-agent__tool-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 999px;
+  background: currentColor;
+  animation: live-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.live-agent__waiting {
+  color: var(--muted, var(--color-text-tertiary));
+  font-size: 13px;
+}
 
 /* The room transcript: my compact sent balloon on the right, everyone else's
    card on the left, both beside the same face the team sidebar uses. */

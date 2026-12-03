@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode, type RefObject } f
 import { MenuOverlay, MenuOverlayGroup, MenuOverlayItem } from "@jeff/ui";
 import { JeffSky } from "@jeff/ui/kit";
 import { Button, Input, type IconName } from "faang-ui";
-import { api, getApiBase, probeServer, setApiBase, type User } from "../../shared/api";
+import { api, getApiBase, probeServer, setApiBase } from "../../shared/api";
 import { useApp } from "../../app/store";
 import type { Section } from "../settings/components/JeffSettings";
 
@@ -26,8 +26,6 @@ interface Props {
   workspaceLogo: string;
   memberCount: number;
   botFaces: Array<{ id: string; face: ReactNode }>;
-  userName: string;
-  user: User | null;
   onSettings: (section: WorkspaceMenuSection) => void;
 }
 
@@ -40,8 +38,6 @@ export default function WorkspaceMenu({
   workspaceLogo,
   memberCount,
   botFaces,
-  userName,
-  user,
   onSettings,
 }: Props) {
   const membersWord = memberCount === 1 ? "membro" : "membros";
@@ -77,7 +73,7 @@ export default function WorkspaceMenu({
           </MenuOverlayItem>
         ))}
       </MenuOverlayGroup>
-      <WorkspaceAccount user={user} name={userName} onClose={() => onOpenChange(false)} />
+      <WorkspaceAccount onClose={() => onOpenChange(false)} />
     </MenuOverlay>
   );
 }
@@ -87,7 +83,7 @@ export function WorkspaceMenuSky() {
 }
 
 /** The account's whole General screen, compact and under the menu's options. */
-function WorkspaceAccount({ user, name, onClose }: { user: User | null; name: string; onClose: () => void }) {
+function WorkspaceAccount({ onClose }: { onClose: () => void }) {
   const setUser = useApp((state) => state.setUser);
   const notify = useApp((state) => state.notify);
   const [busy, setBusy] = useState(false);
@@ -137,10 +133,6 @@ function WorkspaceAccount({ user, name, onClose }: { user: User | null; name: st
   return (
     <section className="ac-menu ac-mo__group ws-menu-account" aria-label="Sua conta">
       <span className="ac-menu__heading">Sua conta</span>
-      <div className="ws-account-row">
-        <span className="ws-account-row__label">Usuário</span>
-        <span className="ws-account-row__value">{user?.username || name}</span>
-      </div>
       <form className="ws-account-server" onSubmit={(event) => void changeServer(event)}>
         <span className="ws-account-row__label">Servidor</span>
         <span className="ws-account-server__row">

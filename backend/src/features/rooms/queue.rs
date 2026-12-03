@@ -3,7 +3,7 @@
 //! keeps each bot on its own CLI session.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -18,6 +18,7 @@ use crate::features::integrations::mcp::Server;
 use crate::features::rooms::gateway::RoomGateway;
 use crate::features::rooms::models::*;
 use crate::platform::store::Store;
+use crate::terminal::TerminalManager;
 use crate::workspace::WorkspaceService;
 
 pub(crate) fn spawn_room_event(
@@ -69,7 +70,9 @@ struct Inner {
     store: Store,
     workspace: WorkspaceService,
     browser: Arc<BrowserManager>,
+    terminals: Arc<TerminalManager>,
     vault: Arc<VaultService>,
+    data_dir: PathBuf,
     scheduled: Mutex<HashSet<String>>,
     cancels: Mutex<HashMap<String, CancellationToken>>,
     events: broadcast::Sender<Value>,
@@ -86,7 +89,9 @@ impl RoomQueue {
         store: Store,
         workspace: WorkspaceService,
         browser: Arc<BrowserManager>,
+        terminals: Arc<TerminalManager>,
         vault: Arc<VaultService>,
+        data_dir: PathBuf,
     ) -> Self {
         let (events, _) = broadcast::channel(256);
         Self {
@@ -94,7 +99,9 @@ impl RoomQueue {
                 store,
                 workspace,
                 browser,
+                terminals,
                 vault,
+                data_dir,
                 scheduled: Mutex::new(HashSet::new()),
                 cancels: Mutex::new(HashMap::new()),
                 events,
@@ -305,6 +312,40 @@ impl RoomQueue {
         Ok(())
     }
 
+    /// The channel's selected repos are the bot's whole world. A stable scope
+    /// directory holds one symlink per repo, so the harness starts there and
+    /// the user's repos never receive plugin/config files.
+    async fn channel_root(
+        &self,
+        room: &Room,
+        project_root: &str,
+    ) -> AppResult<(PathBuf, Vec<PathBuf>)> {
+        let workspace_root = self
+            .inner
+            .workspace
+            .validate_root(Path::new(project_root))?;
+        let mut roots = Vec::new();
+        if room.kind == "room" {
+            for repo in &room.repos {
+                if let Ok(root) = self.inner.workspace.validate_root(Path::new(repo)) {
+                    if !roots.contains(&root) {
+                        roots.push(root);
+                    }
+                }
+            }
+        }
+        if roots.is_empty() {
+            return Ok((workspace_root, roots));
+        }
+        let scope = self.inner.data_dir.join("channel-scopes").join(&room.id);
+        let scope_for_task = scope.clone();
+        let roots_for_task = roots.clone();
+        tokio::task::spawn_blocking(move || sync_scope(&scope_for_task, &roots_for_task))
+            .await
+            .map_err(|error| crate::errors::internal(error.to_string()))??;
+        Ok((scope, roots))
+    }
+
     async fn run_delivery(&self, delivery: &Delivery, cancel: &CancellationToken) -> AppResult<()> {
         let principal = self.inner.store.principal(&delivery.recipient_id).await?;
         if principal.kind != "bot" {
@@ -319,10 +360,7 @@ impl RoomQueue {
             .unwrap_or_default();
         let room = self.inner.store.room_by_id(&delivery.room_id).await?;
         let project = self.inner.store.project(&room.project_id).await?;
-        let root = self
-            .inner
-            .workspace
-            .validate_root(Path::new(&project.root))?;
+        let (root, repo_roots) = self.channel_root(&room, &project.root).await?;
         let message = self.inner.store.room_message(&delivery.message_id).await?;
         let members = self.inner.store.room_members(&room.id).await?;
         let history = self
@@ -332,7 +370,14 @@ impl RoomQueue {
             .await
             .unwrap_or_default();
 
-        let mut system = system_prompt(&principal, &config, &room, &project.name, &members);
+        let mut system = system_prompt(
+            &principal,
+            &config,
+            &room,
+            &project.name,
+            &members,
+            &repo_roots,
+        );
         let memories = self
             .inner
             .store
@@ -455,6 +500,7 @@ impl RoomQueue {
             self.inner.store.clone(),
             self.clone(),
             self.inner.browser.clone(),
+            self.inner.terminals.clone(),
             principal.clone(),
             room.id.clone(),
             room.name.clone(),
@@ -477,8 +523,11 @@ impl RoomQueue {
             token: String::new(),
             timeout_seconds: 900,
             auto_approve: true,
+            codemode: false,
         }];
 
+        let workspace_roots = self.inner.workspace.roots();
+        let harness_work = cli::work_dir(&seed);
         let answer = match engine.as_str() {
             "claude" => {
                 let session = session.unwrap_or_else(|| cli::session_uuid(&seed));
@@ -489,6 +538,7 @@ impl RoomQueue {
                     &system,
                     &prompt,
                     &root,
+                    &harness_work,
                     &[],
                     &mcp_servers,
                     &session,
@@ -507,18 +557,42 @@ impl RoomQueue {
                 if config.model.trim().is_empty() {
                     return Err(bad_request("Configure o modelo do bot antes de usá-lo."));
                 }
-                let (text, _, returned) = cli::run_codex(
+                let (text, _, returned) = match cli::run_codex(
                     &config.model,
                     &system,
                     &prompt,
                     &root,
+                    &harness_work,
                     &[],
                     &mcp_servers,
                     session.as_deref(),
                     cancel,
                     &mut on_tool,
                 )
-                .await?;
+                .await
+                {
+                    Ok(value) => value,
+                    Err(error)
+                        if session.is_some() && error.to_string().contains("no rollout found") =>
+                    {
+                        // The thread belongs to an older Codex home or was
+                        // pruned. Start a fresh thread instead of failing.
+                        cli::run_codex(
+                            &config.model,
+                            &system,
+                            &prompt,
+                            &root,
+                            &harness_work,
+                            &[],
+                            &mcp_servers,
+                            None,
+                            cancel,
+                            &mut on_tool,
+                        )
+                        .await?
+                    }
+                    Err(error) => return Err(error),
+                };
                 if let Some(returned) = returned {
                     self.inner
                         .store
@@ -538,6 +612,8 @@ impl RoomQueue {
                     &prompt,
                     &session,
                     &root,
+                    &repo_roots,
+                    &workspace_roots,
                     &[],
                     &[],
                     &[],
@@ -581,12 +657,55 @@ impl RoomQueue {
     }
 }
 
+/// Rebuilds the channel scope links. Only symlinks are removed, so unrelated
+/// files under the data directory are never touched.
+fn sync_scope(scope: &Path, roots: &[PathBuf]) -> std::io::Result<()> {
+    std::fs::create_dir_all(scope)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(scope, std::fs::Permissions::from_mode(0o700));
+    }
+    if let Ok(entries) = std::fs::read_dir(scope) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_symlink() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    let mut used = HashSet::new();
+    for root in roots {
+        let base = root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("repo");
+        let mut name = base.to_string();
+        let mut suffix = 2;
+        while !used.insert(name.clone()) {
+            name = format!("{base}-{suffix}");
+            suffix += 1;
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root, scope.join(&name))?;
+        #[cfg(not(unix))]
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "channel scope links need symlinks",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn system_prompt(
     principal: &Principal,
     config: &BotConfig,
     room: &Room,
     _project: &str,
     members: &[Principal],
+    repo_roots: &[PathBuf],
 ) -> String {
     let mut text = String::new();
     text.push_str(&format!(
@@ -624,7 +743,7 @@ fn system_prompt(
                 if member.kind == "bot" {
                     "bot"
                 } else {
-                    "pessoa"
+                    "membro"
                 }
             )
         })
@@ -633,12 +752,38 @@ fn system_prompt(
     if !roster.is_empty() {
         text.push_str(&format!("Membros: {roster}.\n"));
     }
+    if !repo_roots.is_empty() {
+        let names = repo_roots
+            .iter()
+            .map(|root| {
+                root.file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("repo")
+                    .to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("`, `");
+        text.push_str(&format!(
+            "\nRepositórios deste canal: `{names}`. A pasta atual contém um link para cada um deles; \
+             trabalhe somente nesses repositórios e não acesse outros repositórios do workspace.\n"
+        ));
+    }
     text.push_str(
         "\nResponda à mensagem mais recente como esse bot, no idioma do usuário. \
          Use Markdown simples quando ajudar: **negrito**, `código`, listas com - e blocos ```para código```. \
          Não use apóstrofos para destacar texto; use os marcadores acima. \
          Não invente falas de outros membros e não descreva o que você faria: faça. \
          Se a mensagem não for para você, responda apenas \"\".",
+    );
+    text.push_str(
+        "\nO terminal visível do canal é compartilhado com o usuário. \
+         Rode comandos com terminal_run: por padrão ele espera terminar e devolve a saída e o código de saída; \
+         use background:true para servidores, watchers e processos longos, que continuam rodando em paralelo. \
+         Acompanhe com terminal_output e pare com terminal_interrupt. \
+         O shell nativo do harness está desligado; todo comando precisa passar por esse terminal. \
+         O terminal abre no repositório selecionado do canal; use pwd para confirmar. \
+         Para criar ou trocar de branch, use branch_switch (create: true para uma branch nova) ou git switch -c no próprio repositório. \
+         Nunca use git worktree e nunca crie pastas de worktree.",
     );
     text
 }
@@ -671,4 +816,42 @@ fn user_prompt(history: &[Message], target: &Message) -> String {
         target.text.chars().take(8_000).collect::<String>()
     ));
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sync_scope;
+
+    #[test]
+    fn scope_links_only_the_selected_repos_and_keeps_unrelated_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("vendedor-gold");
+        let second = dir.path().join("vendedor-gold-ia-backend");
+        let third = dir.path().join("outro-repo");
+        for repo in [&first, &second, &third] {
+            std::fs::create_dir_all(repo).unwrap();
+        }
+        let scope = dir.path().join("scope");
+        sync_scope(&scope, &[first.clone(), second.clone()]).unwrap();
+        assert_eq!(
+            std::fs::read_link(scope.join("vendedor-gold")).unwrap(),
+            first
+        );
+        assert_eq!(
+            std::fs::read_link(scope.join("vendedor-gold-ia-backend")).unwrap(),
+            second
+        );
+        assert!(!scope.join("outro-repo").exists());
+
+        // Harness config files may live in the scope; a repo update must not
+        // delete them.
+        std::fs::write(scope.join("keep.txt"), "x").unwrap();
+        sync_scope(&scope, &[first.clone(), third.clone()]).unwrap();
+        assert!(!scope.join("vendedor-gold-ia-backend").exists());
+        assert!(scope.join("outro-repo").is_symlink());
+        assert_eq!(
+            std::fs::read_to_string(scope.join("keep.txt")).unwrap(),
+            "x"
+        );
+    }
 }

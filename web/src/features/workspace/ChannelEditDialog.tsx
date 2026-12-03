@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogFooter,
   Field,
+  Icon,
   Input,
   SearchField,
   Select,
@@ -14,11 +15,11 @@ import type { Repository } from "../../shared/api";
 import type { ChannelCategory, Principal, Room } from "../rooms/api";
 import { channelsApi } from "../rooms/api";
 import { faceOf } from "./face";
+import IconUploadField from "./IconUploadField";
 
 interface Props {
   room: Room | null;
   categories: ChannelCategory[];
-  humans: Principal[];
   bots: Principal[];
   repos: Repository[];
   reposLoading?: boolean;
@@ -29,13 +30,12 @@ interface Props {
 
 /**
  * The channel's whole configuration in one place: name, topic, category,
- * visibility, people, agents and repositories. The row menu only offers
- * Edit and Delete.
+ * agents and repositories. People reach channels through their tags, so the
+ * dialog never edits human access. The row menu only offers Edit and Delete.
  */
 export default function ChannelEditDialog({
   room,
   categories,
-  humans,
   bots,
   repos,
   reposLoading = false,
@@ -46,8 +46,7 @@ export default function ChannelEditDialog({
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [icon, setIcon] = useState("");
   const [agentIds, setAgentIds] = useState<string[]>([]);
   const [repoPaths, setRepoPaths] = useState<string[]>([]);
   const [repoQuery, setRepoQuery] = useState("");
@@ -59,8 +58,7 @@ export default function ChannelEditDialog({
     setName(room.name);
     setTopic(room.title);
     setCategoryId(room.categoryId ?? "");
-    setVisibility(room.visibility === "private" ? "private" : "public");
-    setMemberIds(room.members.filter((member) => member.kind === "human").map((member) => member.id));
+    setIcon(room.icon ?? "");
     setAgentIds(room.members.filter((member) => member.kind === "bot").map((member) => member.id));
     setRepoPaths(room.repos);
     setRepoQuery("");
@@ -92,9 +90,10 @@ export default function ChannelEditDialog({
         name: name.trim(),
         title: topic.trim(),
         instructions: room.instructions,
-        visibility,
+        visibility: room.visibility,
+        icon,
         categoryId: categoryId || null,
-        memberIds,
+        memberIds: [],
         agentIds,
         repos: repoPaths,
       });
@@ -114,7 +113,7 @@ export default function ChannelEditDialog({
         if (!open) onClose();
       }}
       title="Editar canal"
-      description="Tudo do canal num só lugar: nome, tópico, categoria, acesso, pessoas, agentes e repos."
+      description="Nome, tópico, imagem, categoria, agentes e repos. Quem vê o canal são as tags de cada membro."
       closeLabel="Fechar"
       width={620}
     >
@@ -124,6 +123,15 @@ export default function ChannelEditDialog({
         </Field>
         <Field label="Tópico">
           <Input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Do que o canal trata?" />
+        </Field>
+        <Field label="Imagem do canal">
+          <IconUploadField
+            value={icon}
+            onChange={setIcon}
+            placeholder={<Icon name="channel" size={20} />}
+            title="Imagem do canal"
+            description="Arraste para enquadrar. O quadrado é o que aparece na sidebar e no topo do canal."
+          />
         </Field>
         <Field label="Categoria">
           <Select
@@ -136,34 +144,9 @@ export default function ChannelEditDialog({
             ]}
           />
         </Field>
-        <Field label="Quem pode entrar">
-          <Select
-            value={visibility}
-            onValueChange={(value) => setVisibility(value === "private" ? "private" : "public")}
-            options={[
-              { value: "public", label: "Todos no workspace" },
-              { value: "private", label: "Só quem for adicionado" },
-            ]}
-          />
-        </Field>
-        <Field label="Pessoas">
-          <div className="ws-member-picker">
-            {humans.map((person) => (
-              <label className="ws-picker-row" key={person.id}>
-                <Checkbox
-                  checked={memberIds.includes(person.id)}
-                  onCheckedChange={() => setMemberIds((current) => toggle(current, person.id))}
-                />
-                {faceOf(person, 28)}
-                <span className="ws-picker-copy">
-                  <strong>{person.name}</strong>
-                  <small>@{person.handle}</small>
-                </span>
-              </label>
-            ))}
-            {humans.length === 0 ? <p className="ws-muted">Só você por aqui.</p> : null}
-          </div>
-        </Field>
+        <p className="ws-invite-hint">
+          O acesso dos membros ao canal vem das tags. Ajuste os canais de cada tag em Configurações → Equipes.
+        </p>
         <Field label="Agentes">
           <div className="ws-member-picker">
             {bots.map((bot) => (
@@ -182,7 +165,7 @@ export default function ChannelEditDialog({
             {bots.length === 0 ? <p className="ws-muted">Nenhum agente no workspace.</p> : null}
           </div>
         </Field>
-        <Field label="Repositório">
+        <Field label="Repositórios">
           <SearchField
             value={repoQuery}
             onChange={(event) => setRepoQuery(event.target.value)}
@@ -198,7 +181,9 @@ export default function ChannelEditDialog({
                 <Checkbox
                   checked={repoPaths.includes(repo.path)}
                   onCheckedChange={() => setRepoPaths((current) =>
-                    current.includes(repo.path) ? [] : [repo.path]
+                    current.includes(repo.path)
+                      ? current.filter((path) => path !== repo.path)
+                      : [...current, repo.path]
                   )}
                 />
                 <span>

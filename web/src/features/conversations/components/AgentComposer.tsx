@@ -35,7 +35,7 @@ const EMOJI_LABELS: EmojiPickerLabels = {
   results: "Resultados",
   categories: {
     smileys: "Carinhas",
-    people: "Pessoas",
+    people: "Membros",
     nature: "Natureza",
     food: "Comida",
     activities: "Atividades",
@@ -282,7 +282,7 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
               <BotAvatar bot={member} size={22} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-caption-1-semibold text-text-primary">{member.name}</span>
-                <span className="truncate text-caption-2-regular text-text-tertiary">@{member.handle}</span>
+                <span className="truncate text-caption-2-regular text-text-tertiary">{member.role}</span>
               </span>
               <span className="shrink-0 text-caption-2-regular text-text-tertiary">{member.role || "Jeff"}</span>
             </button>

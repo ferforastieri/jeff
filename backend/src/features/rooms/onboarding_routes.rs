@@ -210,7 +210,7 @@ pub(super) async fn onboarding_complete(
 
     let persona = format!(
         "Você é {agent_name}, o agente de configuração deste Jeff. \
-Sua pessoa trabalha com {} e quer {}. Ferramentas que já usa: {}. \
+Você trabalha com {} e quer {}. Ferramentas que já usa: {}. \
 Ajude a configurar o workspace: criar projetos, escolher modelos, instalar skills, criar bots, \
 salas e rotinas. Explique o próximo passo em vez de despejar um manual. \
 Quando faltar uma decisão que muda o caminho, pergunte.",
@@ -250,6 +250,8 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
                     model: String::new(),
                     effort: String::new(),
                     proxy: String::new(),
+                    avatar: String::new(),
+                    color: String::new(),
                 })
                 .await?
         }
@@ -292,6 +294,7 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
                         member_ids: vec![config_bot.id.clone()],
                         category_id: None,
                         visibility: "public".into(),
+                        icon: String::new(),
                         repos: Vec::new(),
                     },
                 )

@@ -1,4 +1,4 @@
-import { Database, FilePlus2, FolderOpen, Globe2, MessageSquare, TerminalSquare } from "@jeff/icons";
+import { Database, FolderOpen, Globe2, MessageSquare, Sparkles, TerminalSquare } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 
 interface Props {
@@ -11,9 +11,9 @@ interface Props {
   onChannel?: () => void;
   onBrowser: () => void;
   onTerminal: () => void;
-  onFiles: () => void;
+  onFiles?: () => void;
   onGenerated?: () => void;
-  onDatabase: () => void;
+  onDatabase?: () => void;
 }
 
 /** One row of conversation controls: the channel itself plus the bot's tools. */
@@ -35,9 +35,9 @@ export default function ConversationToolBar({
     ...(onChannel ? [{ key: "channel", label: "Canal", icon: MessageSquare, active: channelActive === true, onClick: onChannel }] : []),
     { key: "browser", label: "Navegador do bot", icon: Globe2, active: browserActive, onClick: onBrowser },
     { key: "terminal", label: "Terminal do bot", icon: TerminalSquare, active: terminalActive, onClick: onTerminal },
-    ...(onGenerated ? [{ key: "generated", label: "Gerados no canal", icon: FilePlus2, active: generatedActive, onClick: onGenerated }] : []),
-    { key: "files", label: "Arquivos do bot", icon: FolderOpen, active: filesActive, onClick: onFiles },
-    { key: "database", label: "Banco de dados", icon: Database, active: databaseActive, onClick: onDatabase },
+    ...(onGenerated ? [{ key: "generated", label: "Gerados no canal", icon: Sparkles, active: generatedActive, onClick: onGenerated }] : []),
+    ...(onFiles ? [{ key: "files", label: "Arquivos do bot", icon: FolderOpen, active: filesActive, onClick: onFiles }] : []),
+    ...(onDatabase ? [{ key: "database", label: "Banco de dados", icon: Database, active: databaseActive, onClick: onDatabase }] : []),
   ];
   return (
     <div className="conv-toolbar" role="toolbar" aria-label="Ferramentas da conversa">

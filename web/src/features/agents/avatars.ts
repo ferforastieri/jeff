@@ -1,5 +1,124 @@
-/** The one Jeff: the mascot of the logo. There is no gallery of characters anymore. */
-export const BOT_AVATARS = ["jeff-logo"] as const;
+/** The 51 Jeff characters that stand for agents, by file name in `/jeffs/`. */
+export const BOT_AVATARS = [
+  "jeff-logo",
+  "jeff-core",
+  "jeff-orbit",
+  "jeff-prism",
+  "jeff-bloom",
+  "jeff-forge",
+  "jeff-nimbus",
+  "jeff-tide",
+  "jeff-spark",
+  "jeff-echo",
+  "jeff-pebble",
+  "jeff-nova",
+  "jeff-luna",
+  "jeff-peak",
+  "jeff-kite",
+  "jeff-grove",
+  "jeff-pulse",
+  "jeff-cube",
+  "jeff-comet",
+  "jeff-portal",
+  "jeff-mochi",
+  "jeff-01",
+  "jeff-02",
+  "jeff-03",
+  "jeff-04",
+  "jeff-05",
+  "jeff-06",
+  "jeff-07",
+  "jeff-08",
+  "jeff-09",
+  "jeff-10",
+  "jeff-11",
+  "jeff-12",
+  "jeff-13",
+  "jeff-14",
+  "jeff-15",
+  "jeff-16",
+  "jeff-17",
+  "jeff-18",
+  "jeff-19",
+  "jeff-20",
+  "jeff-21",
+  "jeff-22",
+  "jeff-23",
+  "jeff-24",
+  "jeff-25",
+  "jeff-26",
+  "jeff-27",
+  "jeff-28",
+  "jeff-29",
+  "jeff-30",
+] as const;
+
 export type BotAvatar = (typeof BOT_AVATARS)[number];
+
+export const BOT_AVATAR_LABELS: Record<BotAvatar, string> = {
+  "jeff-logo": "Jeff Logo",
+  "jeff-core": "Jeff Essência",
+  "jeff-orbit": "Jeff Órbita",
+  "jeff-prism": "Jeff Prisma",
+  "jeff-bloom": "Jeff Flora",
+  "jeff-forge": "Jeff Forja",
+  "jeff-nimbus": "Jeff Nimbus",
+  "jeff-tide": "Jeff Maré",
+  "jeff-spark": "Jeff Faísca",
+  "jeff-echo": "Jeff Eco",
+  "jeff-pebble": "Jeff Seixo",
+  "jeff-nova": "Jeff Nova",
+  "jeff-luna": "Jeff Luna",
+  "jeff-peak": "Jeff Pico",
+  "jeff-kite": "Jeff Pipa",
+  "jeff-grove": "Jeff Bosque",
+  "jeff-pulse": "Jeff Pulso",
+  "jeff-cube": "Jeff Cubo",
+  "jeff-comet": "Jeff Cometa",
+  "jeff-portal": "Jeff Portal",
+  "jeff-mochi": "Jeff Mochi",
+  "jeff-01": "Jeff Tulipa",
+  "jeff-02": "Jeff Cogumelo",
+  "jeff-03": "Jeff Borboleta",
+  "jeff-04": "Jeff Coração",
+  "jeff-05": "Jeff Raio",
+  "jeff-06": "Jeff Cacto",
+  "jeff-07": "Jeff Concha",
+  "jeff-08": "Jeff Bolota",
+  "jeff-09": "Jeff Folha",
+  "jeff-10": "Jeff Chama",
+  "jeff-11": "Jeff Floco",
+  "jeff-12": "Jeff Quebra-cabeça",
+  "jeff-13": "Jeff Hexágono",
+  "jeff-14": "Jeff Laço",
+  "jeff-15": "Jeff Ampulheta",
+  "jeff-16": "Jeff Avião",
+  "jeff-17": "Jeff Barco",
+  "jeff-18": "Jeff Sino",
+  "jeff-19": "Jeff Ferradura",
+  "jeff-20": "Jeff Coroa",
+  "jeff-21": "Jeff Pretzel",
+  "jeff-22": "Jeff Hélice",
+  "jeff-23": "Jeff Arraia",
+  "jeff-24": "Jeff Abóbora",
+  "jeff-25": "Jeff Broto",
+  "jeff-26": "Jeff Cristais",
+  "jeff-27": "Jeff Bumerangue",
+  "jeff-28": "Jeff Bolha",
+  "jeff-29": "Jeff 29",
+  "jeff-30": "Jeff 30",
+};
+
+/** One Jeff per agent, steady: the name (and its color) picks it. */
+export function avatarFor(name: string, color?: string): BotAvatar {
+  let hash = 0;
+  const key = `${name}:${color ?? ""}`;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  return BOT_AVATARS[Math.abs(hash) % BOT_AVATARS.length] ?? "jeff-logo";
+}
+
+export function isBotAvatar(value: unknown): value is BotAvatar {
+  return typeof value === "string" && (BOT_AVATARS as readonly string[]).includes(value);
+}
 
 export type BotLanguage = "auto" | "pt" | "en" | "es";

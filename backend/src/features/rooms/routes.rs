@@ -20,24 +20,6 @@ use crate::features::rooms::models::{
 };
 use crate::model::Project;
 
-const MAX_ICON_BYTES: usize = 2_000_000;
-
-/// Category icons are small square PNGs produced by the web cropper. They
-/// travel as data URIs so the icon is part of the category itself.
-fn clean_icon(value: &str) -> AppResult<String> {
-    let icon = value.trim();
-    if icon.is_empty() {
-        return Ok(String::new());
-    }
-    if !icon.starts_with("data:image/") || !icon.contains(";base64,") {
-        return Err(bad_request("O ícone precisa ser uma imagem."));
-    }
-    if icon.len() > MAX_ICON_BYTES {
-        return Err(bad_request("O ícone é grande demais."));
-    }
-    Ok(icon.to_string())
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct RoomMessagesQuery {
@@ -262,7 +244,7 @@ async fn send_message_impl(
 ) -> AppResult<Json<Value>> {
     let room = state.store.room(project, room_id).await?;
     let me = state.store.ensure_human_principal(auth.user.id).await?;
-    if !can_see_room(&room, &me.id, auth.user.is_admin()) {
+    if !can_see_room(&room, &me.id) {
         return Err(AppError::Forbidden);
     }
     let project_row = state.store.project(project).await?;
@@ -471,11 +453,8 @@ pub(super) async fn add_member(
     Ok(Json(json!(member)))
 }
 
-fn can_see_room(room: &crate::features::rooms::models::Room, me_id: &str, is_admin: bool) -> bool {
-    if room.kind == "dm" {
-        return room.members.iter().any(|member| member.id == me_id);
-    }
-    room.visibility == "public" || is_admin || room.members.iter().any(|member| member.id == me_id)
+fn can_see_room(room: &crate::features::rooms::models::Room, me_id: &str) -> bool {
+    room.members.iter().any(|member| member.id == me_id)
 }
 
 /// Channels are top-level: the workspace project that stores them never
@@ -484,12 +463,19 @@ pub(super) async fn list_channels(
     State(state): State<Arc<AppState>>,
     Extension(auth): Extension<AuthContext>,
 ) -> AppResult<Json<Value>> {
+    crate::features::rooms::tags::ensure_defaults(&state.store).await?;
     let project = state.store.workspace_project().await?;
     let me = state.store.ensure_human_principal(auth.user.id).await?;
+    crate::features::rooms::tags::ensure_principal_default(
+        &state.store,
+        &me.id,
+        auth.user.is_admin(),
+    )
+    .await?;
     let rooms = state.store.list_rooms(&project.id).await?;
     let visible: Vec<_> = rooms
         .into_iter()
-        .filter(|room| can_see_room(room, &me.id, auth.user.is_admin()))
+        .filter(|room| can_see_room(room, &me.id))
         .collect();
     Ok(Json(json!({ "rooms": visible })))
 }
@@ -561,7 +547,7 @@ pub(super) async fn get_channel(
     let project = state.store.workspace_project().await?;
     let room = state.store.room(&project.id, &room_id).await?;
     let me = state.store.ensure_human_principal(auth.user.id).await?;
-    if !can_see_room(&room, &me.id, auth.user.is_admin()) {
+    if !can_see_room(&room, &me.id) {
         return Err(AppError::Forbidden);
     }
     Ok(Json(json!(room)))
@@ -664,6 +650,8 @@ pub(super) struct UpdateChannelInput {
     #[serde(default)]
     visibility: String,
     #[serde(default)]
+    icon: String,
+    #[serde(default)]
     category_id: Option<String>,
     #[serde(default)]
     member_ids: Vec<String>,
@@ -718,6 +706,7 @@ pub(super) async fn update_channel(
             } else {
                 "private"
             },
+            &input.icon,
             category_id,
             &input.repos,
             &input.member_ids,
@@ -772,7 +761,7 @@ pub(super) async fn channel_repo_project(
         ));
     }
     let me = state.store.ensure_human_principal(auth.user.id).await?;
-    if !can_see_room(&room, &me.id, auth.user.is_admin()) {
+    if !can_see_room(&room, &me.id) {
         return Err(AppError::Forbidden);
     }
     let requested = input.repo.trim();
@@ -914,7 +903,7 @@ pub(super) async fn create_channel_category(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
-    let icon = clean_icon(&input.icon)?;
+    let icon = crate::features::rooms::icons::clean_icon(&input.icon)?;
     Ok(Json(json!(
         state
             .store
@@ -932,7 +921,7 @@ pub(super) async fn rename_channel_category(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
-    let icon = clean_icon(&input.icon)?;
+    let icon = crate::features::rooms::icons::clean_icon(&input.icon)?;
     Ok(Json(json!(
         state
             .store
@@ -983,42 +972,6 @@ pub(super) async fn set_channel_category(
         .set_room_category(&project.id, &room_id, input.category_id.as_deref())
         .await?;
     Ok(Json(json!(room)))
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct ChannelAccessInput {
-    user_id: i64,
-    allowed: bool,
-}
-
-pub(super) async fn set_channel_access(
-    State(state): State<Arc<AppState>>,
-    Path(room_id): Path<String>,
-    Extension(auth): Extension<AuthContext>,
-    Json(input): Json<ChannelAccessInput>,
-) -> AppResult<Json<Value>> {
-    if !auth.user.is_admin() {
-        return Err(AppError::Forbidden);
-    }
-    let project = state.store.workspace_project().await?;
-    let room = state.store.room(&project.id, &room_id).await?;
-    if room.kind != "room" {
-        return Err(AppError::BadRequest(
-            "Acesso por membro vale para canais.".into(),
-        ));
-    }
-    state.store.user_by_id(input.user_id).await?;
-    let principal = state.store.ensure_human_principal(input.user_id).await?;
-    if input.allowed {
-        state.store.add_room_member(&room.id, &principal.id).await?;
-    } else {
-        state
-            .store
-            .remove_room_member(&room.id, &principal.id)
-            .await?;
-    }
-    Ok(Json(json!({ "ok": true, "allowed": input.allowed })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1291,4 +1244,79 @@ pub(super) async fn card_events(
     Ok(Json(json!({
         "events": state.store.card_events(&card_id, query.limit.unwrap_or(50)).await?,
     })))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TagInput {
+    name: String,
+    #[serde(default)]
+    all_channels: bool,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    channel_ids: Vec<String>,
+}
+
+pub(super) async fn list_tags(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<AuthContext>,
+) -> AppResult<Json<Value>> {
+    crate::features::rooms::tags::ensure_defaults(&state.store).await?;
+    Ok(Json(json!({
+        "tags": crate::features::rooms::tags::list(&state.store).await?,
+    })))
+}
+
+pub(super) async fn create_tag(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Json(input): Json<TagInput>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    crate::features::rooms::tags::ensure_defaults(&state.store).await?;
+    let tag = crate::features::rooms::tags::create(
+        &state.store,
+        &input.name,
+        input.all_channels,
+        &input.icon,
+        &input.channel_ids,
+    )
+    .await?;
+    Ok(Json(json!({ "tag": tag })))
+}
+
+pub(super) async fn update_tag(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(tag_id): Path<String>,
+    Json(input): Json<TagInput>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    let tag = crate::features::rooms::tags::update(
+        &state.store,
+        &tag_id,
+        &input.name,
+        input.all_channels,
+        &input.icon,
+        &input.channel_ids,
+    )
+    .await?;
+    Ok(Json(json!({ "tag": tag })))
+}
+
+pub(super) async fn delete_tag(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(tag_id): Path<String>,
+) -> AppResult<Json<Value>> {
+    if !auth.user.is_admin() {
+        return Err(AppError::Forbidden);
+    }
+    crate::features::rooms::tags::delete(&state.store, &tag_id).await?;
+    Ok(Json(json!({ "ok": true })))
 }

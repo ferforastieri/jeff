@@ -25,7 +25,6 @@ import {
 } from "faang-ui";
 import { PixelSpinner } from "@jeff/ui";
 import DiscordMessages from "../rooms/DiscordMessages";
-import ChatMarkdown from "../conversations/components/ChatMarkdown";
 import ConversationToolBar from "../conversations/components/ConversationToolBar";
 import type { AgentAttachment } from "../conversations/components/AgentComposer";
 import { streamRoomEvents } from "../rooms/stream";
@@ -41,16 +40,19 @@ import {
   type RoomMessage,
 } from "../rooms/api";
 import { formatTime } from "../../shared/time";
-import { basename, quoteIdentifier } from "../../shared/lib";
+import { basename, quoteIdentifier, sanitizeBranchName } from "../../shared/lib";
 import { WORKSPACE_FACE, faceOf, personName } from "./face";
 import { modelSelectOptions, useAI } from "../providers/store";
+import { avatarFor, type BotAvatar as BotAvatarName } from "../agents/avatars";
 import Board from "../rooms/Board";
 import { AgentComposer } from "../conversations/components/AgentComposer";
 import SidebarHeader from "../../app/components/SidebarHeader";
-import { CategoryGlyph } from "./WorkspaceGlyph";
-import { ImageCropDialog } from "../onboarding/ImageCropDialog";
+import { CategoryGlyph, ChannelGlyph, TagIconMark } from "./WorkspaceGlyph";
+import IconUploadField from "./IconUploadField";
 import WorkspaceMenu, { WorkspaceMenuSky } from "./WorkspaceMenu";
 import ChannelFilesPanel from "./ChannelFilesPanel";
+import LiveAgentCard from "./LiveAgentCard";
+import AgentAppearancePicker from "./AgentAppearancePicker";
 import { EditAgentDialog, EditPersonDialog, InviteUserDialog } from "./TeamDialogs";
 import WorkspaceSearch from "./WorkspaceSearch";
 import CalendarPanel from "./CalendarPanel";
@@ -58,6 +60,7 @@ import { AGENT_ROLE_GROUPS, agentRoleById, type AgentRole } from "./agentRoles";
 import BotAvatar from "../agents/components/BotAvatar";
 import SidebarJeffs from "../../shared/ui/SidebarJeffs";
 import { MEMBER_STATUS_LABEL, type MemberStatus } from "../../shared/ui/presence";
+import { PresenceLine, PresenceMark } from "../../shared/ui/PresenceLine";
 import { usePrefs } from "../../shared/prefs";
 import { useChats, type ProjectChats } from "../conversations/store";
 import { useWorkspacePersistence } from "../projects/hooks/useWorkspacePersistence";
@@ -77,7 +80,7 @@ const DatabasesPanel = lazy(() => import("../../features/databases/components/Da
 const EditorPanel = lazy(() => import("../../features/editor/components/EditorPanel"));
 const DbPanelTab = lazy(() => import("../../features/databases/components/DbPanelTab"));
 const BotBrowserPanel = lazy(() => import("../rooms/BotBrowserPanel"));
-const AgentTerminalPanel = lazy(() => import("../conversations/components/AgentTerminalPanel"));
+const TerminalPanel = lazy(() => import("../terminal/components/TerminalPanel"));
 
 type View = "chat" | "tasks" | "calendar" | "settings";
 type RightView = "team" | "files" | "generated" | "db";
@@ -106,6 +109,7 @@ interface Props {
 
 export default function Workspace({ status, onStatusChange }: Props) {
   const aiModels = useAI((state) => state.models);
+  const aiConfig = useAI((state) => state.config);
   const aiModelsLoading = useAI((state) => state.loadingModels);
   const loadAIModels = useAI((state) => state.loadModels);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -142,13 +146,12 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [agentsError, setAgentsError] = useState("");
   const [channelName, setChannelName] = useState("");
   const [channelTopic, setChannelTopic] = useState("");
+  const [channelIcon, setChannelIcon] = useState("");
   const [channelRepos, setChannelRepos] = useState<string[]>([]);
   const [channelRepoQuery, setChannelRepoQuery] = useState("");
   const [channelCategoryId, setChannelCategoryId] = useState<string | null>(null);
-  const [channelVisibility, setChannelVisibility] = useState<"public" | "private">("public");
   const [channelMembers, setChannelMembers] = useState<string[]>([]);
   const [categories, setCategories] = useState<ChannelCategory[]>([]);
-  const [teamPrincipals, setTeamPrincipals] = useState<Principal[]>([]);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [categoryName, setCategoryName] = useState("");
   const [categoryIcon, setCategoryIcon] = useState("");
@@ -156,9 +159,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [renamingCategory, setRenamingCategory] = useState<ChannelCategory | null>(null);
   const [renameCategoryName, setRenameCategoryName] = useState("");
   const [renameCategoryIcon, setRenameCategoryIcon] = useState("");
-  const [iconCrop, setIconCrop] = useState<"category" | "category-edit" | null>(null);
   const [agentName, setAgentName] = useState("");
-  const [agentHandle, setAgentHandle] = useState("");
+  const [agentAvatar, setAgentAvatar] = useState<BotAvatarName>("jeff-logo");
+  const [agentColor, setAgentColor] = useState("#5AA8FF");
   const [agentTitle, setAgentTitle] = useState("");
   const [agentPersona, setAgentPersona] = useState("");
   const [agentEngine, setAgentEngine] = useState("opencode");
@@ -167,6 +170,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [agentChannels, setAgentChannels] = useState<string[]>([]);
   const [agentRoleId, setAgentRoleId] = useState("");
   const [teamUsers, setTeamUsers] = useState<User[]>([]);
+  const [teamPrincipals, setTeamPrincipals] = useState<Principal[]>([]);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [personEdit, setPersonEdit] = useState<User | null>(null);
   const [agentEdit, setAgentEdit] = useState<Principal | null>(null);
@@ -209,10 +213,17 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [liveText, setLiveText] = useState("");
   const [liveThinking, setLiveThinking] = useState("");
   const [liveTool, setLiveTool] = useState("");
+  const [liveActorId, setLiveActorId] = useState("");
   const [liveRun, setLiveRun] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalActivity, setTerminalActivity] = useState(0);
+  const [gitBranch, setGitBranch] = useState<{ current: string; branches: string[] } | null>(null);
+  const [branchBusy, setBranchBusy] = useState(false);
+  const [branchPickerOpen, setBranchPickerOpen] = useState(false);
+  const [branchFilter, setBranchFilter] = useState("");
   const liveTimers = useRef<Record<string, number>>({});
+  const lastTerminalEvent = useRef(Date.now());
   const [loading, setLoading] = useState(true);
   const [channelRepoRoomId, setChannelRepoRoomId] = useState<string | null>(null);
   const [channelRepoProjectId, setChannelRepoProjectId] = useState<string | null>(null);
@@ -388,6 +399,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
         activity: "",
       });
     }
+    const byUser = new Map<number, Principal>();
+    for (const principal of teamPrincipals) {
+      if (principal.userId !== null) byUser.set(principal.userId, principal);
+    }
     const members = [
       ...visibleUsers.map((user) => {
         const self = user.id === me?.userId;
@@ -395,12 +410,15 @@ export default function Workspace({ status, onStatusChange }: Props) {
         return {
           key: `user:${user.id}`,
           name: user.displayName || user.username,
-          meta: `@${user.username}${user.role === "admin" ? " · Admin" : ""}`,
+          meta: "",
           status: presence,
           statusText: MEMBER_STATUS_LABEL[presence],
           kind: "human" as const,
           user,
           bot: null as Principal | null,
+          principal: self ? me : byUser.get(user.id) ?? null,
+          tags: byUser.get(user.id)?.tags ?? [],
+          tagIcons: byUser.get(user.id)?.tagIcons ?? ({} as Record<string, string>),
         };
       }),
       ...bots.map((bot) => {
@@ -415,11 +433,43 @@ export default function Workspace({ status, onStatusChange }: Props) {
           kind: "bot" as const,
           user: null,
           bot,
+          principal: bot,
+          tags: [],
+          tagIcons: {} as Record<string, string>,
         };
       }),
     ];
     return members.sort((a, b) => a.name.localeCompare(b.name));
-  }, [activeAgents, bots, me, status.agentId, status.isAdmin, teamUsers, userName, userStatus]);
+  }, [activeAgents, bots, me, status.agentId, status.isAdmin, teamPrincipals, teamUsers, userName, userStatus]);
+
+  // The right sidebar is the team of the channel the user is looking at, not
+  // the whole workspace. A DM has its two participants; no room keeps all.
+  const channelTeamMembers = useMemo(() => {
+    if (!selectedRoom) return teamMembers;
+    // The channel's own member list is the source of truth. Map each member to
+    // the richer row (presence, tags, edit action) already built above.
+    const rows = new Map<string, (typeof teamMembers)[number]>();
+    for (const member of teamMembers) {
+      if (member.bot) rows.set(member.bot.id, member);
+      if (member.principal) rows.set(member.principal.id, member);
+      if (member.user) rows.set(`user:${member.user.id}`, member);
+    }
+    const selected = selectedRoom.members
+      .map((member) => rows.get(member.id) ?? (member.userId !== null ? rows.get(`user:${member.userId}`) : undefined))
+      .filter((member): member is (typeof teamMembers)[number] => Boolean(member));
+    return selected.sort((a, b) => a.name.localeCompare(b.name));
+  }, [selectedRoom, teamMembers]);
+
+  const visibleBranches = useMemo(() => {
+    const query = branchFilter.trim().toLowerCase();
+    const current = gitBranch?.current ?? "";
+    const sorted = [...(gitBranch?.branches ?? [])].sort((a, b) => {
+      if (a === current) return -1;
+      if (b === current) return 1;
+      return a.localeCompare(b);
+    });
+    return query ? sorted.filter((name) => name.toLowerCase().includes(query)) : sorted;
+  }, [branchFilter, gitBranch]);
 
   const orderedNav = useMemo(
     () =>
@@ -577,14 +627,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
     category,
     rooms: visibleChannels.filter((room) => room.categoryId === category.id),
   }));
-  const memberOptions = useMemo(() => {
-    const map = new Map<string, Principal>();
-    for (const principal of teamPrincipals) {
-      if (principal.id !== me?.id) map.set(principal.id, principal);
-    }
-    for (const bot of bots) map.set(bot.id, bot);
-    return [...map.values()];
-  }, [teamPrincipals, bots, me?.id]);
   const channelOptions = channels.map((room) => ({ id: room.id, name: room.name }));
   const visibleMessages = messages.filter((message) => {
     if (linkOnly && !/https?:\/\/|!\[[^\]]*\]\(|\[[^\]]+\]\(/.test(message.text)) {
@@ -705,6 +747,15 @@ export default function Workspace({ status, onStatusChange }: Props) {
           terminal: recent.some((event) => event.kind === "tool.terminal"),
           files: recent.some((event) => event.kind === "tool.files"),
         });
+        const latestTerminal = recent.reduce(
+          (latest, event) => event.kind === "tool.terminal" ? Math.max(latest, event.createdAt) : latest,
+          0,
+        );
+        if (latestTerminal > lastTerminalEvent.current) {
+          lastTerminalEvent.current = latestTerminal;
+          setTerminalOpen(true);
+          setTerminalActivity((value) => value + 1);
+        }
       } catch {
         /* the next poll tries again */
       }
@@ -722,11 +773,22 @@ export default function Workspace({ status, onStatusChange }: Props) {
     const botIds = new Set(bots.map((bot) => bot.id));
     const close = streamRoomEvents(boardProject.id, selectedRoomId, (event) => {
       if (!botIds.has(event.actorId ?? "")) return;
+      setLiveActorId(event.actorId ?? "");
       if (event.kind.startsWith("tool.")) {
         const category = event.kind.slice(5);
         setToolActivity((current) => ({ ...current, [category]: true }));
         setLiveTool(event.detail.trim());
         setLiveRun(true);
+        if (event.kind === "tool.terminal") {
+          // The agent shares the user's terminal: bring the dock forward so
+          // every command it runs is visible live.
+          const at = event.createdAt ?? Date.now();
+          if (at > lastTerminalEvent.current) {
+            lastTerminalEvent.current = at;
+            setTerminalOpen(true);
+            setTerminalActivity((value) => value + 1);
+          }
+        }
         window.clearTimeout(liveTimers.current[category]);
         liveTimers.current[category] = window.setTimeout(() => {
           setToolActivity((current) => ({ ...current, [category]: false }));
@@ -776,7 +838,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, selectedRoomId]);
+  }, [messages.length, selectedRoomId, liveText, liveThinking, liveTool, liveRun]);
 
   function savePosition(roomId: string, nextView: View) {
     void api
@@ -803,7 +865,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setMenuOpen(false);
     savePosition(room.id, "chat");
     // Coming back to the open channel keeps its tab and tool exactly where
-    // they were; only a different channel starts a new repo context.
+    // they were; a different channel swaps the repo context under the dock.
     if (sameRoom) return;
     resetChannelRepo();
     setThreadTarget(null);
@@ -870,8 +932,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
   function openChannel(categoryId: string | null = null) {
     setChannelName("");
     setChannelTopic("");
+    setChannelIcon("");
     setChannelCategoryId(categoryId);
-    setChannelVisibility("public");
     setChannelMembers(status.agentId ? [status.agentId] : []);
     setChannelRepos([]);
     setChannelRepoQuery("");
@@ -912,7 +974,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
         name: channelName.trim(),
         title: channelTopic.trim(),
         categoryId: channelCategoryId,
-        visibility: channelVisibility,
+        visibility: "public",
+        icon: channelIcon,
         memberIds: channelMembers,
         repos: channelRepos,
       });
@@ -1022,13 +1085,16 @@ export default function Workspace({ status, onStatusChange }: Props) {
   async function refreshTeamUsers() {
     if (!status.isAdmin) {
       setTeamUsers([]);
+      setTeamPrincipals([]);
       return;
     }
     try {
-      const result = await api.team();
-      setTeamUsers(result.users);
+      const [team, principals] = await Promise.all([api.team(), api.teamPrincipals()]);
+      setTeamUsers(team.users);
+      setTeamPrincipals(principals.principals);
     } catch {
       setTeamUsers([]);
+      setTeamPrincipals([]);
     }
   }
 
@@ -1041,8 +1107,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
   function startNewAgent(role?: AgentRole) {
     setError("");
     setAgentRoleId(role?.id ?? "");
+    setAgentAvatar(role ? avatarFor(role.label, role.color) : "jeff-logo");
+    setAgentColor(role?.color ?? "#5AA8FF");
     setAgentName(role?.label ?? "");
-    setAgentHandle(role?.id ?? "");
     setAgentTitle(role?.title ?? "");
     setAgentPersona(role?.persona ?? "");
     setAgentEngine("opencode");
@@ -1054,8 +1121,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
   function applyAgentRole(role: AgentRole) {
     setAgentRoleId(role.id);
+    setAgentAvatar(avatarFor(role.label, role.color));
+    setAgentColor(role.color);
     setAgentName(role.label);
-    setAgentHandle(role.id);
     setAgentTitle(role.label);
     setAgentPersona(role.persona);
   }
@@ -1070,12 +1138,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
     try {
       const bot = await roomsApi.createBot({
         name: agentName.trim(),
-        handle: agentHandle.trim(),
         title: agentTitle.trim(),
         persona: agentPersona.trim(),
         engine: agentEngine,
         model: agentModel.trim(),
         effort: agentEffort,
+        avatar: agentAvatar,
+        color: agentColor,
       });
       for (const roomId of agentChannels) {
         try {
@@ -1089,7 +1158,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
       setBots(principals.bots);
       setAgentOpen(false);
       setAgentName("");
-      setAgentHandle("");
+      setAgentAvatar("jeff-logo");
+      setAgentColor("#5AA8FF");
       setAgentTitle("");
       setAgentPersona("");
       setAgentModel("");
@@ -1112,6 +1182,16 @@ export default function Workspace({ status, onStatusChange }: Props) {
       ]);
       setRooms(channelList.rooms);
       setCategories(categoryList.categories);
+    } catch {
+      /* keep the local state */
+    }
+  }
+
+  async function refreshPrincipals() {
+    try {
+      const principals = await roomsApi.principals();
+      setMe(principals.me);
+      setBots(principals.bots);
     } catch {
       /* keep the local state */
     }
@@ -1277,6 +1357,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
   async function openToolModal(tool: "browser" | "terminal") {
     if (!selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) return;
+    if (tool === "terminal" && terminalOpen) {
+      setTerminalOpen(false);
+      return;
+    }
     try {
       await ensureChannelRepoProject(selectedRoom, channelRepoFor(selectedRoom));
       if (tool === "browser") setBrowserOpen(true);
@@ -1307,6 +1391,173 @@ export default function Workspace({ status, onStatusChange }: Props) {
         "error",
         cause instanceof Error ? cause.message : "Não foi possível abrir o banco de dados do canal.",
       );
+    }
+  }
+
+  // The branch select needs the channel's repo project even before the user
+  // opens the terminal, files or database panels.
+  useEffect(() => {
+    if (!selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) return;
+    if (sessionsProject) return;
+    void ensureChannelRepoProject(selectedRoom, channelRepoFor(selectedRoom)).catch((cause) => {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível abrir o repositório do canal.",
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRoom?.id, sessionsProject?.id]);
+
+  // Opening the terminal before its project is known (for example when the
+  // agent starts a command) must resolve the channel's repo first.
+  useEffect(() => {
+    if (!terminalOpen || sessionsProject) return;
+    if (!selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) return;
+    void ensureChannelRepoProject(selectedRoom, channelRepoFor(selectedRoom)).catch((cause) => {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível abrir o projeto do canal.",
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terminalOpen, selectedRoom?.id, sessionsProject?.id]);
+
+  // The agent changes branches from the terminal and from branch_switch. Poll
+  // the repo so the header select follows it without a manual refresh.
+  useEffect(() => {
+    const projectId = sessionsProject?.id;
+    if (!projectId) {
+      setGitBranch(null);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const result = await api.gitBranches(projectId);
+        if (!cancelled) setGitBranch(result);
+      } catch {
+        // Keep the last known branch while the repo is busy (checkout, merge).
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 3000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [sessionsProject?.id]);
+
+  async function switchGitBranch(name: string) {
+    const project = sessionsProject;
+    const branch = name.trim();
+    if (!project || branch === "") return;
+    setBranchBusy(true);
+    try {
+      const result = await api.gitBranch(project.id, branch, false);
+      setGitBranch((current) => ({
+        current: result.current,
+        branches: Array.from(new Set([...(current?.branches ?? []), result.current])).sort(),
+      }));
+      setBranchPickerOpen(false);
+    } catch (cause) {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível mudar de branch.",
+      );
+    } finally {
+      setBranchBusy(false);
+    }
+  }
+
+  /// A branch name is suggested by the model when one is configured; otherwise
+  /// the channel's latest request/title gives a deterministic fallback.
+  async function suggestBranchName(): Promise<string> {
+    let suggested = "";
+    try {
+      const config = aiConfig ?? (await api.aiConfig());
+      if (config.model?.trim() && sessionsProject) {
+        const changes = await api.gitChanges(sessionsProject.id);
+        const files = changes.changes
+          .slice(0, 40)
+          .map((change) => `${change.status} ${change.path}`)
+          .join("\n");
+        const prompt = [
+          "Suggest one short Git branch name for the current work.",
+          "Use type/short-kebab-slug, max 60 characters.",
+          'Return only JSON: {"branch":"type/slug"}.',
+          `Current branch: ${gitBranch?.current || "unknown"}.`,
+          "Changed files:",
+          files || "(no changes)",
+        ].join("\n");
+        const result = await api.aiChat([{ role: "user", content: prompt }], {
+          model: config.model,
+        });
+        const raw = result.text
+          .trim()
+          .replace(/^```(?:json)?\s*/, "")
+          .replace(/\s*```$/, "");
+        try {
+          const value = JSON.parse(raw) as { branch?: string; slug?: string };
+          suggested = (value.branch ?? value.slug ?? "").trim();
+        } catch {
+          suggested = raw.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
+        }
+      }
+    } catch {
+      // No configured model, quota or a transient AI error: use the fallback.
+    }
+    if (!suggested) {
+      const lastHuman = [...messages]
+        .reverse()
+        .find((message) => message.author.kind === "human" && message.text.trim());
+      const base = (lastHuman?.text ?? roomTitle)
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase();
+      const slug = sanitizeBranchName(base)
+        .replace(/^[-/]+|[-/]+$/g, "")
+        .slice(0, 48);
+      suggested = `feat/${slug || "update"}`;
+    }
+    return sanitizeBranchName(suggested);
+  }
+
+  async function createAutomaticBranch() {
+    const project = sessionsProject;
+    if (!project || branchBusy) return;
+    setBranchBusy(true);
+    try {
+      const base = await suggestBranchName();
+      let name = base;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          const result = await api.gitBranch(project.id, name, true);
+          setGitBranch((current) => ({
+            current: result.current,
+            branches: Array.from(new Set([...(current?.branches ?? []), result.current])).sort(),
+          }));
+          setBranchPickerOpen(false);
+          useApp.getState().notify("success", `Branch ${result.current} criada.`);
+          return;
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : "";
+          if (attempt < 3 && /already exists|já existe/i.test(message)) {
+            name = `${base}-${attempt + 1}`;
+            continue;
+          }
+          throw cause;
+        }
+      }
+    } catch (cause) {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível criar a branch.",
+      );
+    } finally {
+      setBranchBusy(false);
     }
   }
 
@@ -1389,16 +1640,16 @@ export default function Workspace({ status, onStatusChange }: Props) {
       <ConversationToolBar
         channelActive={activeThreadId === null}
         browserActive={toolActivity.browser}
-        terminalActive={toolActivity.terminal}
+        terminalActive={terminalOpen || toolActivity.terminal}
         filesActive={showFiles && rightView === "files"}
         generatedActive={rightOpen && rightView === "generated"}
         databaseActive={showDb && databaseOpen}
         onChannel={() => { setActiveThreadId(null); setThreadTarget(null); }}
         onBrowser={() => void openToolModal("browser")}
         onTerminal={() => void openToolModal("terminal")}
-        onFiles={() => (showFiles ? openTool("files") : undefined)}
+        onFiles={showFiles ? () => openTool("files") : undefined}
         onGenerated={openGenerated}
-        onDatabase={() => (showDb ? void openDatabaseModal() : undefined)}
+        onDatabase={showDb ? () => void openDatabaseModal() : undefined}
       />
     );
   }
@@ -1777,7 +2028,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   <div className="ws-channel-wrap" key={room.id}>
                     <ListRow
                       className={`ws-channel-row${view === "chat" && selectedRoomId === room.id ? " is-active" : ""}`}
-                      lead={<Icon name="channel" size={16} />}
+                      lead={<ChannelGlyph room={room} size={16} />}
                       title={room.name}
                       onClick={() => selectRoom(room)}
                     />
@@ -1843,7 +2094,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                             <div className="ws-channel-wrap" key={room.id}>
                               <ListRow
                                 className={`ws-channel-row${view === "chat" && selectedRoomId === room.id ? " is-active" : ""}`}
-                                lead={<Icon name="channel" size={16} />}
+                                lead={<ChannelGlyph room={room} size={16} />}
                                 title={room.name}
                                 onClick={() => selectRoom(room)}
                               />
@@ -1889,7 +2140,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
             {openSections.dms ? (
               <div className="ws-group-body">
                 {visibleDms.length === 0 ? (
-                  <p className="ws-dm-note">Suas conversas com pessoas aparecem aqui.</p>
+                  <p className="ws-dm-note">Suas conversas com membros aparecem aqui.</p>
                 ) : null}
                 {visibleDms.map((room) => (
                   <ListRow
@@ -1918,13 +2169,11 @@ export default function Workspace({ status, onStatusChange }: Props) {
               >
                 <span className="ws-user-face">
                   {userFace ?? <Avatar kind="person" name={userName} size="sm" />}
-                  <span className="ws-user-presence" data-status={userStatus} aria-hidden="true" />
                 </span>
                 <span className="ws-user-copy">
                   <strong>{userName}</strong>
                   <small data-status={userStatus}>
-                    <span className="ws-online-dot" aria-hidden="true" />
-                    {MEMBER_STATUS_LABEL[userStatus]}
+                    <PresenceLine status={userStatus} />
                   </small>
                 </span>
               </button>
@@ -1934,10 +2183,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
               label="Seu status"
               value={userStatus}
               onValueChange={(value) => updatePrefs({ userStatus: value })}
-              options={(["online", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
+              options={(["online", "working", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
                 value,
                 label: MEMBER_STATUS_LABEL[value],
-                leading: <span className="ws-status-mark" data-status={value} />,
+                leading: <PresenceMark status={value} />,
               }))}
             />
           </Menu>
@@ -1965,8 +2214,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
         <header className="ws-main-head">
           <span className="ws-main-identity">
             <span className={`ws-main-face${selectedRoom?.kind === "room" ? " is-room" : ""}`}>
-              {selectedRoom?.kind === "room" ? (
+              {selectedRoom?.kind === "room" && !selectedRoom.icon ? (
                 <Icon name="channel" size={20} />
+              ) : selectedRoom?.kind === "room" ? (
+                <img src={selectedRoom.icon} alt="" draggable={false} />
               ) : (
                 faceOf(agent, 32)
               )}
@@ -1980,24 +2231,23 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 </>
               ) : null}
             </span>
-          </span>
-          <span className="ws-main-actions">
-            {channelTools()}
             {selectedRoom?.kind === "room" && selectedRoom.repos.length > 1 ? (
               <Menu
-                align="end"
+                align="start"
                 label="Repositório do canal"
                 trigger={
                   <Button
                     variant="ghost"
                     size="sm"
-                    iconOnly
                     icon="repo"
                     className="ws-repo-trigger"
                     disabled={channelRepoBusy}
                     aria-label={`Repositório ${activeChannelRepo.split("/").pop()}`}
-                    title={activeChannelRepo.split("/").pop()}
-                  />
+                    title={activeChannelRepo}
+                  >
+                    <span className="ws-repo-label">{activeChannelRepo.split("/").pop()}</span>
+                    <Icon name="chevronDown" size={14} className="ws-repo-caret" />
+                  </Button>
                 }
               >
                 <MenuRadioGroup
@@ -2011,6 +2261,30 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 />
               </Menu>
             ) : null}
+            {selectedRoom?.kind === "room" &&
+            selectedRoom.repos.length > 0 &&
+            sessionsProject &&
+            gitBranch ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="gitPull"
+                className="ws-repo-trigger ws-branch-trigger"
+                disabled={branchBusy}
+                aria-label={`Branch ${gitBranch.current || "sem branch"}`}
+                title={gitBranch.current || "sem branch"}
+                onClick={() => {
+                  setBranchFilter("");
+                  setBranchPickerOpen(true);
+                }}
+              >
+                <span className="ws-repo-label">{gitBranch.current || "sem branch"}</span>
+                <Icon name="chevronDown" size={14} className="ws-repo-caret" />
+              </Button>
+            ) : null}
+          </span>
+          <span className="ws-main-actions">
+            {channelTools()}
             {activeThreadId === null ? (
               <div className={`ws-header-searchfield${chatSearchOpen ? " is-open" : ""}`}>
                 <SearchField
@@ -2081,13 +2355,15 @@ export default function Workspace({ status, onStatusChange }: Props) {
           <>
           {activeThreadId !== null ? (
             sessionsProject ? (
-              <SessionsChat
-                project={sessionsProject}
-                ready={sessionsReady}
-                initialChatId={threadTarget?.chatId}
-                initialBotId={threadTarget?.botId}
-                channelId={selectedRoom?.id}
-              />
+              <div className="ws-thread-body">
+                <SessionsChat
+                  project={sessionsProject}
+                  ready={sessionsReady}
+                  initialChatId={threadTarget?.chatId}
+                  initialBotId={threadTarget?.botId}
+                  channelId={selectedRoom?.id}
+                />
+              </div>
             ) : (
               <div className="ws-chat-loading">Carregando conversa…</div>
             )
@@ -2105,7 +2381,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   >
                     <MessageText>
                       Oi, eu sou {agent.name}. Monto o time com você. Crio os agentes, conecto os
-                      apps e convido as pessoas. Nada muda sem você pedir, e eu faço só o que você
+                      apps e convido os membros. Nada muda sem você pedir, e eu faço só o que você
                       pode fazer.
                     </MessageText>
                   </Message>
@@ -2116,23 +2392,18 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   me={me}
                   projectId={boardProject?.id}
                 />
+                {liveRun || liveText ? (
+                  <LiveAgentCard
+                    agent={people.get(liveActorId) ?? agent}
+                    thinking={liveThinking}
+                    tool={liveTool}
+                    text={liveText}
+                    projectId={boardProject?.id}
+                  />
+                ) : null}
                 <div ref={bottom} />
               </div>
             </div>
-            {(liveRun || liveText) ? (
-              <div className="ws-live" role="status" aria-live="polite">
-                <div className="ws-live__status">
-                  <PixelSpinner size={14} />
-                  <span className="ws-live__label">{liveTool ? `Usando ${liveTool}` : liveThinking ? "Pensando" : "Trabalhando"}</span>
-                  {liveThinking && !liveTool ? <span className="ws-live__note">{liveThinking}</span> : null}
-                </div>
-                {liveText ? (
-                  <div className="ws-live__text">
-                    <ChatMarkdown text={liveText} projectId={boardProject?.id} />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             <footer className="ws-composer">
               <AgentComposer
                 value={draft}
@@ -2141,8 +2412,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 busy={false}
                 placeholder={
                   selectedRoom?.kind === "dm"
-                    ? `Mensagem para ${roomTitle} · nada muda sem você`
-                    : `Mensagem em #${roomTitle} · nada muda sem você`
+                    ? `Mensagem para ${roomTitle}`
+                    : `Mensagem em #${roomTitle}`
                 }
                 wide
                 allowAttachments
@@ -2152,6 +2423,20 @@ export default function Workspace({ status, onStatusChange }: Props) {
             </footer>
             </>
           )}
+          {terminalOpen && sessionsProject ? (
+            <div className="ws-terminal-dock">
+              <Suspense fallback={<div className="ws-tool-loading"><PixelSpinner size={16} /> Abrindo terminal…</div>}>
+                <TerminalPanel
+                  key={sessionsProject.id}
+                  project={sessionsProject}
+                  dock
+                  activityNonce={terminalActivity}
+                  onOpenFile={openEditorFile}
+                  onClose={() => setTerminalOpen(false)}
+                />
+              </Suspense>
+            </div>
+          ) : null}
           </>
         ) : null}
 
@@ -2181,10 +2466,17 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 bots={bots}
                 workspaceName={status.teamName}
                 workspaceLogo={workspaceLogo}
+                userStatus={userStatus}
                 section={settingsSection}
                 onSection={setSettingsSection}
                 compact={settingsSection === "teams"}
                 onWorkspaceUpdated={onStatusChange}
+                onCreateAgent={() => startNewAgent()}
+                onTeamChanged={() => {
+                  void refreshPrincipals();
+                  void refreshChannels();
+                  void refreshTeamUsers();
+                }}
               />
             </div>
           </div>
@@ -2206,7 +2498,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
               <section className="ws-group" aria-label="Equipe">
                 <div className="ws-group-head">
                   <span className="ws-group-label">Equipe</span>
-                  <span className="ws-group-count">{teamMembers.length}</span>
+                  <span className="ws-group-count">{channelTeamMembers.length}</span>
                   <span className="ws-group-spacer" aria-hidden="true" />
                   {status.isAdmin ? (
                     <Menu
@@ -2233,7 +2525,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   ) : null}
                 </div>
                 <div className="ws-group-body">
-                  {teamMembers.map((member) => {
+                  {channelTeamMembers.map((member) => {
                     const active =
                       member.bot &&
                       selectedRoom?.kind === "dm" &&
@@ -2249,15 +2541,28 @@ export default function Workspace({ status, onStatusChange }: Props) {
                           }}
                         >
                           <span className="ws-member-face">
-                            {member.bot ? faceOf(member.bot, 36) : <Avatar name={member.name} size="md" />}
+                            {member.principal ? faceOf(member.principal, 36) : <Avatar name={member.name} size="md" />}
                           </span>
                           <span className="ws-agent-copy">
-                            <strong>{member.name}</strong>
-                            <span className="ws-member-status" data-status={member.status}>
-                              <i aria-hidden="true" />
-                              {member.statusText}
+                            <span className="ws-member-line">
+                              <strong>{member.name}</strong>
+                              {member.tags.length > 0 ? (
+                                <span className="ws-member-tags">
+                                  {member.tags.slice(0, 2).map((tag) => (
+                                    <span className="ws-tag" key={tag}>
+                                      <TagIconMark icon={member.tagIcons[tag]} size={12} />
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : null}
                             </span>
-                            <span className="ws-member-meta">{member.meta}</span>
+                            <PresenceLine
+                              status={member.status}
+                              label={member.statusText}
+                              className="ws-member-status"
+                            />
+                            {member.meta ? <span className="ws-member-meta">{member.meta}</span> : null}
                           </span>
                         </button>
                         {status.isAdmin ? (
@@ -2278,7 +2583,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                       </div>
                     );
                   })}
-                  {teamMembers.length === 0 ? <p className="ws-dm-note">Ninguém na equipe ainda.</p> : null}
+                  {channelTeamMembers.length === 0 ? <p className="ws-dm-note">Ninguém neste canal ainda.</p> : null}
                 </div>
               </section>
             </div>
@@ -2333,10 +2638,76 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
 
       <Dialog
+        open={branchPickerOpen && Boolean(sessionsProject)}
+        onOpenChange={setBranchPickerOpen}
+        title="Branches"
+        description="Troque de branch ou crie uma nova no repositório atual."
+        closeLabel="Fechar"
+        width={480}
+      >
+        <DialogBody className="ws-branch-picker">
+          <div className="ws-branch-current">
+            <Icon name="gitPull" size={14} />
+            <span>Branch atual</span>
+            <strong title={gitBranch?.current || "sem branch"}>
+              {gitBranch?.current || "sem branch"}
+            </strong>
+          </div>
+          <div className="ws-branch-actions">
+            <SearchField
+              value={branchFilter}
+              onChange={(event) => setBranchFilter(event.target.value)}
+              placeholder="Filtrar branches"
+              size="sm"
+              onClear={() => setBranchFilter("")}
+              clearLabel="Limpar filtro"
+            />
+            <Button
+              variant="default"
+              size="sm"
+              icon="brainAgent"
+              loading={branchBusy}
+              disabled={branchBusy}
+              title="Criar uma nova branch com nome automático"
+              onClick={() => void createAutomaticBranch()}
+            >
+              Nova branch
+            </Button>
+          </div>
+          <div className="ws-branch-list">
+            {visibleBranches.map((name) => {
+              const current = name === gitBranch?.current;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  className={`ws-branch-row${current ? " is-current" : ""}`}
+                  disabled={branchBusy}
+                  onClick={() => void switchGitBranch(name)}
+                >
+                  <Icon name="gitPull" size={14} />
+                  <span>{name}</span>
+                  {current ? (
+                    <span className="ws-branch-check">
+                      <Icon name="check" size={14} />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+            {visibleBranches.length === 0 ? (
+              <p className="ws-branch-empty">Nenhuma branch encontrada.</p>
+            ) : null}
+          </div>
+          <p className="ws-branch-count">{gitBranch?.branches.length ?? 0} branches</p>
+        </DialogBody>
+      </Dialog>
+
+      <Dialog
         open={channelOpen}
         onOpenChange={setChannelOpen}
         title="Novo canal"
-        description="Crie um canal com nome, tópico, categoria, repositório e quem participa."
+        description="Nome, tópico, imagem, categoria, repositórios e agentes. Quem vê o canal são as tags de cada membro."
         closeLabel="Fechar"
         width={560}
       >
@@ -2354,6 +2725,15 @@ export default function Workspace({ status, onStatusChange }: Props) {
               value={channelTopic}
               onChange={(event) => setChannelTopic(event.target.value)}
               placeholder="Do que o canal trata?"
+            />
+          </Field>
+          <Field label="Imagem do canal">
+            <IconUploadField
+              value={channelIcon}
+              onChange={setChannelIcon}
+              placeholder={<Icon name="channel" size={20} />}
+              title="Imagem do canal"
+              description="Arraste para enquadrar. O quadrado é o que aparece na sidebar e no topo do canal."
             />
           </Field>
           <Field label="Repositórios do canal">
@@ -2419,41 +2799,32 @@ export default function Workspace({ status, onStatusChange }: Props) {
               ]}
             />
           </Field>
-          <Field label="Quem pode entrar">
-            <Select
-              value={channelVisibility}
-              onValueChange={(value) =>
-                setChannelVisibility(value === "private" ? "private" : "public")
-              }
-              options={[
-                { value: "public", label: "Todos no workspace" },
-                { value: "private", label: "Só quem for adicionado" },
-              ]}
-            />
-          </Field>
-          <Field label="Membros">
+          <p className="ws-invite-hint">
+            Quem vê este canal são as tags de cada membro. Aqui você escolhe os agentes que trabalham nele.
+          </p>
+          <Field label="Agentes">
             <div className="ws-member-picker">
-              {memberOptions.map((principal) => (
-                <label className="ws-picker-row" key={principal.id}>
+              {bots.map((bot) => (
+                <label className="ws-picker-row" key={bot.id}>
                   <Checkbox
-                    checked={channelMembers.includes(principal.id)}
+                    checked={channelMembers.includes(bot.id)}
                     onCheckedChange={() =>
                       setChannelMembers((current) =>
-                        current.includes(principal.id)
-                          ? current.filter((id) => id !== principal.id)
-                          : [...current, principal.id],
+                        current.includes(bot.id)
+                          ? current.filter((id) => id !== bot.id)
+                          : [...current, bot.id],
                       )
                     }
                   />
-                  {faceOf(principal, 28)}
+                  {faceOf(bot, 28)}
                   <span className="ws-picker-copy">
-                    <strong>{principal.name}</strong>
-                    <small>{principal.kind === "bot" ? "agente" : "pessoa"}</small>
+                    <strong>{bot.name}</strong>
+                    <small>{bot.bot?.title || "agente"}</small>
                   </span>
                 </label>
               ))}
-              {memberOptions.length === 0 ? (
-                <p className="ws-muted">Só você por aqui.</p>
+              {bots.length === 0 ? (
+                <p className="ws-muted">Nenhum agente no workspace.</p>
               ) : null}
             </div>
           </Field>
@@ -2487,60 +2858,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
             />
           </Field>
           <Field label="Ícone da categoria">
-            <div className="ws-icon-field">
-              <span className="ws-icon-preview">
-                {categoryIcon ? <img src={categoryIcon} alt="" draggable={false} /> : <Icon name="layers" size={20} />}
-              </span>
-              <div className="ws-icon-actions">
-                <Button
-                  variant="default"
-                  size="sm"
-                  iconOnly
-                  icon="upload"
-                  aria-label="Enviar imagem da categoria"
-                  title="Enviar imagem"
-                  onClick={() => setIconCrop("category")}
-                />
-                {categoryIcon ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon="trash"
-                    aria-label="Remover ícone da categoria"
-                    title="Remover"
-                    onClick={() => setCategoryIcon("")}
-                  />
-                ) : null}
-              </div>
-            </div>
-          </Field>
-          <Field label="Canais">
-            <div className="ws-member-picker">
-              {channels.map((room) => (
-                <label className="ws-picker-row" key={room.id}>
-                  <Checkbox
-                    checked={categoryChannels.includes(room.id)}
-                    onCheckedChange={() =>
-                      setCategoryChannels((current) =>
-                        current.includes(room.id)
-                          ? current.filter((id) => id !== room.id)
-                          : [...current, room.id],
-                      )
-                    }
-                  />
-                  <Icon name="channel" size={16} />
-                  <span className="ws-picker-copy">
-                    <strong>{room.name}</strong>
-                    <small>
-                      {room.categoryId
-                        ? categories.find((category) => category.id === room.categoryId)?.name
-                        : "Sem categoria"}
-                    </small>
-                  </span>
-                </label>
-              ))}
-            </div>
+            <IconUploadField
+              value={renameCategoryIcon}
+              onChange={setRenameCategoryIcon}
+              placeholder={<Icon name="layers" size={20} />}
+              title="Ícone da categoria"
+              description="Arraste para enquadrar. O quadrado é o que aparece na sidebar e no topo."
+            />
           </Field>
           {error ? <p className="ws-error">{error}</p> : null}
         </DialogBody>
@@ -2572,33 +2896,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
             />
           </Field>
           <Field label="Ícone da categoria">
-            <div className="ws-icon-field">
-              <span className="ws-icon-preview">
-                {renameCategoryIcon ? <img src={renameCategoryIcon} alt="" draggable={false} /> : <Icon name="layers" size={20} />}
-              </span>
-              <div className="ws-icon-actions">
-                <Button
-                  variant="default"
-                  size="sm"
-                  iconOnly
-                  icon="upload"
-                  aria-label="Enviar imagem da categoria"
-                  title="Enviar imagem"
-                  onClick={() => setIconCrop("category-edit")}
-                />
-                {renameCategoryIcon ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon="trash"
-                    aria-label="Remover ícone da categoria"
-                    title="Remover"
-                    onClick={() => setRenameCategoryIcon("")}
-                  />
-                ) : null}
-              </div>
-            </div>
+            <IconUploadField
+              value={renameCategoryIcon}
+              onChange={setRenameCategoryIcon}
+              placeholder={<Icon name="layers" size={20} />}
+              title="Ícone da categoria"
+              description="Arraste para enquadrar. O quadrado é o que aparece na sidebar e no topo."
+            />
           </Field>
           {error ? <p className="ws-error">{error}</p> : null}
         </DialogBody>
@@ -2650,8 +2954,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
               onClick={() => {
                 setAgentRoleId("");
                 setAgentName("");
-                setAgentHandle("");
-                setAgentTitle("");
+                          setAgentTitle("");
                 setAgentPersona("");
               }}
             />
@@ -2669,7 +2972,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                     className={agentRoleId === role.id ? "is-active" : undefined}
                     lead={
                       <BotAvatar
-                        bot={{ name: role.label, color: role.color, avatar: "jeff-logo" }}
+                        bot={{ name: role.label, color: role.color, avatar: avatarFor(role.label, role.color) }}
                         size={32}
                         look={false}
                       />
@@ -2690,8 +2993,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 <BotAvatar
                   bot={{
                     name: agentName || "Novo agente",
-                    color: agentRoleById(agentRoleId)?.color ?? "#5AA8FF",
-                    avatar: "jeff-logo",
+                    color: agentColor,
+                    avatar: agentAvatar,
                   }}
                   size={104}
                 />
@@ -2725,18 +3028,17 @@ export default function Workspace({ status, onStatusChange }: Props) {
             </div>
 
             <div className="ws-agent-card__body">
-              <label className="ws-agent-handle">
-                @
-                <input
-                  value={agentHandle}
-                  maxLength={40}
-                  placeholder="handle"
-                  aria-label="Handle"
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setAgentHandle(event.target.value)}
+
+              <section className="ws-agent-sec">
+                <span className="ws-agent-label">Aparência</span>
+                <AgentAppearancePicker
+                  avatar={agentAvatar}
+                  color={agentColor}
+                  name={agentName || "Novo agente"}
+                  onAvatarChange={setAgentAvatar}
+                  onColorChange={setAgentColor}
                 />
-              </label>
+              </section>
 
               <section className="ws-agent-sec">
                 <span className="ws-agent-label">Onde trabalha</span>
@@ -2960,7 +3262,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
       <ChannelEditDialog
         room={channelEdit}
         categories={categories}
-        humans={teamPrincipals.filter((principal) => principal.kind === "human")}
         bots={bots}
         repos={availableRepos}
         reposLoading={repoLoading}
@@ -3070,28 +3371,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
         </Dialog>
       ) : null}
 
-      <ImageCropDialog
-        open={iconCrop !== null}
-        title="Ícone da categoria"
-        description="Arraste para enquadrar. O quadrado é o que aparece na sidebar e no topo."
-        placeholder={
-          (iconCrop === "category" ? categoryIcon : renameCategoryIcon) ? (
-            <img
-              src={iconCrop === "category" ? categoryIcon : renameCategoryIcon}
-              alt=""
-              draggable={false}
-            />
-          ) : (
-            <Icon name="layers" size={20} />
-          )
-        }
-        onClose={() => setIconCrop(null)}
-        onSave={(icon) => {
-          if (iconCrop === "category") setCategoryIcon(icon);
-          else if (iconCrop === "category-edit") setRenameCategoryIcon(icon);
-        }}
-      />
-
       <WorkspaceMenu
         open={workspaceMenuOpen}
         onOpenChange={setWorkspaceMenuOpen}
@@ -3100,8 +3379,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
         workspaceLogo={workspaceLogo}
         memberCount={status.memberCount}
         botFaces={bots.map((bot) => ({ id: bot.id, face: faceOf(bot, 20) }))}
-        userName={userName}
-        user={user}
         onSettings={openSettingsScreen}
       />
 
@@ -3113,10 +3390,24 @@ export default function Workspace({ status, onStatusChange }: Props) {
       />
       <EditPersonDialog
         user={personEdit}
-        channels={channels}
+        avatar={
+          personEdit
+            ? teamPrincipals.find((principal) => principal.userId === personEdit.id)?.avatar ??
+              (me?.userId === personEdit.id ? me.avatar : undefined)
+            : undefined
+        }
+        tagIds={
+          personEdit
+            ? teamPrincipals.find((principal) => principal.userId === personEdit.id)?.tagIds
+            : undefined
+        }
         currentUserId={me?.userId ?? null}
         onClose={() => setPersonEdit(null)}
-        onChanged={() => void refreshTeamUsers()}
+        onChanged={() => {
+          void refreshPrincipals();
+          void refreshChannels();
+          void refreshTeamUsers();
+        }}
       />
       <EditAgentDialog
         agent={agentEdit}
@@ -3151,25 +3442,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
           </DialogBody>
         </Dialog>
       ) : null}
-      {sessionsProject ? (
-        <Dialog
-          open={terminalOpen}
-          onOpenChange={setTerminalOpen}
-          title="Terminal do bot"
-          description="O terminal do projeto, no mesmo repo do canal."
-          closeLabel="Fechar"
-          width={1000}
-        >
-          <DialogBody className="p-0">
-            <div className="ws-agent-terminal-modal">
-              <Suspense fallback={<div className="ws-tool-loading"><PixelSpinner size={16} /> Abrindo terminal…</div>}>
-                <AgentTerminalPanel project={sessionsProject} onOpenFile={openEditorFile} />
-              </Suspense>
-            </div>
-          </DialogBody>
-        </Dialog>
-      ) : null}
-
       {loading ? <span className="ws-loading">Carregando workspace…</span> : null}
     </main>
   );
@@ -3275,7 +3547,7 @@ function WorkspaceRail({
             title={`# ${room.name}`}
             onClick={() => onSelectRoom(room)}
           >
-            {channelInitials(room.name)}
+            {room.icon ? <img src={room.icon} alt="" draggable={false} /> : channelInitials(room.name)}
           </button>
         ))}
       </div>
@@ -3303,7 +3575,7 @@ function WorkspaceRail({
           >
             <span className="ws-user-face">
               {userFace}
-              <span className="ws-user-presence" data-status={userStatus} aria-hidden="true" />
+              <PresenceMark status={userStatus} ring className="ws-user-presence-badge" />
             </span>
           </button>
         }
@@ -3312,10 +3584,10 @@ function WorkspaceRail({
           label="Seu status"
           value={userStatus}
           onValueChange={(value) => onStatusChange(value as MemberStatus)}
-          options={(["online", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
+          options={(["online", "working", "away", "busy", "offline"] as MemberStatus[]).map((value) => ({
             value,
             label: MEMBER_STATUS_LABEL[value],
-            leading: <span className="ws-status-mark" data-status={value} />,
+            leading: <PresenceMark status={value} />,
           }))}
         />
       </Menu>

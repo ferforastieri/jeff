@@ -9,7 +9,7 @@ import type { ChannelCategory, Principal, Room } from "../../rooms/api";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import { MobileEmpty, MobileSectionTitle, MobileWorkspaceButton } from "./mobile-ui";
-import { CategoryGlyph } from "../WorkspaceGlyph";
+import { CategoryGlyph, ChannelGlyph } from "../WorkspaceGlyph";
 
 export interface MobileTeamMember {
   key: string;
@@ -116,7 +116,7 @@ export default function ConversasScreen({
           data-unread={unreadRoomIds.has(room.id) || undefined}
           onClick={() => onSelectRoom(room)}
         >
-          <Icon name="channel" size={18} className="m-row__glyph" />
+          <ChannelGlyph room={room} size={18} className="m-row__glyph" />
           <span className="m-row__name">{room.name}</span>
           {unreadRoomIds.has(room.id) ? <span className="m-row__unread" aria-label="Não lida" /> : null}
           {room.visibility === "private" ? <span className="m-row__tag">privado</span> : null}
@@ -164,8 +164,8 @@ export default function ConversasScreen({
         <input
           value={searchQuery}
           onChange={(event) => onSearchQuery(event.target.value)}
-          placeholder="Buscar canais, agentes e pessoas"
-          aria-label="Buscar canais, agentes e pessoas"
+          placeholder="Buscar canais, agentes e membros"
+          aria-label="Buscar canais, agentes e membros"
           inputMode="search"
         />
         {searchQuery ? (

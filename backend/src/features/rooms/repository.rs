@@ -43,6 +43,40 @@ fn author_of(principal: &Principal) -> Author {
     }
 }
 
+fn clean_bot_avatar(value: &str) -> String {
+    let avatar = value.trim();
+    if avatar.starts_with("jeff-")
+        && avatar.len() <= 40
+        && avatar
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        avatar.to_string()
+    } else {
+        "jeff-logo".into()
+    }
+}
+
+fn clean_bot_color(value: &str) -> String {
+    let color = value.trim();
+    if color.len() == 7
+        && color.starts_with('#')
+        && color[1..].chars().all(|c| c.is_ascii_hexdigit())
+    {
+        color.to_ascii_lowercase()
+    } else {
+        "#5aa8ff".into()
+    }
+}
+
+fn bot_avatar_json(avatar: &str, color: &str) -> serde_json::Value {
+    json!({
+        "kind": "agent",
+        "avatar": clean_bot_avatar(avatar),
+        "color": clean_bot_color(color),
+    })
+}
+
 impl Store {
     /// The participant row that represents a person. Created on first use so
     /// every existing install gets one without a migration step.
@@ -130,11 +164,7 @@ impl Store {
         if name.is_empty() {
             return Err(bad_request("O bot precisa de um nome."));
         }
-        let wanted = if input.handle.trim().is_empty() {
-            normalize_handle(name)
-        } else {
-            normalize_handle(&input.handle)
-        };
+        let wanted = normalize_handle(name);
         let taken: i64 = sqlx::query_scalar("SELECT count(*) FROM principals WHERE handle = $1")
             .bind(&wanted)
             .fetch_one(&self.pool)
@@ -142,6 +172,7 @@ impl Store {
         if taken > 0 {
             return Err(AppError::Conflict);
         }
+        let avatar = bot_avatar_json(&input.avatar, &input.color);
         let config = BotConfig {
             engine: input.engine,
             model: input.model,
@@ -155,11 +186,12 @@ impl Store {
         let now = now_ms();
         sqlx::query(
             "INSERT INTO principals(id,kind,user_id,name,handle,avatar,bot,created_at,updated_at)
-             VALUES($1, 'bot', NULL, $2, $3, '{}', $4, $5, $6)",
+             VALUES($1, 'bot', NULL, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&id)
         .bind(name)
         .bind(&wanted)
+        .bind(serde_json::to_string(&avatar)?)
         .bind(serde_json::to_string(&config)?)
         .bind(now)
         .bind(now)
@@ -179,11 +211,7 @@ impl Store {
         if name.is_empty() {
             return Err(bad_request("O bot precisa de um nome."));
         }
-        let wanted = if input.handle.trim().is_empty() {
-            normalize_handle(name)
-        } else {
-            normalize_handle(&input.handle)
-        };
+        let wanted = normalize_handle(name);
         let taken: i64 =
             sqlx::query_scalar("SELECT count(*) FROM principals WHERE handle = $1 AND id <> $2")
                 .bind(&wanted)
@@ -193,6 +221,28 @@ impl Store {
         if taken > 0 {
             return Err(AppError::Conflict);
         }
+        let existing_avatar = current.avatar.as_object().cloned().unwrap_or_default();
+        let avatar = if input.avatar.trim().is_empty() && input.color.trim().is_empty() {
+            current.avatar.clone()
+        } else {
+            let next_avatar = if input.avatar.trim().is_empty() {
+                existing_avatar
+                    .get("avatar")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("jeff-logo")
+            } else {
+                &input.avatar
+            };
+            let next_color = if input.color.trim().is_empty() {
+                existing_avatar
+                    .get("color")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("#5aa8ff")
+            } else {
+                &input.color
+            };
+            bot_avatar_json(next_avatar, next_color)
+        };
         let mut config: BotConfig = current
             .bot
             .and_then(|value| serde_json::from_value(value).ok())
@@ -207,10 +257,11 @@ impl Store {
         }
         let now = now_ms();
         sqlx::query(
-            "UPDATE principals SET name = $1, handle = $2, bot = $3, updated_at = $4 WHERE id = $5",
+            "UPDATE principals SET name = $1, handle = $2, avatar = $3, bot = $4, updated_at = $5 WHERE id = $6",
         )
         .bind(name)
         .bind(&wanted)
+        .bind(serde_json::to_string(&avatar)?)
         .bind(serde_json::to_string(&config)?)
         .bind(now)
         .bind(id)
@@ -250,12 +301,13 @@ impl Store {
         if name.is_empty() {
             return Err(bad_request("A sala precisa de um nome."));
         }
+        let icon = crate::features::rooms::icons::clean_icon(&input.icon)?;
         let id = crate::crypto::new_id();
         let now = now_ms();
         let mut tx = self.pool.begin().await?;
         sqlx::query(
-            "INSERT INTO rooms(id,project_id,kind,name,title,instructions,lead_id,isolated,archived,category_id,visibility,repos,created_at,updated_at)
-             VALUES($1, $2, 'room', $3, $4, $5, $6, 0, 0, $7, $8, $9, $10, $11)",
+            "INSERT INTO rooms(id,project_id,kind,name,title,instructions,lead_id,isolated,archived,category_id,visibility,icon,repos,created_at,updated_at)
+             VALUES($1, $2, 'room', $3, $4, $5, $6, 0, 0, $7, $8, $9, $10, $11, $12)",
         )
         .bind(&id)
         .bind(project_id)
@@ -265,6 +317,7 @@ impl Store {
         .bind(input.lead_id.as_deref())
         .bind(input.category_id.as_deref())
         .bind(if input.visibility == "public" { "public" } else { "private" })
+        .bind(&icon)
         .bind(serde_json::to_string(&input.repos)?)
         .bind(now)
         .bind(now)
@@ -308,6 +361,17 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
+        // Channels appear for every person whose tags grant all channels.
+        sqlx::query(
+            "INSERT OR IGNORE INTO room_members(room_id,principal_id,joined_at)
+             SELECT $1, pt.principal_id, $2
+             FROM principal_tags pt JOIN tags t ON t.id = pt.tag_id
+             WHERE t.all_channels = 1",
+        )
+        .bind(&id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         self.room(project_id, &id).await
     }
@@ -349,7 +413,7 @@ impl Store {
 
     pub async fn list_rooms(&self, project_id: &str) -> AppResult<Vec<Room>> {
         let rows = sqlx::query(
-            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,created_at,updated_at
+            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,created_at,updated_at
              FROM rooms WHERE project_id = $1 AND archived = 0 ORDER BY updated_at DESC",
         )
         .bind(project_id)
@@ -384,6 +448,7 @@ impl Store {
             visibility: row
                 .try_get::<String, _>("visibility")
                 .unwrap_or_else(|_| "private".into()),
+            icon: row.try_get("icon").unwrap_or_default(),
         })
     }
 
@@ -445,19 +510,21 @@ impl Store {
         title: &str,
         instructions: &str,
         visibility: &str,
+        icon: &str,
         category_id: Option<&str>,
         repos: &[String],
-        member_ids: &[String],
+        _member_ids: &[String],
         agent_ids: &[String],
     ) -> AppResult<Room> {
+        let icon = crate::features::rooms::icons::clean_icon(icon)?;
         let existing = self.room(project_id, room_id).await?;
         let now = now_ms();
         let mut tx = self.pool.begin().await?;
         let affected = sqlx::query(
             "UPDATE rooms
              SET name = $1, title = $2, instructions = $3, visibility = $4,
-                 category_id = $5, repos = $6, lead_id = $7, updated_at = $8
-             WHERE id = $9 AND project_id = $10",
+                 icon = $5, category_id = $6, repos = $7, lead_id = $8, updated_at = $9
+             WHERE id = $10 AND project_id = $11",
         )
         .bind(name.trim())
         .bind(title.trim())
@@ -467,6 +534,7 @@ impl Store {
         } else {
             "private"
         })
+        .bind(&icon)
         .bind(category_id)
         .bind(serde_json::to_string(repos)?)
         .bind(
@@ -484,26 +552,15 @@ impl Store {
         if affected == 0 {
             return Err(AppError::NotFound);
         }
-        sqlx::query("DELETE FROM room_members WHERE room_id = $1")
-            .bind(room_id)
-            .execute(&mut *tx)
-            .await?;
-        for id in member_ids {
-            let inserted = sqlx::query(
-                "INSERT INTO room_members(room_id,principal_id,joined_at)
-                 SELECT $1, id, $2 FROM principals WHERE id = $3 AND kind = 'human'
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(room_id)
-            .bind(now)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            if inserted == 0 {
-                return Err(bad_request("Membro desconhecido."));
-            }
-        }
+        // People join channels through their tags; editing a channel only
+        // changes its agents. Human memberships stay untouched.
+        sqlx::query(
+            "DELETE FROM room_members WHERE room_id = $1
+             AND principal_id IN (SELECT id FROM principals WHERE kind = 'bot')",
+        )
+        .bind(room_id)
+        .execute(&mut *tx)
+        .await?;
         for id in agent_ids {
             let inserted = sqlx::query(
                 "INSERT INTO room_members(room_id,principal_id,joined_at)
@@ -526,7 +583,7 @@ impl Store {
 
     pub async fn room(&self, project_id: &str, room_id: &str) -> AppResult<Room> {
         let row = sqlx::query(
-            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,created_at,updated_at
+            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,created_at,updated_at
              FROM rooms WHERE id = $1 AND project_id = $2",
         )
         .bind(room_id)
@@ -543,7 +600,7 @@ impl Store {
     /// project check the HTTP route already did.
     pub async fn room_by_id(&self, room_id: &str) -> AppResult<Room> {
         let row = sqlx::query(
-            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,created_at,updated_at
+            "SELECT id,project_id,kind,name,title,instructions,lead_id,isolated,archived,repos,category_id,visibility,icon,created_at,updated_at
              FROM rooms WHERE id = $1",
         )
         .bind(room_id)
@@ -1481,6 +1538,8 @@ mod tests {
             model: String::new(),
             effort: String::new(),
             proxy: String::new(),
+            avatar: String::new(),
+            color: String::new(),
         }
     }
 
@@ -1510,6 +1569,7 @@ mod tests {
                     member_ids: Vec::new(),
                     category_id: None,
                     visibility: "private".into(),
+                    icon: String::new(),
                     repos: Vec::new(),
                 },
             )
@@ -1559,6 +1619,7 @@ mod tests {
                     member_ids: vec![ana.id.clone()],
                     category_id: None,
                     visibility: "private".into(),
+                    icon: String::new(),
                     repos: Vec::new(),
                 },
             )
@@ -1597,6 +1658,7 @@ mod tests {
                     member_ids: vec![ana.id.clone(), beto.id.clone()],
                     category_id: None,
                     visibility: "private".into(),
+                    icon: String::new(),
                     repos: Vec::new(),
                 },
             )

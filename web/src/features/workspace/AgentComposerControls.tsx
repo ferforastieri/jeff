@@ -66,7 +66,6 @@ export default function AgentComposerControls({ agent, models, onUpdated, onConn
         : currentEffort;
       const updated = await roomsApi.updateBot(agent.id, {
         name: agent.name,
-        handle: agent.handle,
         title: bot.title ?? "",
         persona: bot.persona ?? "",
         engine: nextEngine,

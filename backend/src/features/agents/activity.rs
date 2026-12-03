@@ -38,6 +38,15 @@ pub fn tool_activity(name: &str, args: &Value) -> String {
         "glob" => "procurou arquivos no repo".into(),
         "list" | "list_files" => "listou arquivos do repo".into(),
         "shell" => "executou um comando no repo".into(),
+        "terminal_run" => "executou um comando no terminal".into(),
+        "terminal_output" => "leu a saída do terminal".into(),
+        "terminal_interrupt" => "interrompeu o comando no terminal".into(),
+        "branch_switch" => format!(
+            "mudou para a branch `{}`",
+            short(args["name"].as_str().unwrap_or("branch"))
+        ),
+        "browser_open" | "browser_navigate" => "abriu o navegador".into(),
+        "browser_read" | "browser_snapshot" => "leu a página no navegador".into(),
         "fetch_url" | "webfetch" => "consultou um link".into(),
         "task" => "delegou uma tarefa".into(),
         "todowrite" | "todoread" => "atualizou o plano".into(),

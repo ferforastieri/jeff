@@ -65,7 +65,7 @@ export const AGENT_ROLE_GROUPS: AgentRoleGroup[] = [
     roles: [
       role("data", "Dados", "Consulta dados, métricas e relatórios.", "chart", "#6366F1"),
       role("finance", "Financeiro", "Acompanha pagamentos, cobranças e números.", "wallet", "#22C55E"),
-      role("people", "Pessoas", "Ajuda com time, contratação e pessoas.", "members", "#E11D48"),
+      role("people", "RH", "Ajuda com contratação, cultura e membros.", "members", "#E11D48"),
       role("research", "Pesquisa", "Pesquisa referências e organiza insights.", "search", "#0EA5E9"),
       role("assistant", "Assistente", "Agenda, lembretes e tarefas do dia a dia.", "calendar", "#A855F7"),
       role("custom", "Do zero", "Um agente sem ponto de partida, com as suas instruções.", "plus", "#64748B"),

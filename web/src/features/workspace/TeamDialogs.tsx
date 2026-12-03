@@ -13,9 +13,16 @@ import {
   Textarea,
 } from "faang-ui";
 import { api, type AIModel, type User } from "../../shared/api";
-import { channelsApi, roomsApi, type Principal, type Room } from "../rooms/api";
+import { channelsApi, roomsApi, tagsApi, type Principal, type Room, type Tag } from "../rooms/api";
+import { TagGlyph } from "./WorkspaceGlyph";
+import AgentAppearancePicker from "./AgentAppearancePicker";
 import { formatDate } from "../../shared/time";
 import { modelSelectOptions } from "../providers/store";
+import { PersonFace } from "../onboarding/PersonFace";
+import { ProfileAvatarDialog } from "../onboarding/ProfileAvatarDialog";
+import { ProfilePhotoDialog } from "../onboarding/ProfilePhotoDialog";
+import type { PersonRecipe } from "faang-ui";
+import { isBotAvatar, type BotAvatar as BotAvatarName } from "../agents/avatars";
 
 /** The invite that makes a person's account, with the cargo and how long it works. */
 export function InviteUserDialog({
@@ -76,7 +83,7 @@ export function InviteUserDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Novo usuário"
-      description="O convite cria a conta da pessoa já com o cargo escolhido."
+      description="O convite cria a conta do membro já com o cargo escolhido."
       closeLabel="Fechar"
       width={520}
     >
@@ -99,8 +106,8 @@ export function InviteUserDialog({
         </Field>
         <p className="ws-invite-hint">
           {role === "admin"
-            ? "Admin vê tudo: pessoas, canais e configurações."
-            : "Membro fica nas conversas e nos canais liberados para a pessoa."}
+            ? "Admin vê tudo: membros, canais e configurações."
+            : "Membro fica nas conversas e nos canais liberados para o membro."}
         </p>
         <Field label="O link vale por">
           <Select
@@ -133,7 +140,7 @@ export function InviteUserDialog({
         ) : null}
         {error ? <p className="ws-error">{error}</p> : null}
       </DialogBody>
-      <DialogFooter note={link ? "Um convite por pessoa." : undefined}>
+      <DialogFooter note={link ? "Um convite por membro." : undefined}>
         <Button variant="default" onClick={() => onOpenChange(false)}>
           Fechar
         </Button>
@@ -150,56 +157,103 @@ export function InviteUserDialog({
 /** A person's cargo and the channels they may see. Changes apply at once. */
 export function EditPersonDialog({
   user,
-  channels,
+  avatar,
+  tagIds,
   currentUserId,
   onClose,
   onChanged,
 }: {
   user: User | null;
-  channels: Room[];
+  avatar?: Record<string, unknown>;
+  tagIds?: string[];
   currentUserId: number | null;
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const [role, setRole] = useState<"admin" | "member">("member");
+  const [displayName, setDisplayName] = useState("");
+  const [profileKind, setProfileKind] = useState<"initials" | "person" | "photo">("initials");
+  const [profileRecipe, setProfileRecipe] = useState<PersonRecipe | null>(null);
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!user) return;
-    setRole(user.role === "admin" ? "admin" : "member");
+    setDisplayName(user.displayName || user.username);
+    const info = (avatar ?? {}) as { kind?: string; recipe?: PersonRecipe; url?: string };
+    if (info.kind === "photo" && info.url) {
+      setProfileKind("photo");
+      setProfilePhoto(info.url);
+      setProfileRecipe(null);
+    } else if (info.kind === "person" && info.recipe) {
+      setProfileKind("person");
+      setProfileRecipe(info.recipe);
+      setProfilePhoto(null);
+    } else {
+      setProfileKind("initials");
+      setProfileRecipe(null);
+      setProfilePhoto(null);
+    }
+    setSelectedTags(tagIds ?? []);
     setError("");
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, tagIds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void tagsApi
+      .list()
+      .then((result) => {
+        if (!cancelled) setTags(result.tags);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!user) return null;
   const self = currentUserId === user.id;
+  const initial = (displayName || user.username).trim().charAt(0).toUpperCase() || "?";
 
-  async function setRoleValue(value: "admin" | "member") {
-    if (!user || value === role) return;
-    setBusy("role");
-    setError("");
-    try {
-      await api.setRole(user.id, value);
-      setRole(value);
-      onChanged();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível mudar o cargo.");
-    } finally {
-      setBusy("");
-    }
+  function toggleTag(tagId: string, checked: boolean) {
+    setSelectedTags((current) =>
+      checked ? [...new Set([...current, tagId])] : current.filter((id) => id !== tagId),
+    );
   }
 
-  async function setChannel(room: Room, allowed: boolean) {
+  async function saveProfile() {
     if (!user) return;
-    setBusy(`channel:${room.id}`);
+    const name = displayName.trim();
+    if (name.length < 2) {
+      setError("O nome precisa ter pelo menos 2 caracteres.");
+      return;
+    }
+    setSavingProfile(true);
     setError("");
     try {
-      await channelsApi.setAccess(room.id, user.id, allowed);
+      const avatarPayload =
+        profileKind === "photo" && profilePhoto
+          ? { kind: "photo", url: profilePhoto }
+          : profileKind === "person" && profileRecipe
+            ? { kind: "person", recipe: profileRecipe }
+            : {};
+      await api.updateTeamMember(user.id, {
+        displayName: name,
+        avatar: avatarPayload,
+        tagIds: selectedTags,
+      });
       onChanged();
+      onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível mudar o canal.");
+      setError(cause instanceof Error ? cause.message : "Não foi possível salvar o membro.");
     } finally {
-      setBusy("");
+      setSavingProfile(false);
     }
   }
 
@@ -219,9 +273,6 @@ export function EditPersonDialog({
     }
   }
 
-  const allowed = (room: Room) =>
-    role === "admin" || room.members.some((member) => member.kind === "human" && member.userId === user.id);
-
   return (
     <Dialog
       open
@@ -229,48 +280,91 @@ export function EditPersonDialog({
         if (!open) onClose();
       }}
       title={user.displayName || user.username}
-      description={`@${user.username}${user.activity ? ` · ${user.activity}` : ""}`}
+      description={user.activity || "Membro do workspace"}
       closeLabel="Fechar"
       width={520}
     >
       <DialogBody className="ws-form">
-        <Field label="Cargo">
-          <Segmented
-            block
-            label="Cargo"
-            value={role}
-            disabled={Boolean(busy) || self}
-            onValueChange={(value) => void setRoleValue(value)}
-            options={[
-              { value: "member", label: "Membro" },
-              { value: "admin", label: "Admin" },
-            ]}
-          />
+        <Field label="Nome">
+          <Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} autoFocus />
         </Field>
-        <p className="ws-invite-hint">
-          {role === "admin"
-            ? "Admin vê tudo: pessoas, canais e configurações."
-            : "Membro fica nas conversas e nos canais liberados para a pessoa."}
-        </p>
-        <Field label="Canais que pode ver">
+        <div className="jeff-profile-choice">
+          <span className="jeff-profile-choice__preview">
+            {profileKind === "photo" && profilePhoto ? (
+              <img src={profilePhoto} alt="" draggable={false} />
+            ) : profileKind === "person" && profileRecipe ? (
+              <span className="jeff-profile-portrait">
+                <PersonFace recipe={profileRecipe} crop="full" />
+              </span>
+            ) : (
+              <span className="jeff-profile-choice__initials">{initial}</span>
+            )}
+          </span>
+          <div className="jeff-profile-choice__copy">
+            <strong>Foto do perfil</strong>
+            <p>Crie um avatar ou envie uma foto. Você pode trocar depois.</p>
+            <div className="jeff-profile-choice__actions">
+              <Button variant="default" size="sm" icon="smile" onClick={() => setAvatarOpen(true)}>
+                Criar avatar
+              </Button>
+              <Button variant="default" size="sm" icon="image" onClick={() => setPhotoOpen(true)}>
+                Enviar foto
+              </Button>
+              {profileKind !== "initials" ? (
+                <Button variant="default" size="sm" onClick={() => setProfileKind("initials")}>
+                  Usar iniciais
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <Field label="Tags">
           <div className="ws-member-picker">
-            {channels.map((room) => (
-              <label className="ws-picker-row" key={room.id}>
+            {tags.map((tag) => (
+              <label className="ws-picker-row" key={tag.id}>
                 <Checkbox
-                  checked={allowed(room)}
-                  disabled={role === "admin" || busy === `channel:${room.id}`}
-                  onCheckedChange={(value) => void setChannel(room, value === true)}
+                  checked={selectedTags.includes(tag.id)}
+                  onCheckedChange={(value) => toggleTag(tag.id, value === true)}
                 />
-                <Icon name="channel" size={16} />
+                <TagGlyph tag={tag} size={16} />
                 <span className="ws-picker-copy">
-                  <strong>{room.name}</strong>
+                  <strong>{tag.name}</strong>
+                  <small>{tag.allChannels ? "Todos os canais" : `${tag.channelIds.length} canais`}</small>
                 </span>
               </label>
             ))}
-            {channels.length === 0 ? <p className="ws-muted">Nenhum canal ainda.</p> : null}
+            {tags.length === 0 ? <p className="ws-muted">Nenhuma tag criada ainda.</p> : null}
           </div>
         </Field>
+        <p className="ws-invite-hint">
+          Os canais que o membro vê vêm das tags. Edite os canais de cada tag na seção Tags de Equipes.
+        </p>
         {error ? <p className="ws-error">{error}</p> : null}
+        <ProfileAvatarDialog
+          open={avatarOpen}
+          current={profileRecipe}
+          onClose={() => setAvatarOpen(false)}
+          onPhoto={() => {
+            setAvatarOpen(false);
+            setPhotoOpen(true);
+          }}
+          onSave={(recipe) => {
+            setProfileKind("person");
+            setProfileRecipe(recipe);
+            setAvatarOpen(false);
+          }}
+        />
+        <ProfilePhotoDialog
+          open={photoOpen}
+          photo={profilePhoto}
+          initial={initial}
+          onClose={() => setPhotoOpen(false)}
+          onSave={(photo) => {
+            setProfileKind("photo");
+            setProfilePhoto(photo);
+            setPhotoOpen(false);
+          }}
+        />
       </DialogBody>
       <DialogFooter
         note={
@@ -286,6 +380,9 @@ export function EditPersonDialog({
         <Button variant="default" onClick={onClose}>
           Fechar
         </Button>
+        <Button variant="primary" loading={savingProfile} onClick={() => void saveProfile()}>
+          Salvar
+        </Button>
       </DialogFooter>
     </Dialog>
   );
@@ -298,6 +395,7 @@ export function EditAgentDialog({
   models,
   onConnect,
   onClose,
+  onRemove,
   onSaved,
 }: {
   agent: Principal | null;
@@ -305,10 +403,12 @@ export function EditAgentDialog({
   models: AIModel[];
   onConnect: () => void;
   onClose: () => void;
+  onRemove?: () => void;
   onSaved: (bot: Principal) => void;
 }) {
   const [name, setName] = useState("");
-  const [handle, setHandle] = useState("");
+  const [avatar, setAvatar] = useState<BotAvatarName>("jeff-logo");
+  const [color, setColor] = useState("#5AA8FF");
   const [title, setTitle] = useState("");
   const [persona, setPersona] = useState("");
   const [engine, setEngine] = useState("opencode");
@@ -321,7 +421,9 @@ export function EditAgentDialog({
   useEffect(() => {
     if (!agent) return;
     setName(agent.name);
-    setHandle(agent.handle);
+    const look = (agent.avatar ?? {}) as { kind?: string; avatar?: string; color?: string };
+    setAvatar(look.kind === "agent" && isBotAvatar(look.avatar) ? look.avatar : "jeff-logo");
+    setColor(look.kind === "agent" && look.color ? look.color : "#5AA8FF");
     setTitle(agent.bot?.title ?? "");
     setPersona(agent.bot?.persona ?? "");
     setEngine(agent.bot?.engine || "opencode");
@@ -355,12 +457,13 @@ export function EditAgentDialog({
     try {
       const updated = await roomsApi.updateBot(agent.id, {
         name: name.trim(),
-        handle: handle.trim(),
         title: title.trim(),
         persona: persona.trim(),
         engine,
         model: model.trim(),
         effort,
+        avatar,
+        color,
       });
       for (const room of channels) {
         const was = room.members.some((member) => member.id === agent.id);
@@ -391,14 +494,19 @@ export function EditAgentDialog({
       width={560}
     >
       <DialogBody className="ws-form">
-        <div className="ws-form-grid">
-          <Field label="Nome">
-            <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
-          </Field>
-          <Field label="Handle">
-            <Input value={handle} onChange={(event) => setHandle(event.target.value)} />
-          </Field>
-        </div>
+        <Field label="Nome">
+          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+        </Field>
+        <section className="ws-agent-sec">
+          <span className="ws-agent-label">Aparência</span>
+          <AgentAppearancePicker
+            avatar={avatar}
+            color={color}
+            name={name || "Jeff"}
+            onAvatarChange={setAvatar}
+            onColorChange={setColor}
+          />
+        </section>
         <Field label="O que ele faz">
           <Input value={title} onChange={(event) => setTitle(event.target.value)} />
         </Field>
@@ -474,7 +582,15 @@ export function EditAgentDialog({
         </Field>
         {error ? <p className="ws-error">{error}</p> : null}
       </DialogBody>
-      <DialogFooter>
+      <DialogFooter
+        note={
+          onRemove ? (
+            <Button variant="ghost" size="sm" icon="trash" onClick={onRemove}>
+              Remover agente
+            </Button>
+          ) : undefined
+        }
+      >
         <Button variant="default" onClick={onClose}>
           Cancelar
         </Button>
