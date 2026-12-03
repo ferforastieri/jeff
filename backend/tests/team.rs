@@ -313,7 +313,9 @@ async fn members_and_channel_visibility() {
         .unwrap();
     assert_eq!(principals["me"]["avatar"]["kind"], "person");
     assert_eq!(principals["me"]["avatar"]["recipe"]["skin"], "s2");
-    assert!(principals["bots"].as_array().is_some_and(|bots| bots.is_empty()));
+    assert!(principals["bots"]
+        .as_array()
+        .is_some_and(|bots| bots.is_empty()));
 
     let again = admin
         .post(format!("{base}/api/onboarding"))
