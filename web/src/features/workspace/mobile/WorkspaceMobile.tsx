@@ -159,6 +159,9 @@ export default function WorkspaceMobile(props: Props) {
   const [activeTool, setChannelToolId] = useState<MobileChannelTool | null>(null);
   const [channelToolProjectId, setChannelToolProjectId] = useState<string | null>(null);
   const [channelToolRepoPath, setChannelToolRepoPath] = useState<string | null>(null);
+  const [branchProjectId, setBranchProjectId] = useState<string | null>(null);
+  const [gitBranch, setGitBranch] = useState<{ current: string; branches: string[] } | null>(null);
+  const [branchBusy, setBranchBusy] = useState(false);
   const [channelToolTarget, setChannelToolTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [channelToolBusy, setChannelToolBusy] = useState(false);
@@ -223,6 +226,61 @@ export default function WorkspaceMobile(props: Props) {
   }, layoutEpoch);
 
   useAgentActivityBridge(openProjectIds);
+
+  // The header mirrors the desktop channel: the repo project is resolved as
+  // soon as the channel opens so the branch select can follow it.
+  useEffect(() => {
+    if (pane !== "chat" || !selectedRoom || selectedRoom.kind !== "room" || selectedRoom.repos.length === 0) {
+      setBranchProjectId(null);
+      return;
+    }
+    let cancelled = false;
+    const repo = channelToolRepoPath && selectedRoom.repos.includes(channelToolRepoPath)
+      ? channelToolRepoPath
+      : selectedRoom.repos[0];
+    const known = useApp.getState().projects.find((item) => item.root === repo);
+    if (known) {
+      setBranchProjectId(known.id);
+      return;
+    }
+    void channelsApi.repoProject(selectedRoom.id, repo)
+      .then((result) => {
+        if (cancelled) return;
+        const app = useApp.getState();
+        if (!app.projects.some((item) => item.id === result.project.id)) {
+          app.setProjects([...app.projects, result.project]);
+        }
+        setBranchProjectId(result.project.id);
+      })
+      .catch(() => {
+        if (!cancelled) setBranchProjectId(null);
+      });
+    return () => { cancelled = true; };
+  }, [pane, selectedRoom?.id, channelToolRepoPath]);
+
+  useEffect(() => {
+    if (!branchProjectId) {
+      setGitBranch(null);
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      void api.gitBranches(branchProjectId)
+        .then((result) => {
+          if (!cancelled) setGitBranch(result);
+        })
+        .catch(() => undefined);
+    };
+    void load();
+    const timer = window.setInterval(load, 3000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [branchProjectId]);
 
   useMobileBack(() => {
     if (drawerOpen) {
@@ -332,6 +390,25 @@ export default function WorkspaceMobile(props: Props) {
     setChannelToolRepoPath(repo);
     setChannelToolProjectId(project.id);
     return project.id;
+  }
+
+  async function switchChannelBranch(branch: string) {
+    if (!branchProjectId || branchBusy || !branch || branch === gitBranch?.current) return;
+    setBranchBusy(true);
+    try {
+      const result = await api.gitBranch(branchProjectId, branch, false);
+      setGitBranch((current) => ({
+        current: result.current,
+        branches: Array.from(new Set([...(current?.branches ?? []), result.current])).sort(),
+      }));
+    } catch (cause) {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível mudar de branch.",
+      );
+    } finally {
+      setBranchBusy(false);
+    }
   }
 
   async function openChannelTool(
@@ -537,61 +614,93 @@ export default function WorkspaceMobile(props: Props) {
         (tool) => tool.id !== "terminal" && (hasRepo && (!tool.feature || featureEnabled(workspaceFeatures, tool.feature))),
       ),
     ];
+    const showChannelMeta = selectedRoom.repos.length > 1 || Boolean(gitBranch && branchProjectId);
     return (
       <>
-        <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
-        <button
-          type="button"
-          className={`m-view-tab${activeThreadId === null ? " is-active" : ""}`}
-          aria-pressed={activeThreadId === null}
-          onClick={() => resetToChannel()}
-        >
-          <Icon name="message" size={16} />
-          <span>Canal</span>
-        </button>
-        {tools.length > 0 ? <span className="m-view-tabs__sep" aria-hidden="true" /> : null}
-        {tools.map((tool) => (
-          <button
-            key={tool.id}
-            type="button"
-            className={`m-view-tab m-view-tab--aux${activeTool === tool.id ? " is-active" : ""}`}
-            aria-label={tool.label}
-            aria-pressed={activeTool === tool.id}
-            title={tool.disabled && !hasRepo ? "Escolha um repositório para usar esta ferramenta" : tool.label}
-            disabled={channelToolBusy || tool.disabled}
-            onClick={() => void openChannelTool(tool.id)}
-          >
-            <Icon name={tool.icon} size={18} />
-          </button>
-        ))}
-        {selectedRoom.repos.length > 1 ? (
-          <Menu
-            align="end"
-            label="Repositório do canal"
-            trigger={
-              <button type="button" className="m-view-tab m-view-tab--repo" disabled={channelToolBusy}>
-                <Icon name="repo" size={16} />
-                <span>{repo.split("/").pop()}</span>
-              </button>
-            }
-          >
-            <MenuRadioGroup
-              label="Repositório"
-              value={repo}
-              onValueChange={(path) => {
-                if (path === repo) return;
-                setChannelToolRepoPath(path);
-                setChannelToolProjectId(null);
-                if (activeThreadId !== null) void openThread(selectedRoom, path);
-              }}
-              options={selectedRoom.repos.map((path) => ({
-                value: path,
-                label: path.split("/").pop() || path,
-              }))}
-            />
-          </Menu>
+        {showChannelMeta ? (
+          <div className="m-channelmeta" aria-label="Repositório e branch do canal">
+            {selectedRoom.repos.length > 1 ? (
+              <Menu
+                align="end"
+                label="Repositório do canal"
+                trigger={
+                  <button type="button" className="m-view-tab m-view-tab--repo" disabled={channelToolBusy}>
+                    <Icon name="repo" size={16} />
+                    <span>{repo.split("/").pop()}</span>
+                  </button>
+                }
+              >
+                <MenuRadioGroup
+                  label="Repositório"
+                  value={repo}
+                  onValueChange={(path) => {
+                    if (path === repo) return;
+                    setChannelToolRepoPath(path);
+                    setChannelToolProjectId(null);
+                    if (activeThreadId !== null) void openThread(selectedRoom, path);
+                  }}
+                  options={selectedRoom.repos.map((path) => ({
+                    value: path,
+                    label: path.split("/").pop() || path,
+                  }))}
+                />
+              </Menu>
+            ) : null}
+            {gitBranch && branchProjectId ? (
+              <Menu
+                align="end"
+                label="Branch do canal"
+                trigger={
+                  <button
+                    type="button"
+                    className="m-view-tab m-view-tab--repo m-view-tab--branch"
+                    disabled={branchBusy}
+                    title={gitBranch.current || "sem branch"}
+                  >
+                    <Icon name="gitPull" size={16} />
+                    <span>{gitBranch.current || "sem branch"}</span>
+                  </button>
+                }
+              >
+                <MenuRadioGroup
+                  label="Branch"
+                  value={gitBranch.current}
+                  onValueChange={(name) => void switchChannelBranch(name)}
+                  options={Array.from(new Set([gitBranch.current, ...gitBranch.branches].filter(Boolean))).map((name) => ({
+                    value: name,
+                    label: name,
+                  }))}
+                />
+              </Menu>
+            ) : null}
+          </div>
         ) : null}
-      </div>
+        <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
+          <button
+            type="button"
+            className={`m-view-tab m-view-tab--aux${activeThreadId === null ? " is-active" : ""}`}
+            aria-label="Canal"
+            aria-pressed={activeThreadId === null}
+            title="Canal"
+            onClick={() => resetToChannel()}
+          >
+            <Icon name="message" size={18} />
+          </button>
+          {tools.map((tool) => (
+            <button
+              key={tool.id}
+              type="button"
+              className={`m-view-tab m-view-tab--aux${activeTool === tool.id ? " is-active" : ""}`}
+              aria-label={tool.label}
+              aria-pressed={activeTool === tool.id}
+              title={tool.disabled && !hasRepo ? "Escolha um repositório para usar esta ferramenta" : tool.label}
+              disabled={channelToolBusy || tool.disabled}
+              onClick={() => void openChannelTool(tool.id)}
+            >
+              <Icon name={tool.icon} size={18} />
+            </button>
+          ))}
+        </div>
       </>
     );
   }

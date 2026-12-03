@@ -13,7 +13,7 @@ import {
   MessageText,
   SearchField,
 } from "faang-ui";
-import { Info, Search, SlidersHorizontal, Users } from "@jeff/icons";
+import { Info, Search, SlidersHorizontal } from "@jeff/icons";
 import { ChannelGlyph } from "../WorkspaceGlyph";
 import type { User } from "../../../shared/api";
 import type { Principal, Room, RoomMessage } from "../../rooms/api";
@@ -124,9 +124,6 @@ export default function ChatScreen({
                 hideWhenEmpty
                 onOpenNotification={onOpenNotification}
               />
-            ) : null}
-            {room.kind === "room" ? (
-              <MobileIconButton icon={Users} label="Escolher os Jeffs do canal" onClick={onOpenChannelAgents} />
             ) : null}
             <MobileIconButton icon={Search} label="Buscar nesta conversa" active={searchOpen} onClick={() => setSearchOpen((value) => !value)} />
             <MobileIconButton icon={Info} label="Detalhes da conversa" onClick={() => setDetailsOpen(true)} />

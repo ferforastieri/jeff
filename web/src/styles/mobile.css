@@ -3373,6 +3373,19 @@ body.keyboard-open .m-app {
   padding-bottom: var(--safe-bottom);
 }
 
+.m-channelmeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 3px 8px 0;
+  scrollbar-width: none;
+}
+
+.m-channelmeta::-webkit-scrollbar {
+  display: none;
+}
+
 .m-view-tabs {
   display: flex;
   align-items: center;
