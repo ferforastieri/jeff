@@ -15,12 +15,9 @@ export const DEFAULT_JEFF: JeffPreset = {
   language: "auto",
 };
 
-/** The project's Jeff, created with the defaults when the project has none. */
-export function ensureJeff(projectId: string): ChatJeff | null {
-  const project = useChats.getState().ensure(projectId);
-  const existing = project.jeffs[0];
-  if (existing) return existing;
-  return useChats.getState().createJeff(projectId, DEFAULT_JEFF);
+/** The project's current Jeff, if the workspace already has one. */
+export function currentJeff(projectId: string): ChatJeff | null {
+  return useChats.getState().ensure(projectId).jeffs[0] ?? null;
 }
 
 function fixedJeffPatch(jeff: ChatJeff): Partial<ChatJeff> {
@@ -49,7 +46,7 @@ export function ensureSingleJeff(projectId: string): { jeff: ChatJeff | null; re
   if (!project.hydrated) return { jeff: project.jeffs[0] ?? null, removedIds: [] };
 
   const keep = project.jeffs.find((jeff) => jeff.avatar === DEFAULT_JEFF.avatar) ?? project.jeffs[0] ?? null;
-  if (!keep) return { jeff: ensureJeff(projectId), removedIds: [] };
+  if (!keep) return { jeff: null, removedIds: [] };
 
   const removedIds = project.jeffs.filter((jeff) => jeff.id !== keep.id).map((jeff) => jeff.id);
   for (const id of removedIds) useChats.getState().removeJeff(projectId, id);

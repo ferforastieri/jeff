@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use super::{AppState, AuthContext};
 use crate::errors::{bad_request, AppError, AppResult};
-use crate::features::rooms::models::{CreateBotInput, CreateRoomInput};
+use crate::features::rooms::models::CreateRoomInput;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,7 +18,6 @@ pub(super) struct OnboardingInput {
     objective: String,
     #[serde(default)]
     tools: String,
-    agent_name: String,
     #[serde(default)]
     team_name: String,
     #[serde(default)]
@@ -165,9 +164,9 @@ pub(super) async fn update_workspace_profile(
     Ok(Json(json!({ "teamName": name, "workspaceLogo": logo })))
 }
 
-/// Creates the fixed config agent, its direct conversation and the default
-/// room. Everything is reused if a previous attempt stopped halfway, so the
-/// wizard can be retried safely.
+/// Creates the default room. Everything is reused if a previous attempt
+/// stopped halfway, so the wizard can be retried safely. No agent is created:
+/// the workspace starts with only its human member.
 pub(super) async fn onboarding_complete(
     State(state): State<Arc<AppState>>,
     Extension(auth): Extension<AuthContext>,
@@ -187,12 +186,6 @@ pub(super) async fn onboarding_complete(
     if timezone.parse::<chrono_tz::Tz>().is_err() {
         return Err(bad_request("Fuso horário inválido."));
     }
-    let agent_name = input.agent_name.trim();
-    if agent_name.is_empty() || agent_name.chars().count() > 60 {
-        return Err(bad_request(
-            "O agente precisa de um nome de até 60 caracteres.",
-        ));
-    }
     let project = state.store.workspace_project().await?;
     let me = state.store.ensure_human_principal(auth.user.id).await?;
     if input
@@ -206,76 +199,8 @@ pub(super) async fn onboarding_complete(
             .set_principal_avatar(&me.id, &input.avatar)
             .await?;
     }
-    let handle = crate::features::rooms::models::normalize_handle(agent_name);
-
-    let persona = format!(
-        "Você é {agent_name}, o agente de configuração deste Jeff. \
-Você trabalha com {} e quer {}. Ferramentas que já usa: {}. \
-Ajude a configurar o workspace: criar projetos, escolher modelos, instalar skills, criar bots, \
-salas e rotinas. Explique o próximo passo em vez de despejar um manual. \
-Quando faltar uma decisão que muda o caminho, pergunte.",
-        if input.activity.trim().is_empty() {
-            "trabalho geral"
-        } else {
-            input.activity.trim()
-        },
-        if input.objective.trim().is_empty() {
-            "organizar o dia a dia"
-        } else {
-            input.objective.trim()
-        },
-        if input.tools.trim().is_empty() {
-            "nada informado"
-        } else {
-            input.tools.trim()
-        },
-    );
-    let config_bot = match state
-        .store
-        .list_bots()
-        .await?
-        .into_iter()
-        .find(|bot| bot.handle == handle)
-    {
-        Some(bot) => bot,
-        None => {
-            state
-                .store
-                .create_bot(CreateBotInput {
-                    name: agent_name.to_string(),
-                    handle: handle.clone(),
-                    persona,
-                    engine: "claude".into(),
-                    model: String::new(),
-                    effort: String::new(),
-                    proxy: String::new(),
-                    avatar: String::new(),
-                    color: String::new(),
-
-                    tag_ids: None,
-                })
-                .await?
-        }
-    };
 
     let rooms = state.store.list_rooms(&project.id).await?;
-    let dm = match rooms.iter().find(|room| {
-        room.kind == "dm"
-            && room.members.iter().any(|member| member.id == config_bot.id)
-            && room.members.iter().any(|member| member.id == me.id)
-    }) {
-        Some(room) => room.clone(),
-        None => {
-            state
-                .store
-                .create_dm_room(
-                    &project.id,
-                    agent_name,
-                    &[me.id.clone(), config_bot.id.clone()],
-                )
-                .await?
-        }
-    };
     let general = match rooms
         .iter()
         .find(|room| room.kind == "room" && room.name == "Geral")
@@ -292,7 +217,7 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
                         title: String::new(),
                         instructions: String::new(),
                         lead_id: None,
-                        member_ids: vec![config_bot.id.clone()],
+                        member_ids: Vec::new(),
                         category_id: None,
                         visibility: "public".into(),
                         icon: String::new(),
@@ -302,10 +227,6 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
                 .await?
         }
     };
-    state
-        .store
-        .add_room_member(&general.id, &config_bot.id)
-        .await?;
 
     for (key, value) in [
         ("onboarding.done", "1".to_string()),
@@ -314,7 +235,6 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
         ("onboarding.tools", input.tools.trim().to_string()),
         ("onboarding.team", input.team_name.trim().to_string()),
         ("onboarding.timezone", timezone.to_string()),
-        ("onboarding.agent", config_bot.id.clone()),
         ("onboarding.project", project.id.clone()),
     ] {
         state.store.set_setting(key, &value).await?;
@@ -327,7 +247,7 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
     }
     let workspace_state = json!({
         "projectId": project.id,
-        "roomId": dm.id,
+        "roomId": general.id,
         "view": "chat",
     });
     state
@@ -350,8 +270,6 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
     Ok(Json(json!({
         "ok": true,
         "projectId": project.id,
-        "agentId": config_bot.id,
-        "dmRoomId": dm.id,
         "roomId": general.id,
         "invite": invite,
     })))

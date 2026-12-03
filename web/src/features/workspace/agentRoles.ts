@@ -1,4 +1,5 @@
 import type { IconName } from "faang-ui";
+import type { BotAvatar } from "../agents/avatars";
 
 export interface AgentRole {
   id: string;
@@ -7,6 +8,8 @@ export interface AgentRole {
   icon: IconName;
   /** The face's colour on the cargo list and on the card. */
   color: string;
+  /** A fixed face for the predefinitions, instead of one derived from the name. */
+  avatar?: BotAvatar;
   persona: string;
 }
 
@@ -34,6 +37,31 @@ const role = (
 
 /** The agent cargos of the reference's new-agent step, grouped as its role picker. */
 export const AGENT_ROLE_GROUPS: AgentRoleGroup[] = [
+  {
+    id: "app",
+    label: "Aplicação",
+    icon: "agent",
+    roles: [
+      {
+        id: "jeff-app",
+        label: "Jeff",
+        description: "Ajudante e especialista no Jeff: configura e opera o workspace inteiro.",
+        icon: "agent",
+        color: "#0063D1",
+        avatar: "jeff-logo",
+        persona:
+          "Você é Jeff, o ajudante e especialista na aplicação Jeff. " +
+          "Conhece o workspace inteiro: canais, categorias, agentes, membros, tags, permissões, " +
+          "tarefas, calendário, arquivos por canal, repositórios, rotinas, skills, conectores e MCP, " +
+          "harness, modelos, memórias e ferramentas. " +
+          "Ajuda o membro a entender e operar o app: explica onde cada coisa fica, monta canais e " +
+          "agentes, organiza tarefas e rotinas, conecta apps e prepara o próximo passo. " +
+          "Trabalhe com autonomia e contexto, confirme antes de ações destrutivas ou irreversíveis " +
+          "e nunca mude nada sem o membro pedir. Quando faltar uma decisão, faça uma pergunta curta " +
+          "antes de seguir.",
+      },
+    ],
+  },
   {
     id: "tech",
     label: "Tecnologia",

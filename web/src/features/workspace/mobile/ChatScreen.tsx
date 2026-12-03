@@ -8,8 +8,6 @@ import {
   GroupHeading,
   Menu,
   MenuCheckboxItem,
-  Message,
-  MessageText,
   SearchField,
 } from "faang-ui";
 import { Info, Search, SlidersHorizontal } from "@jeff/icons";
@@ -24,7 +22,6 @@ import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScr
 import NotificationBell from "../../notifications/components/NotificationBell";
 import type { AppNotification } from "../../../app/store";
 import type { MobileTeamMember } from "./team";
-import { formatTime } from "../../../shared/time";
 import { basename } from "../../../shared/lib";
 
 
@@ -186,20 +183,6 @@ export default function ChatScreen({
 
       <div className="m-chatscroll" ref={scroller}>
         <div className="m-chatlist">
-          {messages.length === 0 && agent ? (
-            <Message
-              className="ws-arrival-message m-arrival"
-              avatar={renderFace(agent, 28)}
-              author={agent.name}
-              time={formatTime(Date.now())}
-              agent
-            >
-              <MessageText>
-                Oi, eu sou {agent.name}. Monto o time com você. Crio os agentes, conecto os apps e
-                convido os membros. Nada muda sem você pedir, e eu faço só o que você pode fazer.
-              </MessageText>
-            </Message>
-          ) : null}
           <DiscordMessages
             messages={visible}
             people={people.size ? [...people.values()] : []}

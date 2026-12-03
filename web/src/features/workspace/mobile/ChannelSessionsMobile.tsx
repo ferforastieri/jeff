@@ -4,7 +4,7 @@ import { Icon } from "faang-ui";
 import type { Project } from "../../../shared/api";
 import { useApp } from "../../../app/store";
 import { latestChatForJeff, useChats } from "../../conversations/store";
-import { ensureJeff } from "../../agents/default-jeff";
+import { currentJeff } from "../../agents/default-jeff";
 import SessionsScreen from "../../../app/layouts/mobile/screens/SessionsScreen";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
@@ -73,8 +73,11 @@ export default function ChannelSessionsMobile({
   }
 
   function newTask() {
-    const jeff = ensureJeff(project.id);
-    if (!jeff) return;
+    const jeff = currentJeff(project.id);
+    if (!jeff) {
+      useApp.getState().notify("info", "Crie um agente antes de abrir uma tarefa.");
+      return;
+    }
     const created = useChats.getState().createConversation(project.id, [jeff.id]);
     if (created) openChat(created.id);
   }

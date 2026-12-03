@@ -8,15 +8,12 @@ beforeEach(() => {
 });
 
 describe("ensureSingleJeff", () => {
-  it("creates the fixed logo Jeff when the project has none", () => {
+  it("does not create a Jeff when the project has none", () => {
     const { jeff, removedIds } = ensureSingleJeff("p");
 
     expect(removedIds).toEqual([]);
-    expect(jeff).not.toBeNull();
-    expect(jeff?.name).toBe("Jeff");
-    expect(jeff?.handle).toBe("jeff");
-    expect(jeff?.avatar).toBe("jeff-logo");
-    expect(useChats.getState().byProject.p.jeffs).toHaveLength(1);
+    expect(jeff).toBeNull();
+    expect(useChats.getState().byProject.p.jeffs).toHaveLength(0);
   });
 
   it("keeps one Jeff, drops the extras and resets it to the fixed identity", () => {

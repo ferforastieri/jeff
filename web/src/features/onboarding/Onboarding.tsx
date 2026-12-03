@@ -207,7 +207,6 @@ export default function Onboarding({ status, onDone }: Props) {
         activity,
         objective,
         tools: status.tools,
-        agentName: "Jeff",
         teamName: workspaceName.trim(),
         timezone: timeZone,
         avatar: avatarPayload,

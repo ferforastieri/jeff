@@ -155,7 +155,7 @@ export function WizardShell({
                 </span>
                 <span className="ws-workspace-title">
                   <strong>{workspaceName?.trim() || "Seu workspace"}</strong>
-                  <small>Seu servidor · 1 membro · 1 agente</small>
+                  <small>Seu servidor · 1 membro</small>
                 </span>
                 <Icon name="chevronDown" size={16} />
               </header>
@@ -243,16 +243,7 @@ export function WizardShell({
                     />
                   }
                 />
-                <ListRow
-                  className="is-active ws-agent-row"
-                  lead={
-                    <span className="ws-face ws-face--agent" style={{ width: 32, height: 32 }}>
-                      <img src={jeffSrc("jeff-01-blue")} alt="" draggable={false} />
-                    </span>
-                  }
-                  title="Jeff"
-                  meta="seu braço direito"
-                />
+                <p className="ws-dm-note">Nenhum agente ainda.</p>
 
                 <GroupHeading
                   title={

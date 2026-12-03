@@ -17,8 +17,6 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuSeparator,
-  Message,
-  MessageText,
   SearchField,
   Select,
   type IconName,
@@ -39,7 +37,6 @@ import {
   type Room,
   type RoomMessage,
 } from "../rooms/api";
-import { formatTime } from "../../shared/time";
 import { basename, quoteIdentifier, sanitizeBranchName } from "../../shared/lib";
 import { WORKSPACE_FACE, faceOf, personName } from "./face";
 import { modelSelectOptions, useAI } from "../providers/store";
@@ -1344,7 +1341,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
 
   function applyAgentRole(role: AgentRole) {
     setAgentRoleId(role.id);
-    setAgentAvatar(avatarFor(role.label, role.color));
+    setAgentAvatar(role.avatar ?? avatarFor(role.label, role.color));
     setAgentColor(role.color);
     setAgentName(role.label);
     setAgentPersona(role.persona);
@@ -2751,21 +2748,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
             <>
             <div className="ws-messages">
               <div className="ws-message-list">
-                {messages.length === 0 && agent ? (
-                  <Message
-                    className="ws-arrival-message"
-                    avatar={faceOf(agent, 28)}
-                    author={agent.name}
-                    time={formatTime(Date.now())}
-                    agent
-                  >
-                    <MessageText>
-                      Oi, eu sou {agent.name}. Monto o time com você. Crio os agentes, conecto os
-                      apps e convido os membros. Nada muda sem você pedir, e eu faço só o que você
-                      pode fazer.
-                    </MessageText>
-                  </Message>
-                ) : null}
                 <DiscordMessages
                   messages={visibleMessages.filter((message) => message.text.trim())}
                   people={[...people.values()]}
@@ -3327,7 +3309,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                     className={agentRoleId === role.id ? "is-active" : undefined}
                     lead={
                       <BotAvatar
-                        bot={{ name: role.label, color: role.color, avatar: avatarFor(role.label, role.color) }}
+                        bot={{ name: role.label, color: role.color, avatar: role.avatar ?? avatarFor(role.label, role.color) }}
                         size={32}
                         look={false}
                       />

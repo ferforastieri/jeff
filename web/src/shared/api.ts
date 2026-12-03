@@ -636,7 +636,6 @@ export const api = {
     activity: string;
     objective: string;
     tools: string;
-    agentName: string;
     teamName?: string;
     timezone: string;
     avatar?: Record<string, unknown>;
@@ -644,8 +643,6 @@ export const api = {
   }): Promise<{
     ok: boolean;
     projectId: string;
-    agentId: string;
-    dmRoomId: string;
     roomId: string;
     invite: Invite | null;
   }> {

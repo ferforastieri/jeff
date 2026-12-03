@@ -6,7 +6,7 @@ import { useChats } from "../../../../features/conversations/store";
 import { projectSessions } from "../../../../features/conversations/sessions";
 import { agentApi, type HarnessSession } from "../../../../features/agents/api";
 import { ensureChatSubjects } from "../../../../features/conversations/subjects";
-import { ensureJeff } from "../../../../features/agents/default-jeff";
+import { currentJeff } from "../../../../features/agents/default-jeff";
 import { useActiveSessionIds } from "../../../../features/agents/useActiveSessionIds";
 import { PixelSpinner } from "@jeff/ui";
 import { sessionMessages, sessionWhen } from "../../../../features/conversations/sessions";
@@ -79,8 +79,11 @@ export default function SessionsScreen({ project, onOpenChat, filter, onFilter }
     : sessions;
 
   function newTask() {
-    const jeff = ensureJeff(project.id);
-    if (!jeff) return;
+    const jeff = currentJeff(project.id);
+    if (!jeff) {
+      useApp.getState().notify("info", "Crie um agente antes de abrir uma tarefa.");
+      return;
+    }
     const created = createConversation(project.id, [jeff.id]);
     if (created) onOpenChat(created.id);
   }

@@ -10,7 +10,7 @@ import { Button } from "@jeff/ui/app";
 import { PixelSpinner } from "@jeff/ui";
 import SidebarHeader from "../../../app/components/SidebarHeader";
 import { useApp } from "../../../app/store";
-import { ensureJeff } from "../default-jeff";
+import { currentJeff } from "../default-jeff";
 import { useActiveSessionIds } from "../useActiveSessionIds";
 import SessionRow from "../../conversations/components/SessionRow";
 import { agentApi, type HarnessSession } from "../api";
@@ -118,8 +118,11 @@ export default function BotsSidebar({ project, headerControl, headerActions, onS
   }
 
   function newTask() {
-    const active = ensureJeff(project.id);
-    if (!active) return;
+    const active = currentJeff(project.id);
+    if (!active) {
+      useApp.getState().notify("info", "Crie um agente antes de abrir uma tarefa.");
+      return;
+    }
     const created = createConversation(project.id, [active.id]);
     if (created) openTask(created.id);
   }

@@ -256,7 +256,6 @@ async fn members_and_channel_visibility() {
         .post(format!("{base}/api/onboarding"))
         .header("X-Jeff-CSRF", &csrf)
         .json(&serde_json::json!({
-            "agentName": "Nico",
             "timezone": "Mars/Olympus"
         }))
         .send()
@@ -264,7 +263,7 @@ async fn members_and_channel_visibility() {
         .unwrap();
     assert_eq!(invalid.status(), 400);
 
-    // Onboarding creates the config agent, its direct conversation and Geral.
+    // Onboarding creates only Geral; the workspace starts without an agent.
     let done: Value = admin
         .post(format!("{base}/api/onboarding"))
         .header("X-Jeff-CSRF", &csrf)
@@ -272,7 +271,6 @@ async fn members_and_channel_visibility() {
             "activity": "dev",
             "objective": "organizar o trabalho",
             "tools": "VS Code, terminal",
-            "agentName": "Nico",
             "teamName": "Time do teste",
             "timezone": "Europe/Lisbon",
             "avatar": {"kind": "person", "recipe": {"skin": "s2"}},
@@ -285,8 +283,8 @@ async fn members_and_channel_visibility() {
         .await
         .unwrap();
     assert_eq!(done["ok"], true);
-    assert!(done["agentId"].as_str().is_some());
-    assert!(done["dmRoomId"].as_str().is_some());
+    assert!(done.get("agentId").is_none());
+    assert!(done.get("dmRoomId").is_none());
     assert!(done["invite"]["token"].as_str().is_some());
 
     // The workspace name and time zone are persisted and reported back.
@@ -302,7 +300,7 @@ async fn members_and_channel_visibility() {
     assert_eq!(after["timezone"], "Europe/Lisbon");
     assert_eq!(after["workspaceLogo"], "data:image/png;base64,abc");
     assert_eq!(after["workspaceState"]["projectId"], workspace_project);
-    assert_eq!(after["workspaceState"]["roomId"], done["dmRoomId"]);
+    assert_eq!(after["workspaceState"]["roomId"], done["roomId"]);
 
     // The profile avatar rides on the human principal.
     let principals: Value = admin
@@ -315,13 +313,12 @@ async fn members_and_channel_visibility() {
         .unwrap();
     assert_eq!(principals["me"]["avatar"]["kind"], "person");
     assert_eq!(principals["me"]["avatar"]["recipe"]["skin"], "s2");
+    assert!(principals["bots"].as_array().is_some_and(|bots| bots.is_empty()));
 
     let again = admin
         .post(format!("{base}/api/onboarding"))
         .header("X-Jeff-CSRF", &csrf)
-        .json(&serde_json::json!({
-            "agentName": "Nico"
-        }))
+        .json(&serde_json::json!({}))
         .send()
         .await
         .unwrap();
@@ -337,7 +334,7 @@ async fn members_and_channel_visibility() {
         .unwrap();
     let rooms = rooms["rooms"].as_array().cloned().unwrap_or_default();
     assert!(rooms.iter().any(|room| room["name"] == "Geral"));
-    assert!(rooms.iter().any(|room| room["kind"] == "dm"));
+    assert!(!rooms.iter().any(|room| room["kind"] == "dm"));
 
     // A member who already posted in a channel can still be removed cleanly.
     let sent = member
