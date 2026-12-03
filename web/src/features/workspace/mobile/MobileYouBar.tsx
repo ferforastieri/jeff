@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Menu, MenuItem, MenuRadioGroup } from "faang-ui";
-import { Settings2 } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 import type { MemberStatus } from "../../../shared/ui/presence";
 import { MEMBER_STATUS_LABEL } from "../../../shared/ui/presence";
@@ -15,15 +14,13 @@ interface Props {
   userStatus: MemberStatus;
   unread: number;
   onOpenAlerts: () => void;
-  onOpenSettings: () => void;
   onOpenProfile?: () => void;
   className?: string;
 }
 
 /**
- * The phone's You Bar: who you are on the left, the theme, the inbox and
- * settings on the right — the same four controls the desktop footer keeps
- * together, in the same order.
+ * The phone's You Bar: who you are on the left, the theme and the inbox on
+ * the right — the same controls the desktop footer keeps together.
  */
 export default function MobileYouBar({
   userFace,
@@ -31,7 +28,6 @@ export default function MobileYouBar({
   userStatus,
   unread,
   onOpenAlerts,
-  onOpenSettings,
   onOpenProfile,
   className,
 }: Props) {
@@ -79,12 +75,6 @@ export default function MobileYouBar({
           badge={unread}
           className="m-profilebar__bell"
           onClick={onOpenAlerts}
-        />
-        <MobileIconButton
-          icon={Settings2}
-          label="Configurações"
-          className="m-profilebar__gear"
-          onClick={onOpenSettings}
         />
       </div>
     </div>

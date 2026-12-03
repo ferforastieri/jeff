@@ -828,6 +828,7 @@ export default function WorkspaceMobile(props: Props) {
                 userStatus={userStatus}
                 section={settingsSection}
                 onSection={setSettingsSection}
+                onBack={() => setPane("root")}
                 embedded
                 hideAppearance
                 onWorkspaceUpdated={onWorkspaceUpdated}
@@ -960,7 +961,6 @@ export default function WorkspaceMobile(props: Props) {
               userStatus={userStatus}
               unread={unread}
               onOpenAlerts={() => selectTab("alertas")}
-              onOpenSettings={() => openSettings("general")}
               onOpenProfile={() => selectTab("voce")}
             />
           </>

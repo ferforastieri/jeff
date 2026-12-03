@@ -1139,7 +1139,6 @@
 }
 
 .m-profilebar__theme,
-.m-profilebar__gear,
 .m-profilebar__bell {
   width: 38px;
   height: 38px;
@@ -1149,13 +1148,11 @@
 }
 
 .m-profilebar__theme > svg,
-.m-profilebar__gear .m-iconbtn__icon,
 .m-profilebar__bell .m-iconbtn__icon {
   width: 19px;
   height: 19px;
 }
 
-.m-profilebar__gear:hover,
 .m-profilebar__bell:hover {
   background: var(--side-hover);
   color: var(--ink);
