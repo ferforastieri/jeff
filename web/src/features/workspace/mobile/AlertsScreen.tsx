@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, MenuBars } from "@jeff/icons";
+import { ChevronLeft, MenuBars, Settings2 } from "@jeff/icons";
 import { api } from "../../../shared/api";
 import { useApp, type AppNotification } from "../../../app/store";
 import { formatTime } from "../../../shared/time";
-import { cx } from "@jeff/ui";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
-import { MobileEmpty } from "./mobile-ui";
-import BrandGlyph from "../../../shared/ui/BrandGlyph";
+import NotificationSoundSettings from "../../notifications/components/NotificationSoundSettings";
 import JeffBell from "../../../shared/ui/JeffBell";
 
 interface Props {
@@ -15,12 +13,12 @@ interface Props {
   onMenu: () => void;
 }
 
-/** Alertas: the workspace inbox as a full screen, with the room or the chat it points to. */
+/** The desktop inbox on a phone: the same rows, without the popover. */
 export default function AlertsScreen({ onOpen, onMenu }: Props) {
   const notifications = useApp((state) => state.notifications);
   const hydrate = useApp((state) => state.hydrateNotifications);
   const markAll = useApp((state) => state.markAllNotificationsRead);
-  const [filter, setFilter] = useState<"all" | "push" | "aviso">("all");
+  const [view, setView] = useState<"list" | "sound">("list");
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +39,6 @@ export default function AlertsScreen({ onOpen, onMenu }: Props) {
     () => [...notifications].sort((a, b) => b.createdAt - a.createdAt),
     [notifications],
   );
-  const list = filter === "all" ? sorted : sorted.filter((notification) => notification.kind === filter);
 
   function open(notification: AppNotification) {
     if (notification.notificationId?.startsWith("update:")) {
@@ -54,69 +51,52 @@ export default function AlertsScreen({ onOpen, onMenu }: Props) {
   return (
     <div className="m-screen">
       <MobileScreenHeader
-        title="Alertas"
-        subtitle={`${sorted.length} ${sorted.length === 1 ? "notificação" : "notificações"}`}
+        title={view === "sound" ? "Som das notificações" : "Notificações do sistema"}
+        subtitle={
+          view === "sound"
+            ? "Escolha o som de cada aviso"
+            : `${sorted.length} ${sorted.length === 1 ? "notificação" : "notificações"}`
+        }
         lead={<MobileIconButton icon={MenuBars} label="Abrir navegação" onClick={onMenu} />}
+        actions={
+          view === "sound" ? (
+            <MobileIconButton icon={ChevronLeft} label="Voltar às notificações" onClick={() => setView("list")} />
+          ) : (
+            <MobileIconButton icon={Settings2} label="Configurar o som" onClick={() => setView("sound")} />
+          )
+        }
       />
-      <div className="m-segmented" role="tablist" aria-label="Filtrar alertas">
-        <button type="button" role="tab" aria-selected={filter === "all"} className={cx(filter === "all" && "is-active")} onClick={() => setFilter("all")}>
-          Todas
-        </button>
-        <button type="button" role="tab" aria-selected={filter === "push"} className={cx(filter === "push" && "is-active")} onClick={() => setFilter("push")}>
-          PUSH
-        </button>
-        <button type="button" role="tab" aria-selected={filter === "aviso"} className={cx(filter === "aviso" && "is-active")} onClick={() => setFilter("aviso")}>
-          Avisos
-        </button>
-      </div>
-      <div className="m-scroll">
-        {list.length === 0 ? (
-          <MobileEmpty icon={<JeffBell className="m-empty__glyph" />} title="Nenhuma notificação">
-            Respostas dos agentes e avisos do workspace aparecem aqui.
-          </MobileEmpty>
+      <div className="m-notifications">
+        {view === "sound" ? (
+          <NotificationSoundSettings />
+        ) : sorted.length === 0 ? (
+          <div className="notification-menu__empty">
+            <JeffBell className="notification-menu__empty-icon" />
+            <span>Tudo em dia.</span>
+          </div>
         ) : (
-          <ul className="m-alertlist">
-            {list.map((notification) => (
-              <li key={notification.id} className="m-alert" data-unread={!notification.read || undefined}>
-                <button type="button" className="m-alert__main" onClick={() => open(notification)}>
-                  <span className="m-alert__photo">
-                    {notification.kind === "ai" ? <BrandGlyph size={28} /> : <JeffBell className="m-alert__glyph" />}
+          <ul className="notification-menu__list" aria-label="Notificações do sistema">
+            {sorted.map((notification) => (
+              <li key={notification.id}>
+                <button
+                  type="button"
+                  className="notification-row"
+                  data-unread={!notification.read || undefined}
+                  onClick={() => open(notification)}
+                >
+                  <span className="notification-row__dot" aria-hidden="true" />
+                  <span className="notification-row__text">
+                    <span className="notification-row__title">{notification.title}</span>
+                    {notification.body ? (
+                      <span className="notification-row__body">{notification.body}</span>
+                    ) : null}
                   </span>
-                  <span className="m-alert__copy">
-                    <span className="m-alert__top">
-                      <strong>
-                        <span className="m-alert__type" data-kind={notification.kind}>
-                          {notification.kind === "push" ? "PUSH" : "AVISO"}
-                        </span>
-                        {notification.title}
-                      </strong>
-                      <time>{formatTime(notification.createdAt)}</time>
-                    </span>
-                    {notification.body ? <span className="m-alert__body">{notification.body}</span> : null}
-                    <span className="m-alert__foot">
-                      <span className="m-alert__meta">
-                        {notification.botName || notification.projectName || "Workspace"}
-                      </span>
-                      {!notification.read ? <span className="m-alert__dot" aria-label="Não lida" /> : null}
-                    </span>
-                  </span>
+                  <time className="notification-row__time">{formatTime(notification.createdAt)}</time>
                 </button>
-                <span className="m-alert__actions">
-                  <button
-                    type="button"
-                    className="m-alert__action"
-                    aria-label={`Abrir ${notification.title}`}
-                    title="Abrir"
-                    onClick={() => open(notification)}
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </span>
               </li>
             ))}
           </ul>
         )}
-        <div className="m-scroll__end" />
       </div>
     </div>
   );

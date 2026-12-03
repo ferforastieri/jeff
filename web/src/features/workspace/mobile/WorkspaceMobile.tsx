@@ -26,7 +26,6 @@ import ConversasScreen from "./ConversasScreen";
 import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
 import AlertsScreen from "./AlertsScreen";
-import YouScreen from "./YouScreen";
 import ChannelToolsMobile from "./ChannelToolsMobile";
 import ChannelSessionsMobile from "./ChannelSessionsMobile";
 import ChannelFilesPanel from "../ChannelFilesPanel";
@@ -34,10 +33,11 @@ import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
 import { WORKSPACE_MENU_ITEMS } from "../WorkspaceMenu";
 import { MobileEmpty } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
+import { ThemeToggle } from "../../../shared/ui/ThemeToggle";
 
 const BotBrowserPanel = lazy(() => import("../../rooms/BotBrowserPanel"));
 
-export type MobileTab = "conversas" | "alertas" | "voce";
+export type MobileTab = "conversas" | "alertas";
 type MobilePane = "root" | "chat" | "tasks" | "calendar" | "settings" | "search";
 type MobileChannelTool = ChannelToolId | "browser" | "generated";
 
@@ -313,6 +313,19 @@ export default function WorkspaceMobile(props: Props) {
     setDrawerOpen(false);
   }
 
+  async function signOut() {
+    closeDrawer();
+    try {
+      await api.logout();
+      useApp.getState().setUser(null);
+    } catch (cause) {
+      useApp.getState().notify(
+        "error",
+        cause instanceof Error ? cause.message : "Não foi possível sair.",
+      );
+    }
+  }
+
   function selectTab(next: MobileTab) {
     setTab(next);
     setPane("root");
@@ -498,7 +511,7 @@ export default function WorkspaceMobile(props: Props) {
     label: string,
     icon: ReactNode,
     onSelect: () => void,
-    options: Partial<Pick<MobileDrawerRow, "hint" | "badge" | "active" | "danger">> = {},
+    options: Partial<Pick<MobileDrawerRow, "hint" | "badge" | "active" | "danger" | "trailing">> = {},
   ): MobileDrawerRow {
     return { id, label, icon, onSelect, ...options };
   }
@@ -518,7 +531,8 @@ export default function WorkspaceMobile(props: Props) {
       rows: [
         drawerRow("conversas", "Conversas", <MessageSquare className="m-drawer__glyph" />, () => selectTab("conversas"), { active: (pane === "root" || pane === "chat") && tab === "conversas", badge: roomUnread }),
         drawerRow("alertas", "Alertas", <JeffBell className="m-drawer__glyph" />, () => selectTab("alertas"), { active: pane === "root" && tab === "alertas", badge: unread }),
-        drawerRow("voce", "Você", <Icon name="person" size={16} />, () => selectTab("voce"), { active: pane === "root" && tab === "voce" }),
+        drawerRow("tarefas", "Tarefas", <Icon name="checks" size={16} />, () => openTool("tasks"), { active: pane === "tasks" }),
+        drawerRow("calendario", "Calendário", <Icon name="calendar" size={16} />, () => openTool("calendar"), { active: pane === "calendar" }),
       ],
     },
     {
@@ -533,6 +547,29 @@ export default function WorkspaceMobile(props: Props) {
         ),
       ),
     },
+    {
+      id: "account",
+      label: "Sua conta",
+      rows: [
+        drawerRow(
+          "appearance",
+          "Aparência",
+          <Icon name="preference" size={16} />,
+          () => {
+            const theme = useSettings.getState().theme;
+            useSettings.getState().setTheme(theme === "light" ? "dark" : "light");
+          },
+          { trailing: <ThemeToggle /> },
+        ),
+        drawerRow(
+          "signout",
+          "Sair da conta",
+          <Icon name="power" size={16} />,
+          () => void signOut(),
+          { danger: true },
+        ),
+      ],
+    },
   ];
 
   function rootScreen() {
@@ -541,24 +578,6 @@ export default function WorkspaceMobile(props: Props) {
         <AlertsScreen
           onMenu={openDrawer}
           onOpen={(notification) => onOpenNotification(notification)}
-        />
-      );
-    }
-    if (tab === "voce") {
-      return (
-        <YouScreen
-          user={user}
-          userName={userName}
-          userFace={userFace}
-          userStatus={userStatus}
-          workspaceName={teamName}
-          workspaceLogo={workspaceLogo}
-          memberCount={memberCount}
-          agentCount={bots.length}
-          projectRoot={status.workspaceRoot}
-          onOpenSettings={openSettings}
-          onOpenTool={(view) => openTool(view)}
-          onMenu={openDrawer}
         />
       );
     }
@@ -943,21 +962,16 @@ export default function WorkspaceMobile(props: Props) {
   return (
     <div className="m-app" onTouchStart={beginSwipe} onTouchEnd={endSwipe}>
       <div className="m-app__body">
-        {pane === "root" ? (
-          <>
-            {rootScreen()}
-            <MobileYouBar
-              userFace={userFace}
-              userName={userName}
-              userStatus={userStatus}
-              unread={unread}
-              onOpenAlerts={() => selectTab("alertas")}
-              onOpenProfile={() => selectTab("voce")}
-            />
-          </>
-        ) : (
-          pushedScreen()
-        )}
+        {pane === "root" ? rootScreen() : pushedScreen()}
+        {pane === "root" || pane === "chat" ? (
+          <MobileYouBar
+            userFace={userFace}
+            userName={userName}
+            userStatus={userStatus}
+            unread={unread}
+            onOpenAlerts={() => selectTab("alertas")}
+          />
+        ) : null}
       </div>
       {activeTool ? <div className="m-sheet-grabber" aria-hidden="true" /> : null}
       <MobileDrawer
