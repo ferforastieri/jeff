@@ -1,5 +1,5 @@
 import { forwardRef, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, MenuBars } from "@jeff/icons";
+import { ChevronDown, ChevronRight, MenuBars, Settings2 } from "@jeff/icons";
 import { cx } from "@jeff/ui";
 
 interface WorkspaceButtonProps {
@@ -16,7 +16,15 @@ export const MobileWorkspaceButton = forwardRef<HTMLButtonElement, WorkspaceButt
   ref,
 ) {
   return (
-    <button type="button" ref={ref} className={cx("m-wsbtn", compact && "is-compact")} onClick={onClick} aria-haspopup="dialog">
+    <button
+      type="button"
+      ref={ref}
+      className={cx("m-wsbtn", compact && "is-compact")}
+      onClick={onClick}
+      aria-haspopup="dialog"
+      aria-label={`Menu do workspace ${name}`}
+      title="Menu do workspace"
+    >
       <span className="m-wsbtn__mark">
         <span className="m-wsbtn__logo">
           <img src={logo} alt="" draggable={false} />
@@ -27,7 +35,7 @@ export const MobileWorkspaceButton = forwardRef<HTMLButtonElement, WorkspaceButt
         <strong>{name}</strong>
         {meta ? <small>{meta}</small> : null}
       </span>
-      <ChevronDown className="m-wsbtn__chevron" />
+      <Settings2 className="m-wsbtn__gear" />
     </button>
   );
 });

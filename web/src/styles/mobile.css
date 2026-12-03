@@ -358,11 +358,11 @@
   white-space: nowrap;
 }
 
-.m-wsbtn__chevron {
-  width: 15px;
-  height: 15px;
+.m-wsbtn__gear {
+  width: 17px;
+  height: 17px;
   flex: none;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* ---------- Navigation drawer ---------- */
@@ -1966,8 +1966,16 @@
   gap: 2px;
 }
 
-.m-chathead__chevron {
-  opacity: 0.5;
+.m-header .notification-bell {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.m-header .notification-bell__icon {
+  width: 19px;
+  height: 19px;
 }
 
 .m-chatsearch {
@@ -2171,6 +2179,12 @@
   margin: 1px 0 0;
   color: var(--faint);
   font-size: 12px;
+}
+
+.m-details__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .m-details__section {

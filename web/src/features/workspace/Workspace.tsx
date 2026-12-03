@@ -2129,6 +2129,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
             aria-haspopup="dialog"
             aria-expanded={workspaceMenuOpen}
             aria-label={`Menu do workspace ${status.teamName || "Seu workspace"}`}
+            title="Menu do workspace"
             onClick={() => {
               setWorkspaceMenuSection(null);
               setWorkspaceMenuOpen(true);
@@ -2144,7 +2145,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 {bots.length} {bots.length === 1 ? "agente" : "agentes"}
               </small>
             </span>
-            <Icon name="chevronDown" size={16} />
+            <Icon name="cog" size={16} className="ws-workspace-gear" />
           </button>
         </div>
 

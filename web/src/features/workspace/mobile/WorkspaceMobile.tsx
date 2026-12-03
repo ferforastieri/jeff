@@ -35,6 +35,7 @@ import YouScreen from "./YouScreen";
 import ChannelToolsMobile from "./ChannelToolsMobile";
 import ChannelSessionsMobile from "./ChannelSessionsMobile";
 import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
+import { WORKSPACE_MENU_ITEMS } from "../WorkspaceMenu";
 import { MobileEmpty } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
 
@@ -448,19 +449,6 @@ export default function WorkspaceMobile(props: Props) {
       depth,
       active: pane === "chat" && selectedRoomId === room.id,
       onSelect: () => openRoom(room),
-      trailing: isAdmin ? (
-        <button
-          type="button"
-          className="m-drawer__gear"
-          aria-label={`Opções de ${room.name}`}
-          onClick={() => {
-            closeDrawer();
-            onEditChannel(room);
-          }}
-        >
-          <Icon name="cog" size={16} className="m-drawer__gearicon" />
-        </button>
-      ) : undefined,
     };
   }
 
@@ -476,30 +464,17 @@ export default function WorkspaceMobile(props: Props) {
         <>
           <Icon name="chevronDown" size={14} className={`m-drawer__chevron${open ? " is-open" : ""}`} />
           {isAdmin ? (
-            <>
-              <button
-                type="button"
-                className="m-drawer__add"
-                aria-label={`Novo canal em ${category.name}`}
-                onClick={() => {
-                  closeDrawer();
-                  onCreateChannel(category.id);
-                }}
-              >
-                <Icon name="plus" size={16} />
-              </button>
-              <button
-                type="button"
-                className="m-drawer__gear"
-                aria-label={`Opções de ${category.name}`}
-                onClick={() => {
-                  closeDrawer();
-                  onRenameCategory(category);
-                }}
-              >
-                <Icon name="cog" size={16} />
-              </button>
-            </>
+            <button
+              type="button"
+              className="m-drawer__add"
+              aria-label={`Novo canal em ${category.name}`}
+              onClick={() => {
+                closeDrawer();
+                onCreateChannel(category.id);
+              }}
+            >
+              <Icon name="plus" size={16} />
+            </button>
           ) : null}
         </>
       ),
@@ -549,13 +524,30 @@ export default function WorkspaceMobile(props: Props) {
     </Menu>
   ) : undefined;
 
+  const workspaceMenuItems = WORKSPACE_MENU_ITEMS.filter(
+    (item) => isAdmin || item.section !== "teams",
+  );
+
   const drawerSections: MobileDrawerSection[] = [
     {
       id: "nav",
       rows: [
         drawerRow("conversas", "Conversas", <MessageSquare className="m-drawer__glyph" />, () => selectTab("conversas"), { active: (pane === "root" || pane === "chat") && tab === "conversas", badge: roomUnread }),
         drawerRow("alertas", "Alertas", <JeffBell className="m-drawer__glyph" />, () => selectTab("alertas"), { active: pane === "root" && tab === "alertas", badge: unread }),
+        drawerRow("voce", "Você", <Icon name="person" size={16} />, () => selectTab("voce"), { active: pane === "root" && tab === "voce" }),
       ],
+    },
+    {
+      id: "workspace",
+      label: "Menu do workspace",
+      rows: workspaceMenuItems.map((item) =>
+        drawerRow(
+          `menu-${item.section}`,
+          item.label,
+          <Icon name={item.icon} size={16} />,
+          () => openSettings(item.section as Section),
+        ),
+      ),
     },
     {
       id: "channels",
@@ -765,11 +757,6 @@ export default function WorkspaceMobile(props: Props) {
         return (
           <ChannelSessionsMobile
             project={project}
-            category={
-              selectedRoom.kind === "room"
-                ? categories.find((item) => item.id === selectedRoom.categoryId) ?? null
-                : null
-            }
             initialChatId={channelToolTarget?.chatId}
             initialBotId={channelToolTarget?.botId}
             onBack={() => resetToChannel()}
@@ -788,11 +775,6 @@ export default function WorkspaceMobile(props: Props) {
           messages={messages}
           title={roomTitle}
           subtitle={roomSubtitle}
-          category={
-            selectedRoom.kind === "room"
-              ? categories.find((item) => item.id === selectedRoom.categoryId) ?? null
-              : null
-          }
           draft={draft}
           welcome={welcome}
           onBack={() => setPane("root")}
@@ -800,6 +782,9 @@ export default function WorkspaceMobile(props: Props) {
           onSend={onSend}
           onOpenChannelAgents={onOpenChannelAgents}
           onOpenChannelRepos={onOpenChannelRepos}
+          onEditChannel={() => onEditChannel(selectedRoom)}
+          onOpenNotification={onOpenNotification}
+          canManageChannel={isAdmin}
           canManageRepos={isAdmin}
           onOpenAgent={(bot) => void openAgent(bot)}
           onOpenMember={onEditPerson}
@@ -977,17 +962,6 @@ export default function WorkspaceMobile(props: Props) {
               </button>
             ) : null}
           </div>
-        }
-        footer={
-          <MobileYouBar
-            userFace={userFace}
-            userName={userName}
-            userStatus={userStatus}
-            unread={unread}
-            onOpenAlerts={() => selectTab("alertas")}
-            onOpenSettings={() => openSettings("general")}
-            onOpenProfile={() => selectTab("voce")}
-          />
         }
       />
     </div>

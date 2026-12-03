@@ -5,7 +5,6 @@ import {
   Dialog,
   DialogBody,
   GroupHeading,
-  Icon,
   ListRow,
   Menu,
   MenuCheckboxItem,
@@ -15,13 +14,15 @@ import {
   SearchField,
 } from "faang-ui";
 import { Info, Search, SlidersHorizontal, Users } from "@jeff/icons";
-import { CategoryGlyph, ChannelGlyph } from "../WorkspaceGlyph";
+import { ChannelGlyph } from "../WorkspaceGlyph";
 import type { User } from "../../../shared/api";
-import type { ChannelCategory, Principal, Room, RoomMessage } from "../../rooms/api";
+import type { Principal, Room, RoomMessage } from "../../rooms/api";
 import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
 import ChatMarkdown from "../../conversations/components/ChatMarkdown";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
+import NotificationBell from "../../notifications/components/NotificationBell";
+import type { AppNotification } from "../../../app/store";
 import { formatTime } from "../../../shared/time";
 import { basename } from "../../../shared/lib";
 
@@ -34,7 +35,6 @@ interface Props {
   messages: RoomMessage[];
   title: string;
   subtitle: string;
-  category?: ChannelCategory | null;
   draft: string;
   welcome: ReactNode;
   onBack: () => void;
@@ -42,6 +42,9 @@ interface Props {
   onSend: (text: string, attachments: AgentAttachment[]) => void;
   onOpenChannelAgents: () => void;
   onOpenChannelRepos: () => void;
+  onEditChannel?: () => void;
+  onOpenNotification?: (notification: AppNotification) => void;
+  canManageChannel?: boolean;
   canManageRepos?: boolean;
   onOpenAgent: (agent: Principal) => void;
   onOpenMember: (user: User) => void;
@@ -59,7 +62,6 @@ export default function ChatScreen({
   messages,
   title,
   subtitle,
-  category,
   draft,
   welcome,
   onBack,
@@ -67,6 +69,9 @@ export default function ChatScreen({
   onSend,
   onOpenChannelAgents,
   onOpenChannelRepos,
+  onEditChannel,
+  onOpenNotification,
+  canManageChannel = false,
   canManageRepos = false,
   onOpenAgent,
   onOpenMember,
@@ -103,8 +108,6 @@ export default function ChatScreen({
         icon={
           room.kind === "room" ? (
             <span className="m-chathead__icons">
-              {category?.icon ? <CategoryGlyph category={category} size={20} /> : null}
-              {category?.icon ? <Icon name="chevronRight" size={14} className="m-chathead__chevron" /> : null}
               <ChannelGlyph room={room} size={18} />
             </span>
           ) : (
@@ -115,6 +118,13 @@ export default function ChatScreen({
         subtitle={subtitle}
         actions={
           <>
+            {room.kind === "room" ? (
+              <NotificationBell
+                roomId={room.id}
+                hideWhenEmpty
+                onOpenNotification={onOpenNotification}
+              />
+            ) : null}
             {room.kind === "room" ? (
               <MobileIconButton icon={Users} label="Escolher os Jeffs do canal" onClick={onOpenChannelAgents} />
             ) : null}
@@ -238,6 +248,22 @@ export default function ChatScreen({
 
           {room.kind === "room" ? (
             <>
+              {canManageChannel && onEditChannel ? (
+                <div className="m-details__actions">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    icon="cog"
+                    onClick={() => {
+                      setDetailsOpen(false);
+                      onEditChannel();
+                    }}
+                  >
+                    Configurações do canal
+                  </Button>
+                </div>
+              ) : null}
+
               <section className="m-details__section">
                 <GroupHeading title="Agentes do canal" />
                 {channelAgents.length > 0 ? (
@@ -249,6 +275,17 @@ export default function ChatScreen({
                 ) : (
                   <p className="m-muted">Nenhum agente neste canal.</p>
                 )}
+                <Button
+                  variant="default"
+                  size="sm"
+                  icon="members"
+                  onClick={() => {
+                    setDetailsOpen(false);
+                    onOpenChannelAgents();
+                  }}
+                >
+                  Escolher agentes
+                </Button>
               </section>
 
               <section className="m-details__section">

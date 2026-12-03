@@ -2,10 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageSquarePlus } from "@jeff/icons";
 import { Icon } from "faang-ui";
 import type { Project } from "../../../shared/api";
-import type { ChannelCategory } from "../../rooms/api";
 import { useApp } from "../../../app/store";
 import { latestChatForJeff, useChats } from "../../conversations/store";
-import { CategoryGlyph } from "../WorkspaceGlyph";
 import { ensureJeff } from "../../agents/default-jeff";
 import SessionsScreen from "../../../app/layouts/mobile/screens/SessionsScreen";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
@@ -16,7 +14,6 @@ import { MobileEmpty } from "./mobile-ui";
 
 interface Props {
   project: Project;
-  category?: ChannelCategory | null;
   initialChatId?: string | null;
   initialBotId?: string | null;
   onBack: () => void;
@@ -28,7 +25,6 @@ interface Props {
 /** The private sessions half of Mensagens, inside the channel. */
 export default function ChannelSessionsMobile({
   project,
-  category,
   initialChatId,
   initialBotId,
   channelId,
@@ -115,8 +111,6 @@ export default function ChannelSessionsMobile({
       <MobileScreenHeader
         icon={
           <span className="m-chathead__icons">
-            {category?.icon ? <CategoryGlyph category={category} size={20} /> : null}
-            {category?.icon ? <Icon name="chevronRight" size={14} className="m-chathead__chevron" /> : null}
             <Icon name="channel" size={18} />
           </span>
         }

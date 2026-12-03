@@ -93,6 +93,7 @@ export default function ConversasScreen({
     .filter((group) => group.rooms.length > 0 || !query);
   const dms = rooms.filter((room) => room.kind === "dm" && !room.members.some((member) => member.kind === "bot"));
   const people = teamMembers.filter((member) => matches(member.name));
+  const activeCategoryId = rooms.find((room) => room.id === selectedRoomId)?.categoryId ?? null;
 
   function toggleSection(section: "channels" | "agents" | "dms") {
     usePrefs.getState().update({
@@ -121,7 +122,7 @@ export default function ConversasScreen({
           {unreadRoomIds.has(room.id) ? <span className="m-row__unread" aria-label="Não lida" /> : null}
           {room.visibility === "private" ? <span className="m-row__tag">privado</span> : null}
         </button>
-        {isAdmin ? (
+        {isAdmin && room.id === selectedRoomId ? (
           <MobileIconButton
             icon={Settings2}
             label={`Opções de ${room.name}`}
@@ -206,12 +207,14 @@ export default function ConversasScreen({
                           <button type="button" className="m-section__add" aria-label={`Novo canal em ${category.name}`} onClick={() => onCreateChannel(category.id)}>
                             <Icon name="plus" size={14} />
                           </button>
-                          <MobileIconButton
-                            icon={Settings2}
-                            label={`Opções de ${category.name}`}
-                            className="m-row__action"
-                            onClick={() => onRenameCategory(category)}
-                          />
+                          {activeCategoryId === category.id ? (
+                            <MobileIconButton
+                              icon={Settings2}
+                              label={`Opções de ${category.name}`}
+                              className="m-row__action"
+                              onClick={() => onRenameCategory(category)}
+                            />
+                          ) : null}
                         </>
                       ) : null
                     }
@@ -260,15 +263,12 @@ export default function ConversasScreen({
                     </span>
                   </span>
                 </button>
-                {isAdmin ? (
+                {isAdmin && member.bot ? (
                   <MobileIconButton
                     icon={Settings2}
                     label={`Editar ${member.name}`}
                     className="m-row__action"
-                    onClick={() => {
-                      if (member.bot) onEditAgent(member.bot);
-                      else if (member.user) onEditPerson(member.user);
-                    }}
+                    onClick={() => onEditAgent(member.bot!)}
                   />
                 ) : null}
               </div>
