@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   Checkbox,
-  Chip,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -2039,7 +2038,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
           me={me}
           rooms={allRooms}
           categories={categories}
-          teamMembers={teamMembers}
           user={user}
           userName={userName}
           userFace={userFace}
@@ -2058,21 +2056,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
           roomSubtitle={roomSubtitle}
           draft={draft}
           boardProject={boardProject}
-          welcome={
-            <WelcomeCard
-              agentName={agent?.name || "Jeff"}
-              teamName={status.teamName}
-              aiReady={aiModels.length > 0}
-              aiModelCount={aiModels.length}
-              onConnect={() => openSettingsScreen("harness")}
-              onInvite={() => setInviteOpen(true)}
-              onSettings={() => openSettingsScreen("connectors")}
-            />
-          }
           onSelectRoom={selectRoom}
           onOpenAgent={openAgent}
           onEditPerson={(person) => setPersonEdit(teamUsers.find((item) => item.id === person.id) ?? person)}
-          onEditAgent={setAgentEdit}
           onCreateChannel={openChannel}
           onCreateCategory={openNewCategory}
           onEditChannel={openChannelEdit}
@@ -4075,161 +4061,5 @@ function WorkspaceRail({
         <NotificationBell onOpenNotification={onOpenNotification} />
       </div>
     </aside>
-  );
-}
-
-function WelcomeCard({
-  agentName,
-  teamName,
-  aiReady,
-  aiModelCount,
-  onConnect,
-  onInvite,
-  onSettings,
-}: {
-  agentName: string;
-  teamName: string;
-  aiReady: boolean;
-  aiModelCount: number;
-  onConnect: () => void;
-  onInvite: () => void;
-  onSettings: () => void;
-}) {
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteLink, setInviteLink] = useState("");
-  const [skippedApps, setSkippedApps] = useState(false);
-  const title = teamName
-    ? `Para o time da ${teamName} começar a trabalhar`
-    : "Para o time começar a trabalhar";
-
-  async function createInviteLink() {
-    try {
-      const invite = await api.createInvite("member", 30);
-      setInviteEmail("");
-      setInviteLink(`${window.location.origin}/app/?invite=${encodeURIComponent(invite.token)}`);
-    } catch {
-      setInviteLink("");
-    }
-  }
-
-  return (
-    <section className="setup-cl ws-welcome" aria-label={title}>
-      <div className="setup-cl__head">
-        <span className="setup-cl__title">
-          <b>{title}</b>
-          <small>{agentName} já está por aqui.</small>
-        </span>
-        <Chip className="setup-cl__count">0 de 3</Chip>
-      </div>
-      <div className="setup-cl__meter" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
-      <ul className="setup-cl__rows">
-        <li className="setup-row ac-mediarow ac-mediarow--row">
-          <span className="ac-mediarow__face">
-            <Icon name="bolt" size={20} />
-          </span>
-          <span className="ac-mediarow__head">
-            <b className="setup-row__title">{aiReady ? "IA conectada." : "Conecte uma IA."}</b>
-          </span>
-          <span className="ac-mediarow__body setup-row__text">
-            <span>{aiReady ? `${aiModelCount} modelos disponíveis.` : "Veja os modelos que você já conectou."}</span>
-          </span>
-          <span className="ac-mediarow__end ac-mediarow__end--wrap setup-row__act">
-            <Button size="sm" onClick={onConnect}>
-              {aiReady ? "Ver modelos" : "Conectar"}
-            </Button>
-          </span>
-        </li>
-        <li
-          className="setup-row ac-mediarow ac-mediarow--row"
-          data-done={skippedApps || undefined}
-        >
-          <span className="ac-mediarow__face">
-            {skippedApps ? (
-              <span className="setup-row__check">
-                <Icon name="check" size={14} />
-              </span>
-            ) : (
-              <Icon name="plug" size={20} />
-            )}
-          </span>
-          <span className="ac-mediarow__head">
-            <b className="setup-row__title">Conecte os apps do trabalho.</b>
-          </span>
-          <span className="ac-mediarow__body setup-row__text">
-            <span>Ler nunca muda nada.</span>
-          </span>
-          {!skippedApps ? (
-            <span className="ac-mediarow__end ac-mediarow__end--wrap setup-row__act">
-              <Button size="sm" variant="ghost" onClick={() => setSkippedApps(true)}>
-                Agora não
-              </Button>
-              <Button size="sm" onClick={onSettings}>
-                Escolher
-              </Button>
-            </span>
-          ) : null}
-        </li>
-        <li className="setup-row ac-mediarow ac-mediarow--row">
-          <span className="ac-mediarow__face">
-            <Icon name="personAdd" size={20} />
-          </span>
-          <span className="ac-mediarow__head">
-            <b className="setup-row__title">Chame quem trabalha com você.</b>
-          </span>
-          <span className="ac-mediarow__body setup-row__text">
-            <span>Eles falam com os agentes também.</span>
-          </span>
-          <span className="ac-mediarow__body setup-row__form">
-            <form
-              className="setup-invite"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (inviteEmail.trim()) void createInviteLink();
-              }}
-            >
-              <span className="setup-invite__line">
-                <Input
-                  type="email"
-                  className="setup-invite__email"
-                  value={inviteEmail}
-                  onChange={(event) => setInviteEmail(event.target.value)}
-                  placeholder="nome@empresa.com"
-                  aria-label="E-mail de quem você quer convidar"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  disabled={!inviteEmail.trim()}
-                >
-                  Enviar
-                </Button>
-              </span>
-              {inviteLink ? (
-                <span className="setup-invite__error">
-                  Link criado: <code>{inviteLink}</code>
-                </span>
-              ) : null}
-              <span className="setup-invite__more">
-                <button type="button" className="ac-link" onClick={onInvite}>
-                  Mais opções
-                </button>
-                <button
-                  type="button"
-                  className="ac-link"
-                  onClick={() => setInviteEmail("")}
-                >
-                  Agora não
-                </button>
-              </span>
-            </form>
-          </span>
-        </li>
-      </ul>
-    </section>
   );
 }

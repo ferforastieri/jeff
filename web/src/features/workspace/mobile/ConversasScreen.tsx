@@ -1,26 +1,12 @@
 import type { ReactNode } from "react";
 import { Icon, Menu, MenuItem } from "faang-ui";
-import { Avatar } from "faang-ui";
 import { Plus, Search, Settings2 } from "@jeff/icons";
-import type { User } from "../../../shared/api";
-import type { MemberStatus } from "../../../shared/ui/presence";
 import { usePrefs } from "../../../shared/prefs";
 import type { ChannelCategory, Principal, Room } from "../../rooms/api";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import { MobileEmpty, MobileSectionTitle, MobileWorkspaceButton } from "./mobile-ui";
 import { CategoryGlyph, ChannelGlyph } from "../WorkspaceGlyph";
-
-export interface MobileTeamMember {
-  key: string;
-  name: string;
-  meta: string;
-  status: MemberStatus;
-  statusText: string;
-  kind: "human" | "bot";
-  user: User | null;
-  bot: Principal | null;
-}
 
 interface Props {
   teamName: string;
@@ -31,7 +17,6 @@ interface Props {
   me: Principal | null;
   rooms: Room[];
   categories: ChannelCategory[];
-  teamMembers: MobileTeamMember[];
   unreadRoomIds: Set<string>;
   renderFace: (principal: Principal | null | undefined, size?: number) => ReactNode;
   isAdmin: boolean;
@@ -39,9 +24,6 @@ interface Props {
   searchQuery: string;
   onSearchQuery: (value: string) => void;
   onSelectRoom: (room: Room) => void;
-  onOpenAgent: (agent: Principal) => void;
-  onEditPerson: (user: User) => void;
-  onEditAgent: (agent: Principal) => void;
   onCreateChannel: (categoryId?: string | null) => void;
   onCreateCategory: () => void;
   onEditChannel: (room: Room) => void;
@@ -49,7 +31,7 @@ interface Props {
   onOpenSearch: () => void;
 }
 
-/** The phone's channel screen: the workspace, its channels, the team and the DMs. */
+/** The phone's channel screen: the workspace, its channels and the DMs. */
 export default function ConversasScreen({
   teamName,
   workspaceLogo,
@@ -59,7 +41,6 @@ export default function ConversasScreen({
   me,
   rooms,
   categories,
-  teamMembers,
   unreadRoomIds,
   renderFace,
   isAdmin,
@@ -67,9 +48,6 @@ export default function ConversasScreen({
   searchQuery,
   onSearchQuery,
   onSelectRoom,
-  onOpenAgent,
-  onEditPerson,
-  onEditAgent,
   onCreateChannel,
   onCreateCategory,
   onEditChannel,
@@ -79,7 +57,6 @@ export default function ConversasScreen({
   const prefs = usePrefs((state) => state.prefs);
   const openSections = {
     channels: prefs.sidebarSections?.channels !== false,
-    agents: prefs.sidebarSections?.agents !== false,
     dms: prefs.sidebarSections?.dms !== false,
   };
   const openCategories = prefs.sidebarCategories ?? {};
@@ -92,10 +69,9 @@ export default function ConversasScreen({
     .map((category) => ({ category, rooms: channels.filter((room) => room.categoryId === category.id) }))
     .filter((group) => group.rooms.length > 0 || !query);
   const dms = rooms.filter((room) => room.kind === "dm" && !room.members.some((member) => member.kind === "bot"));
-  const people = teamMembers.filter((member) => matches(member.name));
   const activeCategoryId = rooms.find((room) => room.id === selectedRoomId)?.categoryId ?? null;
 
-  function toggleSection(section: "channels" | "agents" | "dms") {
+  function toggleSection(section: "channels" | "dms") {
     usePrefs.getState().update({
       sidebarSections: { ...prefs.sidebarSections, [section]: !openSections[section] },
     });
@@ -165,8 +141,8 @@ export default function ConversasScreen({
         <input
           value={searchQuery}
           onChange={(event) => onSearchQuery(event.target.value)}
-          placeholder="Buscar canais, agentes e membros"
-          aria-label="Buscar canais, agentes e membros"
+          placeholder="Buscar canais"
+          aria-label="Buscar canais"
           inputMode="search"
         />
         {searchQuery ? (
@@ -228,52 +204,6 @@ export default function ConversasScreen({
                 {query ? "Tente outro nome." : "Crie o primeiro canal do workspace."}
               </MobileEmpty>
             ) : null}
-          </div>
-        ) : null}
-
-        <MobileSectionTitle
-          title="Equipe"
-          count={people.length}
-          open={openSections.agents}
-          onToggle={() => toggleSection("agents")}
-        />
-        {openSections.agents ? (
-          <div className="m-section__body">
-            {people.map((member) => (
-              <div className="m-rowwrap m-teammember" key={member.key}>
-                <button
-                  type="button"
-                  className="m-row m-row--person"
-                  onClick={() => {
-                    if (member.bot) onOpenAgent(member.bot);
-                    else if (member.user) onEditPerson(member.user);
-                  }}
-                >
-                  <span className="m-row__face">
-                    {member.bot ? renderFace(member.bot, 32) : <Avatar name={member.name} size="md" />}
-                  </span>
-                  <span className="m-row__copy">
-                    <span className="m-row__line">
-                      <span className="m-row__name">{member.name}</span>
-                      {member.kind === "bot" ? <span className="m-row__tag">agente</span> : null}
-                    </span>
-                    <span className="m-row__sub" data-status={member.status}>
-                      <span className="m-presence-dot" data-status={member.status} aria-hidden="true" />
-                      {member.statusText}
-                    </span>
-                  </span>
-                </button>
-                {isAdmin && member.bot ? (
-                  <MobileIconButton
-                    icon={Settings2}
-                    label={`Editar ${member.name}`}
-                    className="m-row__action"
-                    onClick={() => onEditAgent(member.bot!)}
-                  />
-                ) : null}
-              </div>
-            ))}
-            {people.length === 0 ? <MobileEmpty title="Ninguém na equipe ainda" /> : null}
           </div>
         ) : null}
 

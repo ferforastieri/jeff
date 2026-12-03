@@ -48,12 +48,27 @@
 
 /* ---------- The shell ---------- */
 .m-app {
+  position: relative;
   display: flex;
   height: min(var(--visual-viewport-height, 100dvh), calc(100dvh - var(--keyboard-inset, 0px)));
   flex-direction: column;
   overflow: hidden;
   background: var(--side);
   color: var(--ink);
+}
+
+/* The grabber of a sheet opened as a full screen: the header under it is the drag area. */
+.m-sheet-grabber {
+  position: absolute;
+  top: calc(var(--safe-top) + 7px);
+  left: 50%;
+  z-index: 40;
+  width: 42px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--line2);
+  pointer-events: none;
 }
 
 .m-app__body {
@@ -1986,8 +2001,10 @@
 }
 
 .m-chatscroll {
+  display: flex;
   min-height: 0;
   flex: 1;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px calc(6px + var(--safe-right)) 4px calc(6px + var(--safe-left));
@@ -1998,7 +2015,28 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
+  margin-top: auto;
   padding-bottom: 4px;
+}
+
+.m-chatlist .discord-transcript {
+  padding: 2px 0 12px;
+  gap: 10px;
+}
+
+.m-chatlist .discord-stack {
+  max-width: min(720px, 84%);
+}
+
+.m-chatlist .discord-text,
+.m-chatlist .discord-text p,
+.m-chatlist .discord-text ul,
+.m-chatlist .discord-text ol {
+  font-size: 14px;
+}
+
+.m-chatlist .discord-row {
+  padding-bottom: 24px;
 }
 
 /* Chat messages follow the same floating-card language as the desktop. */
@@ -2118,16 +2156,22 @@
 
 .m-composer .ac-composer {
   max-width: none;
-  border-radius: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
   background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: none;
+}
+
+.m-composer .ac-composer:focus-within {
+  border-color: color-mix(in oklab, var(--agent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--agent) 12%, transparent);
 }
 
 .m-composer .ac-composer textarea {
-  min-height: 30px;
-  padding: 5px 8px;
-  font-size: 15px;
-  line-height: 22px;
+  min-height: 36px;
+  padding: 5px 2px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .m-composer .ac-composer__tools .ac-btn--icon:not(.ac-composer__send) {
@@ -2847,15 +2891,15 @@
 }
 
 .m-app .agent-composer {
-  border-radius: 20px;
+  border-radius: 16px;
   padding: 4px 6px 6px;
 }
 
 .m-app .agent-composer textarea {
-  min-height: 40px;
-  padding: 8px 4px;
-  font-size: 16px;
-  line-height: 22px;
+  min-height: 36px;
+  padding: 5px 2px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 /* Dialogs are bottom sheets on every compact width, not a centered card that
@@ -2873,6 +2917,23 @@
     border-radius: 18px 18px 0 0;
     padding-bottom: var(--safe-bottom);
     --dialog-pad: 16px;
+  }
+
+  .ac-dialog::before {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 42px;
+    height: 4px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: var(--line2);
+    content: "";
+    pointer-events: none;
+  }
+
+  .ac-dialog__head {
+    padding-top: 24px;
   }
 
   .ac-dialog[data-state="open"] {
@@ -3435,13 +3496,26 @@ body.keyboard-open .m-app {
   background: var(--side);
 }
 
+.bot-browser-mobile::before {
+  position: absolute;
+  top: calc(var(--safe-top) + 7px);
+  left: 50%;
+  width: 42px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--line2);
+  content: "";
+  pointer-events: none;
+}
+
 .bot-browser-mobile__head {
   display: flex;
   flex: none;
   align-items: flex-start;
   gap: 10px;
   border-bottom: 1px solid var(--line);
-  padding: 14px 14px 10px;
+  padding: calc(22px + var(--safe-top)) 14px 10px;
 }
 
 .bot-browser-mobile__head > span {

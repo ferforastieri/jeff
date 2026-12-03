@@ -22,7 +22,7 @@ import { faceOf } from "../face";
 import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
 import WorkspaceSearch from "../WorkspaceSearch";
-import ConversasScreen, { type MobileTeamMember } from "./ConversasScreen";
+import ConversasScreen from "./ConversasScreen";
 import MobileYouBar from "./MobileYouBar";
 import ChatScreen from "./ChatScreen";
 import AlertsScreen from "./AlertsScreen";
@@ -50,7 +50,6 @@ interface Props {
   me: Principal | null;
   rooms: Room[];
   categories: ChannelCategory[];
-  teamMembers: MobileTeamMember[];
   user: User | null;
   userName: string;
   userFace: ReactNode;
@@ -69,11 +68,9 @@ interface Props {
   roomSubtitle: string;
   draft: string;
   boardProject: Project;
-  welcome: ReactNode;
   onSelectRoom: (room: Room) => void;
   onOpenAgent: (agent: Principal) => Promise<void> | void;
   onEditPerson: (user: User) => void;
-  onEditAgent: (agent: Principal) => void;
   onCreateChannel: (categoryId?: string | null) => void;
   onCreateCategory: () => void;
   onEditChannel: (room: Room) => void;
@@ -106,7 +103,6 @@ export default function WorkspaceMobile(props: Props) {
     me,
     rooms,
     categories,
-    teamMembers,
     user,
     userName,
     userFace,
@@ -124,11 +120,9 @@ export default function WorkspaceMobile(props: Props) {
     roomSubtitle,
     draft,
     boardProject,
-    welcome,
     onSelectRoom,
     onOpenAgent,
     onEditPerson,
-    onEditAgent,
     onCreateChannel,
     onCreateCategory,
     onEditChannel,
@@ -578,7 +572,6 @@ export default function WorkspaceMobile(props: Props) {
         me={me}
         rooms={rooms}
         categories={categories}
-        teamMembers={teamMembers}
         unreadRoomIds={unreadRoomIds}
         renderFace={faceOf}
         isAdmin={isAdmin}
@@ -586,9 +579,6 @@ export default function WorkspaceMobile(props: Props) {
         searchQuery={channelQuery}
         onSearchQuery={setChannelQuery}
         onSelectRoom={openRoom}
-        onOpenAgent={(bot) => void openAgent(bot)}
-        onEditPerson={onEditPerson}
-        onEditAgent={onEditAgent}
         onCreateChannel={onCreateChannel}
         onCreateCategory={onCreateCategory}
         onEditChannel={onEditChannel}
@@ -795,8 +785,9 @@ export default function WorkspaceMobile(props: Props) {
           messages={messages}
           title={roomTitle}
           subtitle={roomSubtitle}
+          projectId={boardProject.id}
+          projectRoot={status.workspaceRoot}
           draft={draft}
-          welcome={welcome}
           onBack={() => setPane("root")}
           onDraft={onDraft}
           onSend={onSend}
@@ -968,6 +959,7 @@ export default function WorkspaceMobile(props: Props) {
           pushedScreen()
         )}
       </div>
+      {activeTool ? <div className="m-sheet-grabber" aria-hidden="true" /> : null}
       <MobileDrawer
         open={drawerOpen}
         onClose={closeDrawer}

@@ -10,8 +10,10 @@ import { ConfirmProvider } from "./shared/ui/confirm";
 import { PromptProvider } from "./shared/ui/prompt";
 import App from "./app/App";
 import { installNativeInsets } from "./shared/platform/nativeInsets";
+import { installSheetSwipe } from "./shared/platform/sheetSwipe";
 
 installNativeInsets();
+installSheetSwipe();
 // Keep browser settings from the pre-Jeff build without asking the user to redo them.
 try {
   for (let index = 0; index < localStorage.length; index += 1) {

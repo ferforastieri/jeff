@@ -389,7 +389,7 @@ export function AgentComposer({ value, onChange, onSend, onStop, busy, placehold
               onCancel={audio.cancel}
               onStop={audio.stop}
             />
-          ) : mobile ? (
+          ) : mobile && !wide ? (
             <div className="agent-composer-row">
               {allowAttachments ? <Button type="button" variant="ghost" size="small" iconOnly leadingIcon={ImagePlus} aria-label="Anexar arquivo" title="Anexar arquivo (Ctrl+U)" onClick={() => fileRef.current?.click()} /> : null}
               <div className="agent-composer-field">

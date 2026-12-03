@@ -9,7 +9,6 @@ import {
   Menu,
   MenuCheckboxItem,
   Message,
-  MessageLookContext,
   MessageText,
   SearchField,
 } from "faang-ui";
@@ -18,7 +17,8 @@ import { ChannelGlyph } from "../WorkspaceGlyph";
 import type { User } from "../../../shared/api";
 import type { Principal, Room, RoomMessage } from "../../rooms/api";
 import { AgentComposer, type AgentAttachment } from "../../conversations/components/AgentComposer";
-import ChatMarkdown from "../../conversations/components/ChatMarkdown";
+import DiscordMessages from "../../rooms/DiscordMessages";
+import type { BotAvatar as BotAvatarName } from "../../agents/avatars";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import NotificationBell from "../../notifications/components/NotificationBell";
@@ -35,8 +35,9 @@ interface Props {
   messages: RoomMessage[];
   title: string;
   subtitle: string;
+  projectId: string;
+  projectRoot?: string;
   draft: string;
-  welcome: ReactNode;
   onBack: () => void;
   onDraft: (value: string) => void;
   onSend: (text: string, attachments: AgentAttachment[]) => void;
@@ -62,8 +63,9 @@ export default function ChatScreen({
   messages,
   title,
   subtitle,
+  projectId,
+  projectRoot,
   draft,
-  welcome,
   onBack,
   onDraft,
   onSend,
@@ -99,6 +101,26 @@ export default function ChatScreen({
 
   const channelAgents = room.members.filter((member) => member.kind === "bot");
   const other = room.kind === "dm" ? room.members.find((member) => member.id !== me?.id) ?? agent : null;
+  const composerMembers = useMemo(
+    () =>
+      room.members
+        .filter((member) => member.id !== me?.id)
+        .map((member) => {
+          const look = (member.avatar ?? {}) as { kind?: string; avatar?: string; color?: string };
+          return {
+            id: member.id,
+            name: member.name,
+            role: member.kind === "bot" ? "Agente" : "Membro",
+            kind: member.kind as "bot" | "human",
+            avatar:
+              member.kind === "bot"
+                ? ((look.kind === "agent" && look.avatar ? look.avatar : "jeff-logo") as BotAvatarName)
+                : undefined,
+            color: look.color,
+          };
+        }),
+    [me?.id, room.members],
+  );
 
   return (
     <div className="m-screen m-screen--chat">
@@ -160,11 +182,10 @@ export default function ChatScreen({
       </MobileScreenHeader>
 
       <div className="m-chatscroll" ref={scroller}>
-        <MessageLookContext.Provider value={{ style: "left", tone: "strong", mine: "var(--agent)", names: true, faces: true }}>
         <div className="m-chatlist">
           {messages.length === 0 && agent ? (
             <Message
-              className="m-arrival"
+              className="ws-arrival-message m-arrival"
               avatar={renderFace(agent, 28)}
               author={agent.name}
               time={formatTime(Date.now())}
@@ -176,38 +197,18 @@ export default function ChatScreen({
               </MessageText>
             </Message>
           ) : null}
-          {messages.length === 0 ? welcome : null}
-          {visible.map((message, index, list) => {
-            const author = people.get(message.author.id) ?? {
-              id: message.author.id,
-              name: message.author.name,
-              handle: message.author.handle,
-              kind: message.author.kind,
-              avatar: {},
-            } as Principal;
-            const previous = list[index - 1];
-            return (
-              <Message
-                key={message.id}
-                avatar={renderFace(author, 28)}
-                author={message.author.name}
-                time={formatTime(message.createdAt)}
-                own={message.author.id === me?.id}
-                agent={message.author.kind === "bot"}
-                grouped={previous?.author.id === message.author.id}
-              >
-                <MessageText>
-                  <ChatMarkdown text={message.text} />
-                </MessageText>
-              </Message>
-            );
-          })}
+          <DiscordMessages
+            messages={visible}
+            people={people.size ? [...people.values()] : []}
+            me={me}
+            projectId={projectId}
+            projectRoot={projectRoot}
+          />
           {visible.length === 0 && query ? (
             <p className="m-chatempty">Nenhuma mensagem encontrada.</p>
           ) : null}
           <div ref={end} />
         </div>
-        </MessageLookContext.Provider>
       </div>
 
       <footer className="m-composer">
@@ -216,9 +217,11 @@ export default function ChatScreen({
           onChange={onDraft}
           onSend={(text, files) => onSend(text, files)}
           busy={false}
-          placeholder={`Mensagem para ${title} · nada muda sem você`}
+          placeholder={room.kind === "dm" ? `Mensagem para ${title}` : `Mensagem em #${title}`}
+          wide
           allowAttachments
           history={messages.filter((message) => message.author.kind === "human").map((message) => message.text)}
+          members={composerMembers}
           ariaLabel={`Mensagem para ${title}`}
         />
       </footer>
