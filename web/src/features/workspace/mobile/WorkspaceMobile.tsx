@@ -1,17 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../../../app/store";
-import {
-  MessageSquare,
-  Search,
-} from "@jeff/icons";
+import { MessageSquare, Search } from "@jeff/icons";
 import { api, type OnboardingStatus, type Project, type User } from "../../../shared/api";
 import type { AppNotification, Tab } from "../../../app/store";
 import { channelsApi, type ChannelCategory, type Principal, type Room, type RoomMessage } from "../../rooms/api";
 import type { Section } from "../../settings/components/JeffSettings";
 import { SettingsView } from "../../settings/components/JeffSettings";
 import type { MemberStatus } from "../../../shared/ui/presence";
-import { usePrefs } from "../../../shared/prefs";
-import { Icon, Menu, MenuItem, MenuRadioGroup, type IconName } from "faang-ui";
+import { Icon, Menu, MenuRadioGroup, type IconName } from "faang-ui";
 import MobileScreenHeader from "../../../app/layouts/mobile/components/MobileScreenHeader";
 import MobileIconButton from "../../../app/layouts/mobile/components/MobileIconButton";
 import MobileDrawer, { type MobileDrawerRow, type MobileDrawerSection } from "../../../app/layouts/mobile/components/MobileDrawer";
@@ -23,7 +19,6 @@ import { restoredLayoutTabs } from "../../projects/layout";
 import { useLayoutTabs, useWorkspacePersistence } from "../../projects/hooks/useWorkspacePersistence";
 import { featureEnabled, useSettings, type WorkspaceFeature } from "../../settings/store";
 import { faceOf } from "../face";
-import { CategoryGlyph } from "../WorkspaceGlyph";
 import Board from "../../rooms/Board";
 import CalendarPanel from "../CalendarPanel";
 import WorkspaceSearch from "../WorkspaceSearch";
@@ -34,13 +29,17 @@ import AlertsScreen from "./AlertsScreen";
 import YouScreen from "./YouScreen";
 import ChannelToolsMobile from "./ChannelToolsMobile";
 import ChannelSessionsMobile from "./ChannelSessionsMobile";
+import ChannelFilesPanel from "../ChannelFilesPanel";
 import { CHANNEL_TOOLS, type ChannelToolId } from "../channelTools";
 import { WORKSPACE_MENU_ITEMS } from "../WorkspaceMenu";
 import { MobileEmpty } from "./mobile-ui";
 import JeffBell from "../../../shared/ui/JeffBell";
 
+const BotBrowserPanel = lazy(() => import("../../rooms/BotBrowserPanel"));
+
 export type MobileTab = "conversas" | "alertas" | "voce";
 type MobilePane = "root" | "chat" | "tasks" | "calendar" | "settings" | "search";
+type MobileChannelTool = ChannelToolId | "browser" | "generated";
 
 interface Props {
   status: OnboardingStatus;
@@ -156,11 +155,8 @@ export default function WorkspaceMobile(props: Props) {
   const [settingsSection, setSettingsSection] = useState<Section>("general");
   const [channelQuery, setChannelQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerQuery, setDrawerQuery] = useState("");
-  const prefs = usePrefs((state) => state.prefs);
-  const openDrawerCategories = prefs.sidebarCategories ?? {};
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
-  const [activeTool, setChannelToolId] = useState<ChannelToolId | null>(null);
+  const [activeTool, setChannelToolId] = useState<MobileChannelTool | null>(null);
   const [channelToolProjectId, setChannelToolProjectId] = useState<string | null>(null);
   const [channelToolRepoPath, setChannelToolRepoPath] = useState<string | null>(null);
   const [channelToolTarget, setChannelToolTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
@@ -339,15 +335,22 @@ export default function WorkspaceMobile(props: Props) {
   }
 
   async function openChannelTool(
-    tool: ChannelToolId,
+    tool: MobileChannelTool,
     room: Room | null = selectedRoom,
     repoPath?: string,
   ) {
-    if (!room || room.kind !== "room" || room.repos.length === 0) return;
+    if (!room || room.kind !== "room") return;
+    if (tool === "generated") {
+      setChannelToolId(tool);
+      setPane("chat");
+      setDrawerOpen(false);
+      return;
+    }
+    if (room.repos.length === 0) return;
     setChannelToolBusy(true);
     try {
       await resolveChannelProject(room, repoPath);
-      if (tool !== "terminal") useApp.getState().setSidebar(tool);
+      if (tool === "files" || tool === "db") useApp.getState().setSidebar(tool);
       setChannelToolId(tool);
       setPane("chat");
       setDrawerOpen(false);
@@ -435,99 +438,12 @@ export default function WorkspaceMobile(props: Props) {
     return { id, label, icon, onSelect, ...options };
   }
 
-  function toggleDrawerCategory(id: string) {
-    usePrefs.getState().update({
-      sidebarCategories: { ...openDrawerCategories, [id]: openDrawerCategories[id] === false },
-    });
-  }
-
-  function drawerChannelRow(room: Room, depth = 0): MobileDrawerRow {
-    return {
-      id: `room-${room.id}`,
-      label: room.name,
-      icon: <Icon name="channel" size={16} />,
-      depth,
-      active: pane === "chat" && selectedRoomId === room.id,
-      onSelect: () => openRoom(room),
-    };
-  }
-
-  function drawerCategoryRow(category: ChannelCategory, categoryRooms: Room[]): MobileDrawerRow {
-    const open = openDrawerCategories[category.id] !== false;
-    return {
-      id: `category-${category.id}`,
-      label: category.name,
-      icon: <CategoryGlyph category={category} size={20} />,
-      hint: `${categoryRooms.length} ${categoryRooms.length === 1 ? "canal" : "canais"}`,
-      onSelect: () => toggleDrawerCategory(category.id),
-      trailing: (
-        <>
-          <Icon name="chevronDown" size={14} className={`m-drawer__chevron${open ? " is-open" : ""}`} />
-          {isAdmin ? (
-            <button
-              type="button"
-              className="m-drawer__add"
-              aria-label={`Novo canal em ${category.name}`}
-              onClick={() => {
-                closeDrawer();
-                onCreateChannel(category.id);
-              }}
-            >
-              <Icon name="plus" size={16} />
-            </button>
-          ) : null}
-        </>
-      ),
-    };
-  }
-
-  const drawerNeedle = drawerQuery.trim().toLowerCase();
-  const inDrawer = (text: string) => !drawerNeedle || text.toLowerCase().includes(drawerNeedle);
-  const drawerChannels = rooms.filter((room) => room.kind === "room" && inDrawer(room.name));
-  const drawerUncategorized = drawerChannels.filter((room) => !room.categoryId);
-  const drawerCategorized = categories
-    .map((category) => ({ category, rooms: drawerChannels.filter((room) => room.categoryId === category.id) }))
-    .filter((group) => group.rooms.length > 0 || !drawerNeedle);
-  const drawerDms = rooms.filter((room) => {
-    if (room.kind !== "dm" || room.members.some((member) => member.kind === "bot")) return false;
-    const other = room.members.find((member) => member.id !== me?.id);
-    return inDrawer(other?.name || room.name);
-  });
-  const drawerCreateMenu = isAdmin ? (
-    <Menu
-      align="end"
-      label="Criar no workspace"
-      trigger={
-        <button type="button" className="m-drawer__add" aria-label="Criar canal ou categoria">
-          <Icon name="plus" size={16} />
-        </button>
-      }
-    >
-      <MenuItem
-        icon="channel"
-        onSelect={() => {
-          closeDrawer();
-          onCreateChannel(null);
-        }}
-      >
-        Novo canal
-      </MenuItem>
-      <MenuItem
-        icon="layers"
-        onSelect={() => {
-          closeDrawer();
-          onCreateCategory();
-        }}
-      >
-        Nova categoria
-      </MenuItem>
-    </Menu>
-  ) : undefined;
-
   const workspaceMenuItems = WORKSPACE_MENU_ITEMS.filter(
     (item) => isAdmin || item.section !== "teams",
   );
 
+  // The drawer mirrors the workspace menu of the desktop sidebar: places and
+  // settings, never the channel tree itself.
   const drawerSections: MobileDrawerSection[] = [
     {
       id: "nav",
@@ -548,40 +464,6 @@ export default function WorkspaceMobile(props: Props) {
           () => openSettings(item.section as Section),
         ),
       ),
-    },
-    {
-      id: "channels",
-      label: "Canais",
-      action: drawerCreateMenu,
-      note: drawerChannels.length === 0 ? (drawerQuery ? "Nenhum canal encontrado." : "Nenhum canal ainda.") : undefined,
-      rows: [
-        ...drawerUncategorized.map((room) => drawerChannelRow(room)),
-        ...drawerCategorized.flatMap(({ category, rooms: categoryRooms }) => {
-          const open = openDrawerCategories[category.id] !== false;
-          return [
-            drawerCategoryRow(category, categoryRooms),
-            ...(open ? categoryRooms.map((room) => drawerChannelRow(room, 1)) : []),
-          ];
-        }),
-      ],
-    },
-    {
-      id: "dms",
-      label: "Mensagens diretas",
-      note: drawerDms.length === 0 ? "Suas conversas com membros aparecem aqui." : undefined,
-      rows: drawerDms.length
-        ? drawerDms.map((room) => {
-            const other = room.members.find((member) => member.id !== me?.id);
-            return {
-              id: `dm-${room.id}`,
-              label: other?.name || room.name,
-              icon: <span className="m-drawer__face">{faceOf(other, 24)}</span>,
-              hint: "Conversa direta",
-              active: pane === "chat" && selectedRoomId === room.id,
-              onSelect: () => openRoom(room),
-            };
-          })
-        : [],
     },
   ];
 
@@ -643,11 +525,18 @@ export default function WorkspaceMobile(props: Props) {
   }
 
   function channelViewTabs() {
-    if (selectedRoom?.kind !== "room" || selectedRoom.repos.length === 0) return null;
-    const repo = channelToolRepoPath || selectedRoom.repos[0];
-    const aux = CHANNEL_TOOLS.filter(
-      (tool) => tool.id !== "terminal" && (!tool.feature || featureEnabled(workspaceFeatures, tool.feature)),
-    );
+    if (selectedRoom?.kind !== "room") return null;
+    const hasRepo = selectedRoom.repos.length > 0;
+    const repo = hasRepo ? channelToolRepoPath || selectedRoom.repos[0] : "";
+    const repoBusy = channelToolBusy || !hasRepo;
+    const tools: Array<{ id: MobileChannelTool; label: string; icon: IconName; disabled?: boolean }> = [
+      { id: "browser", label: "Navegador do bot", icon: "globe", disabled: repoBusy },
+      { id: "terminal", label: "Terminal do bot", icon: "code", disabled: repoBusy },
+      { id: "generated", label: "Gerados no canal", icon: "document" },
+      ...CHANNEL_TOOLS.filter(
+        (tool) => tool.id !== "terminal" && (hasRepo && (!tool.feature || featureEnabled(workspaceFeatures, tool.feature))),
+      ),
+    ];
     return (
       <>
         <div className="m-view-tabs" aria-label="Abas e ferramentas do canal">
@@ -660,16 +549,16 @@ export default function WorkspaceMobile(props: Props) {
           <Icon name="message" size={16} />
           <span>Canal</span>
         </button>
-        {aux.length > 0 ? <span className="m-view-tabs__sep" aria-hidden="true" /> : null}
-        {aux.map((tool) => (
+        {tools.length > 0 ? <span className="m-view-tabs__sep" aria-hidden="true" /> : null}
+        {tools.map((tool) => (
           <button
             key={tool.id}
             type="button"
             className={`m-view-tab m-view-tab--aux${activeTool === tool.id ? " is-active" : ""}`}
             aria-label={tool.label}
             aria-pressed={activeTool === tool.id}
-            title={tool.label}
-            disabled={channelToolBusy}
+            title={tool.disabled && !hasRepo ? "Escolha um repositório para usar esta ferramenta" : tool.label}
+            disabled={channelToolBusy || tool.disabled}
             onClick={() => void openChannelTool(tool.id)}
           >
             <Icon name={tool.icon} size={18} />
@@ -708,6 +597,21 @@ export default function WorkspaceMobile(props: Props) {
   }
 
   function pushedScreen() {
+    if (activeTool === "generated") {
+      return (
+        <div className="m-screen">
+          <MobileScreenHeader
+            title="Gerados"
+            subtitle={selectedRoom?.name}
+            onBack={() => setChannelToolId(null)}
+            backLabel="Voltar ao canal"
+          />
+          <div className="m-pushed__body m-pushed__body--panel">
+            <ChannelFilesPanel roomId={selectedRoom?.id ?? ""} roomName={roomTitle} />
+          </div>
+        </div>
+      );
+    }
     if (activeTool) {
       const project = projects.find((item) => item.id === channelToolProjectId);
       if (!project) {
@@ -723,6 +627,23 @@ export default function WorkspaceMobile(props: Props) {
           <div className="m-screen">
             <MobileScreenHeader title="Abrindo…" onBack={() => setChannelToolId(null)} backLabel="Voltar ao canal" />
             <MobileEmpty title="Carregando o projeto">Buscando as conversas do repositório.</MobileEmpty>
+          </div>
+        );
+      }
+      if (activeTool === "browser") {
+        return (
+          <div className="m-screen">
+            <MobileScreenHeader
+              title="Navegador do bot"
+              subtitle={project.name}
+              onBack={() => setChannelToolId(null)}
+              backLabel="Voltar ao canal"
+            />
+            <div className="m-pushed__body m-pushed__body--panel">
+              <Suspense fallback={<MobileEmpty title="Abrindo…">Carregando o navegador do agente.</MobileEmpty>}>
+                <BotBrowserPanel project={project} bots={bots} />
+              </Suspense>
+            </div>
           </div>
         );
       }
@@ -946,23 +867,6 @@ export default function WorkspaceMobile(props: Props) {
         meta={`${memberCount} ${memberCount === 1 ? "membro" : "membros"} · ${bots.length} ${bots.length === 1 ? "agente" : "agentes"}`}
         mark={<img src={workspaceLogo} alt="" draggable={false} />}
         sections={drawerSections}
-        children={
-          <div className="m-drawer__search">
-            <Search className="m-drawer__searchicon" />
-            <input
-              value={drawerQuery}
-              onChange={(event) => setDrawerQuery(event.target.value)}
-              placeholder="Buscar canais e membros"
-              aria-label="Buscar canais e membros"
-              inputMode="search"
-            />
-            {drawerQuery ? (
-              <button type="button" className="m-drawer__searchclear" onClick={() => setDrawerQuery("")} aria-label="Limpar busca">
-                <Icon name="close" size={14} />
-              </button>
-            ) : null}
-          </div>
-        }
       />
     </div>
   );
