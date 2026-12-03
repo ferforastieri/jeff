@@ -415,6 +415,8 @@ export function EditAgentDialog({
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -434,10 +436,24 @@ export function EditAgentDialog({
         .filter((room) => room.members.some((member) => member.id === agent.id))
         .map((room) => room.id),
     );
+    setSelectedTags(agent.tagIds ?? []);
     setError("");
     // The dialog opens with the agent's current channels; a background refresh must not reset the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void tagsApi
+      .list()
+      .then((result) => {
+        if (!cancelled) setTags(result.tags);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!agent) return null;
 
@@ -464,6 +480,7 @@ export function EditAgentDialog({
         effort,
         avatar,
         color,
+        tagIds: selectedTags,
       });
       for (const room of channels) {
         const was = room.members.some((member) => member.id === agent.id);
@@ -556,6 +573,30 @@ export function EditAgentDialog({
               Conectar IA
             </Button>
           )}
+        </Field>
+        <Field label="Tags">
+          <div className="ws-member-picker">
+            {tags.map((tag) => (
+              <label className="ws-picker-row" key={tag.id}>
+                <Checkbox
+                  checked={selectedTags.includes(tag.id)}
+                  onCheckedChange={(value) =>
+                    setSelectedTags((current) =>
+                      value === true
+                        ? [...new Set([...current, tag.id])]
+                        : current.filter((id) => id !== tag.id),
+                    )
+                  }
+                />
+                <TagGlyph tag={tag} size={16} />
+                <span className="ws-picker-copy">
+                  <strong>{tag.name}</strong>
+                  <small>{tag.allChannels ? "Todos os canais" : `${tag.channelIds.length} canais`}</small>
+                </span>
+              </label>
+            ))}
+            {tags.length === 0 ? <p className="ws-muted">Nenhuma tag criada ainda.</p> : null}
+          </div>
         </Field>
         <Field label="Canais">
           <div className="ws-member-picker">

@@ -197,6 +197,9 @@ impl Store {
         .bind(now)
         .execute(&self.pool)
         .await?;
+        if let Some(tag_ids) = input.tag_ids.as_ref() {
+            crate::features::rooms::tags::set_principal_tags(self, &id, tag_ids).await?;
+        }
         self.principal(&id).await
     }
 
@@ -267,6 +270,9 @@ impl Store {
         .bind(id)
         .execute(&self.pool)
         .await?;
+        if let Some(tag_ids) = input.tag_ids.as_ref() {
+            crate::features::rooms::tags::set_principal_tags(self, id, tag_ids).await?;
+        }
         self.principal(id).await
     }
 
@@ -1540,6 +1546,8 @@ mod tests {
             proxy: String::new(),
             avatar: String::new(),
             color: String::new(),
+
+            tag_ids: None,
         }
     }
 

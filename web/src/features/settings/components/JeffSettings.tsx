@@ -112,6 +112,10 @@ export function SettingsView({
 }) {
   const setUser = useApp((state) => state.setUser);
   const notify = useApp((state) => state.notify);
+  const isAdmin = user?.role === "admin";
+  const visibleSections = isAdmin
+    ? sections
+    : sections.filter((item) => item.id !== "teams");
   const [busy, setBusy] = useState(false);
   const [serverBusy, setServerBusy] = useState(false);
   const [serverDraft, setServerDraft] = useState(() => getApiBase() || window.location.origin);
@@ -169,7 +173,7 @@ export function SettingsView({
           <div className="settings__groups">
             <div className="settings__group">
               <ul>
-                {sections.map((item) => (
+                {visibleSections.map((item) => (
                   <li key={item.id}>
                     <button
                       type="button"

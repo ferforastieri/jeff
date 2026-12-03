@@ -382,6 +382,8 @@ impl RoomGateway {
                         proxy: args["proxy"].as_str().unwrap_or("").to_string(),
                         avatar: String::new(),
                         color: String::new(),
+
+                        tag_ids: None,
                     })
                     .await?;
                 Ok(json!({ "agent": bot }))
@@ -1224,6 +1226,8 @@ mod tests {
                 proxy: String::new(),
                 avatar: String::new(),
                 color: String::new(),
+
+                tag_ids: None,
             })
             .await
             .unwrap();

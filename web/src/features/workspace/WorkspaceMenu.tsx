@@ -26,6 +26,7 @@ interface Props {
   workspaceLogo: string;
   memberCount: number;
   botFaces: Array<{ id: string; face: ReactNode }>;
+  isAdmin: boolean;
   onSettings: (section: WorkspaceMenuSection) => void;
 }
 
@@ -38,8 +39,12 @@ export default function WorkspaceMenu({
   workspaceLogo,
   memberCount,
   botFaces,
+  isAdmin,
   onSettings,
 }: Props) {
+  const items = isAdmin
+    ? WORKSPACE_MENU_ITEMS
+    : WORKSPACE_MENU_ITEMS.filter((item) => item.section !== "teams");
   const membersWord = memberCount === 1 ? "membro" : "membros";
   const agentsWord = botFaces.length === 1 ? "agente" : "agentes";
   const summary = `${memberCount} ${membersWord} · ${botFaces.length} ${agentsWord}`;
@@ -67,7 +72,7 @@ export default function WorkspaceMenu({
       backdrop={<WorkspaceMenuSky />}
     >
       <MenuOverlayGroup label={`Menu do workspace ${teamName}`}>
-        {WORKSPACE_MENU_ITEMS.map((item) => (
+        {items.map((item) => (
           <MenuOverlayItem key={item.section} icon={item.icon} onSelect={() => onSettings(item.section)}>
             {item.label}
           </MenuOverlayItem>

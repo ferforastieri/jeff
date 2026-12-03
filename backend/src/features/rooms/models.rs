@@ -169,6 +169,10 @@ pub struct CreateBotInput {
     pub avatar: String,
     #[serde(default)]
     pub color: String,
+    /// Tags shown beside the agent and used by the team screens. An empty
+    /// list clears them; omitting the field leaves them untouched.
+    #[serde(default)]
+    pub tag_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

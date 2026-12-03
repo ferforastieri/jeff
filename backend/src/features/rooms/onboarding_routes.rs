@@ -252,6 +252,8 @@ Quando faltar uma decisão que muda o caminho, pergunte.",
                     proxy: String::new(),
                     avatar: String::new(),
                     color: String::new(),
+
+                    tag_ids: None,
                 })
                 .await?
         }

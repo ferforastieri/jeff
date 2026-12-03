@@ -114,6 +114,7 @@ export interface CreateBotBody {
   proxy?: string;
   avatar?: string;
   color?: string;
+  tagIds?: string[];
 }
 
 export interface Card {

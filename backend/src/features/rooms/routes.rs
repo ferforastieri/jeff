@@ -16,7 +16,8 @@ use sqlx::Row;
 use super::{AppState, AuthContext};
 use crate::errors::{bad_request, AppError, AppResult};
 use crate::features::rooms::models::{
-    CreateBotInput, CreateCardInput, CreateRoomInput, QueueInput, SendMessageInput, UpdateCardInput,
+    CreateBotInput, CreateCardInput, CreateRoomInput, QueueInput, Room, SendMessageInput,
+    UpdateCardInput,
 };
 use crate::model::Project;
 
@@ -39,7 +40,16 @@ pub(super) async fn list_principals(
 ) -> AppResult<Json<Value>> {
     let me = state.store.ensure_human_principal(auth.user.id).await?;
     let bots = state.store.list_bots().await?;
-    Ok(Json(json!({ "me": me, "bots": bots })))
+    let me_tags = crate::features::rooms::tags::tags_for_principal(&state.store, &me.id).await?;
+    let me = crate::features::rooms::tags::json_for_principal(&me, &me_tags);
+    let mut bots_json = Vec::with_capacity(bots.len());
+    for bot in bots {
+        let tags = crate::features::rooms::tags::tags_for_principal(&state.store, &bot.id).await?;
+        bots_json.push(crate::features::rooms::tags::json_for_principal(
+            &bot, &tags,
+        ));
+    }
+    Ok(Json(json!({ "me": me, "bots": bots_json })))
 }
 
 pub(super) async fn create_bot(
@@ -50,7 +60,11 @@ pub(super) async fn create_bot(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
-    Ok(Json(json!(state.store.create_bot(input).await?)))
+    let bot = state.store.create_bot(input).await?;
+    let tags = crate::features::rooms::tags::tags_for_principal(&state.store, &bot.id).await?;
+    Ok(Json(crate::features::rooms::tags::json_for_principal(
+        &bot, &tags,
+    )))
 }
 
 pub(super) async fn update_bot(
@@ -62,7 +76,11 @@ pub(super) async fn update_bot(
     if !auth.user.is_admin() {
         return Err(AppError::Forbidden);
     }
-    Ok(Json(json!(state.store.update_bot(&id, input).await?)))
+    let bot = state.store.update_bot(&id, input).await?;
+    let tags = crate::features::rooms::tags::tags_for_principal(&state.store, &bot.id).await?;
+    Ok(Json(crate::features::rooms::tags::json_for_principal(
+        &bot, &tags,
+    )))
 }
 
 pub(super) async fn delete_bot(
@@ -94,11 +112,15 @@ pub(super) async fn list_rooms(
     state.store.project(&project).await?;
     let me = state.store.ensure_human_principal(auth.user.id).await?;
     let rooms = state.store.list_rooms(&project).await?;
-    let visible: Vec<_> = rooms
+    let visible = rooms
         .into_iter()
         .filter(|room| room.members.iter().any(|member| member.id == me.id))
-        .collect();
-    Ok(Json(json!({ "rooms": visible })))
+        .collect::<Vec<_>>();
+    let mut rooms = Vec::with_capacity(visible.len());
+    for room in visible {
+        rooms.push(room_with_member_tags(&state.store, room).await?);
+    }
+    Ok(Json(json!({ "rooms": rooms })))
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -453,8 +475,28 @@ pub(super) async fn add_member(
     Ok(Json(json!(member)))
 }
 
-fn can_see_room(room: &crate::features::rooms::models::Room, me_id: &str) -> bool {
+fn can_see_room(room: &Room, me_id: &str) -> bool {
     room.members.iter().any(|member| member.id == me_id)
+}
+
+/// A channel's members carry their tag chips in the same payload the sidebar
+/// already reads, so every screen can show them beside the member's name.
+async fn room_with_member_tags(
+    store: &crate::platform::store::Store,
+    room: Room,
+) -> AppResult<Value> {
+    let mut value = serde_json::to_value(&room)?;
+    let mut members = Vec::with_capacity(room.members.len());
+    for member in &room.members {
+        let tags = crate::features::rooms::tags::tags_for_principal(store, &member.id).await?;
+        members.push(crate::features::rooms::tags::json_for_principal(
+            member, &tags,
+        ));
+    }
+    if let Some(object) = value.as_object_mut() {
+        object.insert("members".into(), Value::Array(members));
+    }
+    Ok(value)
 }
 
 /// Channels are top-level: the workspace project that stores them never
@@ -473,11 +515,15 @@ pub(super) async fn list_channels(
     )
     .await?;
     let rooms = state.store.list_rooms(&project.id).await?;
-    let visible: Vec<_> = rooms
+    let visible = rooms
         .into_iter()
         .filter(|room| can_see_room(room, &me.id))
-        .collect();
-    Ok(Json(json!({ "rooms": visible })))
+        .collect::<Vec<_>>();
+    let mut rooms = Vec::with_capacity(visible.len());
+    for room in visible {
+        rooms.push(room_with_member_tags(&state.store, room).await?);
+    }
+    Ok(Json(json!({ "rooms": rooms })))
 }
 
 #[derive(Debug, Deserialize)]

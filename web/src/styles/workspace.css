@@ -8258,3 +8258,11 @@ html:not([data-pointer]) .store-back:focus-visible {
   color: var(--muted);
   font-size: 10.5px;
 }
+
+/* The workspace menu options hover exactly like the sidebar rows. */
+.ac-mo .ac-mo__item:hover,
+.ac-mo .ac-mo__item:focus-visible,
+.ac-mo .ac-mo__item[data-highlighted] {
+  background: var(--side-hover, #1a1c20);
+  color: var(--ink, #efefec);
+}

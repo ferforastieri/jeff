@@ -177,7 +177,20 @@ export default function TeamsSettings({ workspaceName, agents, userStatus = "onl
             <div className="team-row" key={bot.id}>
               <span className="team-row__face">{faceOf(bot, 36)}</span>
               <span className="team-row__copy">
-                <strong>{bot.name}</strong>
+                <span className="team-row__name">
+                  <strong>{bot.name}</strong>
+                  <span className="team-row__tags">
+                    {(bot.tags ?? []).map((tag) => {
+                      const icon = bot.tagIcons?.[tag];
+                      return (
+                        <span className="team-tag" key={tag}>
+                          <TagIconMark icon={icon} size={14} />
+                          {tag}
+                        </span>
+                      );
+                    })}
+                  </span>
+                </span>
                 <span>{bot.bot?.title || "agente"}</span>
               </span>
               {isAdmin ? (

@@ -407,6 +407,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
       ...visibleUsers.map((user) => {
         const self = user.id === me?.userId;
         const presence: MemberStatus = self ? userStatus : "offline";
+        const principal = self ? me : byUser.get(user.id) ?? null;
         return {
           key: `user:${user.id}`,
           name: user.displayName || user.username,
@@ -416,9 +417,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
           kind: "human" as const,
           user,
           bot: null as Principal | null,
-          principal: self ? me : byUser.get(user.id) ?? null,
-          tags: byUser.get(user.id)?.tags ?? [],
-          tagIcons: byUser.get(user.id)?.tagIcons ?? ({} as Record<string, string>),
+          principal,
+          tags: principal?.tags ?? [],
+          tagIcons: principal?.tagIcons ?? ({} as Record<string, string>),
         };
       }),
       ...bots.map((bot) => {
@@ -434,8 +435,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
           user: null,
           bot,
           principal: bot,
-          tags: [],
-          tagIcons: {} as Record<string, string>,
+          tags: bot.tags ?? [],
+          tagIcons: bot.tagIcons ?? ({} as Record<string, string>),
         };
       }),
     ];
@@ -3398,6 +3399,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
         workspaceLogo={workspaceLogo}
         memberCount={status.memberCount}
         botFaces={bots.map((bot) => ({ id: bot.id, face: faceOf(bot, 20) }))}
+        isAdmin={status.isAdmin}
         onSettings={openSettingsScreen}
       />
 
