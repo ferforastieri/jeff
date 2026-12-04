@@ -709,7 +709,16 @@ impl RoomQueue {
 
 /// Rebuilds the channel scope links. Only symlinks are removed, so unrelated
 /// files under the data directory are never touched.
+/// Several bots can process the same channel concurrently. Rebuilding the
+/// scope symlinks is read-modify-write, so serialize it per process; without
+/// this, one bot deletes a link while another is creating it and the run dies
+/// with `EEXIST`.
+static SCOPE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn sync_scope(scope: &Path, roots: &[PathBuf]) -> std::io::Result<()> {
+    let _guard = SCOPE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     std::fs::create_dir_all(scope)?;
     #[cfg(unix)]
     {
@@ -883,5 +892,24 @@ mod tests {
             std::fs::read_to_string(scope.join("keep.txt")).unwrap(),
             "x"
         );
+    }
+
+    #[test]
+    fn scope_sync_survives_concurrent_bots() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("gold-seller");
+        std::fs::create_dir_all(&repo).unwrap();
+        let scope = dir.path().join("scope");
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let scope = scope.clone();
+                let repo = repo.clone();
+                std::thread::spawn(move || sync_scope(&scope, &[repo]))
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap().expect("scope sync must not race");
+        }
+        assert!(scope.join("gold-seller").is_symlink());
     }
 }

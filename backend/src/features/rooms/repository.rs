@@ -50,6 +50,20 @@ async fn replace_channel_bots(
     Ok(())
 }
 
+/// A harness session keeps the directory and MCP catalog it was created with.
+/// When a channel's repos change, the cached session must be dropped so the
+/// next turn starts in the new channel scope and receives terminal tools.
+async fn reset_room_sessions(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    room_id: &str,
+) -> AppResult<()> {
+    sqlx::query("DELETE FROM room_sessions WHERE room_id = $1")
+        .bind(room_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 fn principal_from_row(row: &sqlx::sqlite::SqliteRow) -> AppResult<Principal> {
     let avatar: String = row.try_get("avatar")?;
     let bot: Option<String> = row.try_get("bot")?;
@@ -541,7 +555,10 @@ impl Store {
         room_id: &str,
         repos: Vec<String>,
     ) -> AppResult<Room> {
+        let existing = self.room(project_id, room_id).await?;
+        let repos_changed = existing.repos != repos;
         let now = now_ms();
+        let mut tx = self.pool.begin().await?;
         let affected = sqlx::query(
             "UPDATE rooms SET repos = $1, updated_at = $2 WHERE id = $3 AND project_id = $4",
         )
@@ -549,12 +566,16 @@ impl Store {
         .bind(now)
         .bind(room_id)
         .bind(project_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
         if affected == 0 {
             return Err(AppError::NotFound);
         }
+        if repos_changed {
+            reset_room_sessions(&mut tx, room_id).await?;
+        }
+        tx.commit().await?;
         self.room(project_id, room_id).await
     }
 
@@ -618,6 +639,9 @@ impl Store {
         // People join channels through their tags; editing a channel only
         // changes its agents. Human memberships stay untouched.
         replace_channel_bots(&mut tx, room_id, agent_ids).await?;
+        if existing.repos != repos {
+            reset_room_sessions(&mut tx, room_id).await?;
+        }
         tx.commit().await?;
         self.room(project_id, room_id).await
     }
@@ -2028,6 +2052,74 @@ mod tests {
         assert!(cleared.owner.is_none());
         assert_eq!(cleared.priority, "high");
         assert!(store.move_card("p1", &card.id, "nope").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn changing_channel_repos_resets_cached_bot_sessions() {
+        let (_dir, store) = store().await;
+        let me = store.ensure_human_principal(1).await.unwrap();
+        let ana = store.create_bot(bot("ana")).await.unwrap();
+        let room = store
+            .create_room(
+                "p1",
+                &me,
+                CreateRoomInput {
+                    name: "Gold Seller".into(),
+                    title: String::new(),
+                    instructions: String::new(),
+                    lead_id: Some(ana.id.clone()),
+                    member_ids: vec![ana.id.clone()],
+                    category_id: None,
+                    visibility: "private".into(),
+                    icon: String::new(),
+                    repos: Vec::new(),
+                },
+            )
+            .await
+            .unwrap();
+        let cache = "INSERT INTO room_sessions(principal_id,room_id,engine,session_id,updated_at)
+                     VALUES($1,$2,'opencode','ses_old',0)";
+        sqlx::query(cache)
+            .bind(&ana.id)
+            .bind(&room.id)
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        store
+            .set_room_repos("p1", &room.id, vec!["/work/repos/smart/gold-seller".into()])
+            .await
+            .unwrap();
+        let after_change: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM room_sessions WHERE room_id = $1")
+                .bind(&room.id)
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            after_change, 0,
+            "a repo change must drop the old harness session"
+        );
+
+        sqlx::query(cache)
+            .bind(&ana.id)
+            .bind(&room.id)
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        store
+            .set_room_repos("p1", &room.id, vec!["/work/repos/smart/gold-seller".into()])
+            .await
+            .unwrap();
+        let unchanged: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM room_sessions WHERE room_id = $1")
+                .bind(&room.id)
+                .fetch_one(&store.pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            unchanged, 1,
+            "saving the same repos keeps the working session"
+        );
     }
 }
 
