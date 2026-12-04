@@ -505,11 +505,12 @@ impl Runtime {
         project: &str,
         chat: &str,
         before: Option<i64>,
+        full: bool,
     ) -> AppResult<Value> {
         let mut value = self
             .inner
             .repo
-            .snapshot(user, project, chat, before)
+            .snapshot(user, project, chat, before, full)
             .await?;
         let drafts = self
             .inner

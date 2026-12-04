@@ -178,8 +178,8 @@ struct Link {
     id: u64,
     process: Option<(Child, ChildStdin, BufReader<ChildStdout>)>,
 }
-impl Drop for Link {
-    fn drop(&mut self) {
+impl Link {
+    fn stop_process_group(&self) {
         #[cfg(unix)]
         if let Some((child, _, _)) = &self.process {
             if let Some(id) = child.id() {
@@ -188,6 +188,12 @@ impl Drop for Link {
                 }
             }
         }
+    }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.stop_process_group();
     }
 }
 
@@ -289,7 +295,7 @@ impl Service {
                 &encrypt(&self.key, &serde_json::to_string(&all)?)?,
             )
             .await?;
-        self.pool.lock().await.clear();
+        self.stop().await;
         Ok(saved)
     }
     /// A one-click OAuth connector upserts its server by display name.
@@ -328,7 +334,7 @@ impl Service {
                 &encrypt(&self.key, &serde_json::to_string(&all)?)?,
             )
             .await?;
-        self.pool.lock().await.clear();
+        self.stop().await;
         Ok(())
     }
     pub async fn maintain(&self) {
@@ -337,7 +343,18 @@ impl Service {
         });
     }
     pub async fn stop(&self) {
-        self.pool.lock().await.clear();
+        let cached = std::mem::take(&mut *self.pool.lock().await);
+        for connection in cached.into_values() {
+            if let Ok(link) = Arc::try_unwrap(connection.link) {
+                let mut link = link.into_inner();
+                link.stop_process_group();
+                if let Some((mut child, _, _)) = link.process.take() {
+                    if let Err(error) = child.kill().await {
+                        tracing::debug!(%error, "MCP child shutdown");
+                    }
+                }
+            }
+        }
     }
     pub fn stop_now(&self) {
         if let Ok(mut pool) = self.pool.try_lock() {

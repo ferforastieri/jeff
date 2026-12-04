@@ -36,27 +36,17 @@ impl RoutineScheduler {
         });
     }
 
-    pub fn start(store: Store, rooms: RoomQueue) {
-        Self::new(store, rooms).spawn();
-    }
-
     pub async fn tick(&self, now: i64) -> AppResult<usize> {
         let due = self.store.due_routines(now).await?;
         let mut started = 0;
-        for listed in due {
-            let Ok(current) = self.store.routine(&listed.project_id, &listed.id).await else {
+        for (project_id, routine_id, trigger_id, next_run_at) in due {
+            let Ok(current) = self.store.routine(&project_id, &routine_id).await else {
                 continue;
             };
             if !current.active
-                || current.trigger.id != listed.trigger.id
-                || current.trigger.next_run_at != listed.trigger.next_run_at
+                || current.trigger.id != trigger_id
+                || current.trigger.next_run_at != Some(next_run_at)
             {
-                continue;
-            }
-            let Some(next_run_at) = current.trigger.next_run_at else {
-                continue;
-            };
-            if next_run_at > now {
                 continue;
             }
 
@@ -169,7 +159,7 @@ impl RoutineScheduler {
         };
         let deliveries = match self
             .store
-            .enqueue_room_deliveries(&routine.room_id, &message, &[agent.id.clone()])
+            .enqueue_room_deliveries(&routine.room_id, &message, std::slice::from_ref(&agent.id))
             .await
         {
             Ok(deliveries) => deliveries,

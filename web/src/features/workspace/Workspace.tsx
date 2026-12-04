@@ -116,6 +116,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   );
   const [me, setMe] = useState<Principal | null>(null);
   const [bots, setBots] = useState<Principal[]>([]);
+  const reloadRoom = useRef<(() => void) | null>(null);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [chatQuery, setChatQuery] = useState("");
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
@@ -906,14 +907,24 @@ export default function Workspace({ status, onStatusChange }: Props) {
       return;
     }
     let cancelled = false;
+    let loading = false;
+    let revision: string | undefined;
     async function load() {
+      if (cancelled || loading) return;
+      loading = true;
       try {
-        const result = await channelsApi.messages(selectedRoomId);
-        if (!cancelled) setMessages(result.messages);
+        const result = await channelsApi.messages(selectedRoomId, revision);
+        if (!cancelled && result.messages) {
+          setMessages(result.messages);
+          revision = result.revision;
+        }
       } catch {
         /* the next poll tries again */
+      } finally {
+        loading = false;
       }
     }
+    reloadRoom.current = load;
     void load();
     const timer = window.setInterval(() => void load(), liveRun ? 1200 : 4000);
     return () => {
@@ -1112,8 +1123,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
         ? `${value || "Arquivos anexados"}\n\n${links.join("\n")}`
         : value;
       await channelsApi.send(selectedRoomId, { text: body });
-      const result = await channelsApi.messages(selectedRoomId);
-      setMessages(result.messages);
+      reloadRoom.current?.();
     } catch (cause) {
       setDraft(draftKey, value);
       setError(cause instanceof Error ? cause.message : "Não foi possível enviar.");

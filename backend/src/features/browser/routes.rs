@@ -73,42 +73,22 @@ async fn browser_socket(mut socket: WebSocket, session: Arc<BrowserSession>) {
         let message = json!({ "type": "error", "message": error }).to_string();
         let _ = socket.send(Message::Text(message.into())).await;
     }
-    if let Some(frame) = session.latest_frame() {
-        let message = json!({
-            "type": "frame",
-            "data": frame.data,
-            "width": frame.width,
-            "height": frame.height,
-            "url": frame.url,
-        })
-        .to_string();
-        if socket.send(Message::Text(message.into())).await.is_err() {
-            finish_client(&session).await;
-            return;
-        }
-    }
     let mut frames = session.subscribe();
+    frames.mark_changed();
     let mut heartbeat = tokio::time::interval(Duration::from_secs(2));
     let mut last_client = Instant::now();
     loop {
         tokio::select! {
-            frame = frames.recv() => {
-                match frame {
-                    Ok(frame) => {
-                        let message = json!({
-                            "type": "frame",
-                            "data": frame.data,
-                            "width": frame.width,
-                            "height": frame.height,
-                            "url": frame.url,
-                        })
-                        .to_string();
-                        if socket.send(Message::Text(message.into())).await.is_err() {
-                            break;
-                        }
+            changed = frames.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let frame = frames.borrow_and_update().clone();
+                if let Some(frame) = frame {
+                    let Ok(message) = serde_json::to_string(frame.as_ref()) else { break };
+                    if socket.send(Message::Text(message.into())).await.is_err() {
+                        break;
                     }
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(broadcast::error::RecvError::Closed) => break,
                 }
             }
             incoming = socket.recv() => {

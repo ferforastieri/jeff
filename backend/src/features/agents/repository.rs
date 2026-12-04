@@ -4,6 +4,7 @@ use crate::{
     errors::{AppError, AppResult},
     store::Store,
 };
+use futures_util::TryStreamExt;
 use serde_json::{json, Value};
 use sqlx::Row;
 
@@ -598,19 +599,25 @@ impl Repository {
         project: &str,
         chat: &str,
         before: Option<i64>,
+        full: bool,
     ) -> AppResult<Value> {
-        let rows=sqlx::query("SELECT m.seq,m.display FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.project_id=$2 AND s.chat_id=$3 AND s.archived=0 AND COALESCE(json_extract(m.display,'$.hidden'),'false') <> 'true' AND ($4 IS NULL OR m.seq<$5) ORDER BY m.seq DESC LIMIT 161")
-            .bind(user).bind(project).bind(chat).bind(before).bind(before).fetch_all(self.0.pool()).await?;
-        let more = rows.len() > 160;
+        let mut rows=sqlx::query("SELECT m.seq,m.display FROM agent_messages m JOIN agent_sessions s ON s.id=m.session_id WHERE s.user_id=$1 AND s.project_id=$2 AND s.chat_id=$3 AND s.archived=0 AND COALESCE(json_extract(m.display,'$.hidden'),'false') <> 'true' AND ($4 IS NULL OR m.seq<$5) ORDER BY m.seq DESC LIMIT $6")
+            .bind(user).bind(project).bind(chat).bind(before).bind(before).bind(if full { -1_i64 } else { 161 }).fetch(self.0.pool());
+        let mut more = false;
         let mut items = Vec::new();
         let mut cursor = None;
-        for row in rows.into_iter().take(160) {
+        while let Some(row) = rows.try_next().await? {
+            if !full && items.len() == 160 {
+                more = true;
+                break;
+            }
             let seq: i64 = row.get("seq");
             let mut v: Value = serde_json::from_str(row.get::<&str, _>("display"))?;
             v["seq"] = json!(seq);
             cursor = Some(seq);
             items.push(v);
         }
+        drop(rows);
         items.reverse();
         let runs:Vec<Run>=sqlx::query_as("SELECT id,session_id,parent_id,chat_id,agent_id,state,error,created_at,finished_at FROM agent_runs WHERE user_id=$1 AND project_id=$2 AND chat_id=$3 ORDER BY created_at DESC LIMIT 32")
             .bind(user).bind(project).bind(chat).fetch_all(self.0.pool()).await?;
@@ -631,9 +638,9 @@ impl Repository {
                 approvals.push(item);
             }
         }
-        Ok(
-            json!({"messages":items,"hasMore":more,"cursor":cursor,"runs":runs,"approvals":approvals,"questions":questions}),
-        )
+        let mut snapshot = json!({"hasMore":more,"cursor":cursor,"runs":runs,"approvals":approvals,"questions":questions});
+        snapshot["messages"] = Value::Array(items);
+        Ok(snapshot)
     }
 
     pub async fn usage(&self, user: i64, project: &str, chat: Option<&str>) -> AppResult<Value> {

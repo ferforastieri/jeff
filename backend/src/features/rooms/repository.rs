@@ -944,8 +944,18 @@ impl Store {
         before_seq: Option<i64>,
         limit: i64,
     ) -> AppResult<Vec<Message>> {
-        let limit = limit.clamp(1, 200);
-        let rows = sqlx::query(
+        self.read_room_messages(room_id, before_seq, limit.clamp(1, 200))
+            .await
+    }
+
+    pub(crate) async fn read_room_messages(
+        &self,
+        room_id: &str,
+        before_seq: Option<i64>,
+        limit: i64,
+    ) -> AppResult<Vec<Message>> {
+        use futures_util::TryStreamExt;
+        let mut rows = sqlx::query(
             "SELECT m.seq,m.id,m.room_id,m.author_id,m.text,m.kind,m.reply_to,m.task_id,m.created_at,
                     p.name AS author_name,p.handle AS author_handle,p.kind AS author_kind
              FROM room_messages m JOIN principals p ON p.id = m.author_id
@@ -955,29 +965,26 @@ impl Store {
         .bind(room_id)
         .bind(before_seq.unwrap_or(i64::MAX))
         .bind(limit)
-        .fetch_all(&self.pool)
-        .await?;
-        let mut messages: Vec<Message> = rows
-            .iter()
-            .map(|row| {
-                Ok(Message {
-                    seq: row.try_get("seq")?,
-                    id: row.try_get("id")?,
-                    room_id: row.try_get("room_id")?,
-                    author: Author {
-                        id: row.try_get("author_id")?,
-                        name: row.try_get("author_name")?,
-                        handle: row.try_get("author_handle")?,
-                        kind: row.try_get("author_kind")?,
-                    },
-                    text: row.try_get("text")?,
-                    kind: row.try_get("kind")?,
-                    reply_to: row.try_get("reply_to")?,
-                    task_id: row.try_get("task_id")?,
-                    created_at: row.try_get("created_at")?,
-                })
-            })
-            .collect::<AppResult<Vec<_>>>()?;
+        .fetch(&self.pool);
+        let mut messages = Vec::new();
+        while let Some(row) = rows.try_next().await? {
+            messages.push(Message {
+                seq: row.try_get("seq")?,
+                id: row.try_get("id")?,
+                room_id: row.try_get("room_id")?,
+                author: Author {
+                    id: row.try_get("author_id")?,
+                    name: row.try_get("author_name")?,
+                    handle: row.try_get("author_handle")?,
+                    kind: row.try_get("author_kind")?,
+                },
+                text: row.try_get("text")?,
+                kind: row.try_get("kind")?,
+                reply_to: row.try_get("reply_to")?,
+                task_id: row.try_get("task_id")?,
+                created_at: row.try_get("created_at")?,
+            });
+        }
         messages.reverse();
         Ok(messages)
     }

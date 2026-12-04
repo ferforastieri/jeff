@@ -39,7 +39,6 @@ export function reconcileNativeRuns(current: AgentRun[], incoming: AgentRun[]): 
 export function useAgentChat(project: string, chat: string | undefined) {
   const [state, setState] = useState<AgentSnapshot>(empty);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
   const [compacting, setCompacting] = useState(false);
   const [usage, setUsage] = useState<AgentUsage>({ inputTokens: 0, outputTokens: 0, cachedTokens: 0, calls: 0 });
   const generation = useRef(0);
@@ -52,7 +51,7 @@ export function useAgentChat(project: string, chat: string | undefined) {
   const refresh = useCallback(async (replace = false) => {
     if (!chat) return;
     const start = scopeRef.current;
-    const snapshot = await agentApi.snapshot(project, chat);
+    const snapshot = await agentApi.snapshot(project, chat, replace);
     if (start !== scopeRef.current) return;
     setState((current) => {
       const runs = reconcileNativeRuns(replace ? [] : current.runs, snapshot.runs);
@@ -69,30 +68,37 @@ export function useAgentChat(project: string, chat: string | undefined) {
     if (!chat) return;
     let stopped = false;
     let syncing = false;
+    let needsHistory = true;
     const sync = async () => {
       if (syncing || stopped) return;
       syncing = true;
+      const full = needsHistory;
+      needsHistory = false;
       try {
-        const snapshot = await agentApi.snapshot(project, chat);
+        const snapshot = await agentApi.snapshot(project, chat, full);
         if (stopped || generation.current !== epoch) return;
         setState((current) => {
           const runs = reconcileNativeRuns(current.runs, snapshot.runs);
           return { ...snapshot, runs, messages: mergeNativeMessages(current.messages, [...snapshot.messages, ...snapshot.drafts]) };
         });
         setError("");
-      } catch (e) { if (!stopped) setError(e instanceof Error ? e.message : "Falha ao carregar conversa"); }
-      finally { syncing = false; }
+      } catch (e) {
+        if (full) needsHistory = true;
+        if (!stopped) setError(e instanceof Error ? e.message : "Falha ao carregar conversa");
+      } finally { syncing = false; }
     };
     void sync();
     void agentApi.usage(project, chat).then((value) => { if (!stopped) setUsage(value); }).catch(() => undefined);
     const stream = new EventSource(agentApi.events(project), { withCredentials: true });
-    stream.addEventListener("resync", () => { void sync(); });
+    const recoverHistory = () => { needsHistory = true; void sync(); };
+    stream.addEventListener("resync", recoverHistory);
+    stream.addEventListener("open", () => { if (needsHistory) void sync(); });
     // A lost SSE connection must not leave the chat "thinking" forever: the
     // EventSource reconnects, and this also reconciles from the authoritative
     // snapshot. While a run is active we poll as a safety net for buffered or
     // dropped events.
-    stream.onerror = () => { if (!stopped) void sync(); };
-    const poll = window.setInterval(() => { if (busyRef.current) void sync(); }, 3000);
+    stream.onerror = () => { needsHistory = true; };
+    const poll = window.setInterval(() => { if (busyRef.current || needsHistory) void sync(); }, 3000);
     stream.addEventListener("agent", (raw) => {
       if (stopped) return;
       const event = JSON.parse((raw as MessageEvent).data) as { chatId: string; type: string; data: unknown };
@@ -143,14 +149,5 @@ export function useAgentChat(project: string, chat: string | undefined) {
     return () => { stopped = true; stream.close(); window.clearInterval(poll); document.removeEventListener("visibilitychange", visible); };
   }, [project, chat]);
 
-  const older = async () => {
-    if (!chat || loading || !state.hasMore || state.cursor == null) return;
-    setLoading(true); const start = scopeRef.current;
-    try {
-      const page = await agentApi.snapshot(project, chat, state.cursor);
-      if (start === scopeRef.current) setState((current) => ({ ...current, messages: mergeNativeMessages(current.messages, page.messages), cursor: page.cursor, hasMore: page.hasMore }));
-    } catch (e) { setError(e instanceof Error ? e.message : "Falha no histórico"); }
-    finally { setLoading(false); }
-  };
-  return { ...state, error, setError, usage, loading, older, refresh, compacting, busy: state.runs.some(isActive) };
+  return { ...state, error, setError, usage, refresh, compacting, busy: state.runs.some(isActive) };
 }

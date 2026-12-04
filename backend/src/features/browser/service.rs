@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{json, Value};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -19,7 +19,7 @@ const VIEWPORT_HEIGHT: u32 = 800;
 const FRAME_QUALITY: u8 = 55;
 
 #[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "type", rename = "frame")]
 pub struct BrowserFrame {
     pub data: String,
     pub width: u32,
@@ -51,8 +51,7 @@ pub struct BrowserSession {
     pub project_id: String,
     page_url: Arc<Mutex<String>>,
     command_tx: mpsc::Sender<CommandRequest>,
-    frames: broadcast::Sender<BrowserFrame>,
-    latest: Arc<Mutex<Option<BrowserFrame>>>,
+    frames: watch::Sender<Option<Arc<BrowserFrame>>>,
     console: Arc<Mutex<Vec<Value>>>,
     network: Arc<Mutex<Vec<Value>>>,
     streaming: AtomicBool,
@@ -238,12 +237,8 @@ impl BrowserSession {
         }
     }
 
-    pub fn subscribe(&self) -> broadcast::Receiver<BrowserFrame> {
+    pub fn subscribe(&self) -> watch::Receiver<Option<Arc<BrowserFrame>>> {
         self.frames.subscribe()
-    }
-
-    pub fn latest_frame(&self) -> Option<BrowserFrame> {
-        self.latest.lock().ok().and_then(|frame| frame.clone())
     }
 
     pub async fn start_streaming(&self) -> Result<(), String> {
@@ -958,8 +953,7 @@ async fn launch(
         .await
         .map_err(|error| AppError::ServiceUnavailable(format!("Chromium CDP: {error}")))?;
     let (command_tx, command_rx) = mpsc::channel(64);
-    let (frames, _) = broadcast::channel(16);
-    let latest = Arc::new(Mutex::new(None));
+    let (frames, _) = watch::channel(None);
     let console = Arc::new(Mutex::new(Vec::new()));
     let network = Arc::new(Mutex::new(Vec::new()));
     let page_url = Arc::new(Mutex::new("about:blank".to_string()));
@@ -967,7 +961,6 @@ async fn launch(
         socket,
         command_rx,
         frames.clone(),
-        latest.clone(),
         console.clone(),
         network.clone(),
         page_url.clone(),
@@ -979,7 +972,6 @@ async fn launch(
         page_url,
         command_tx,
         frames,
-        latest,
         console,
         network,
         streaming: AtomicBool::new(false),
@@ -1013,8 +1005,7 @@ async fn actor(
         tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
     >,
     mut commands: mpsc::Receiver<CommandRequest>,
-    frames: broadcast::Sender<BrowserFrame>,
-    latest: Arc<Mutex<Option<BrowserFrame>>>,
+    frames: watch::Sender<Option<Arc<BrowserFrame>>>,
     console: Arc<Mutex<Vec<Value>>>,
     network: Arc<Mutex<Vec<Value>>>,
     page_url: Arc<Mutex<String>>,
@@ -1050,7 +1041,7 @@ async fn actor(
                             continue;
                         }
                         let Some(method) = value.get("method").and_then(Value::as_str) else { continue };
-                        let params = value.get("params").cloned().unwrap_or(Value::Null);
+                        let params = &value["params"];
                         match method {
                             "Page.screencastFrame" => {
                                 let session_id = params["sessionId"].as_u64().unwrap_or(0);
@@ -1072,16 +1063,13 @@ async fn actor(
                                         .lock()
                                         .map(|value| value.clone())
                                         .unwrap_or_default();
-                                    let frame = BrowserFrame {
+                                    let frame = Arc::new(BrowserFrame {
                                         data: data.to_string(),
                                         width,
                                         height,
                                         url,
-                                    };
-                                    if let Ok(mut latest) = latest.lock() {
-                                        *latest = Some(frame.clone());
-                                    }
-                                    let _ = frames.send(frame);
+                                    });
+                                    frames.send_replace(Some(frame));
                                 }
                             }
                             "Page.frameNavigated" => {
@@ -1094,7 +1082,7 @@ async fn actor(
                                 }
                             }
                             "Runtime.consoleAPICalled" => {
-                                let text = console_text(&params);
+                                let text = console_text(params);
                                 if !text.is_empty() {
                                     push_capped(&console, json!({
                                         "level": params["type"].as_str().unwrap_or("log"),

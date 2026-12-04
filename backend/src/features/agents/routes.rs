@@ -121,6 +121,8 @@ pub(super) async fn cancel_project_agents(
 pub(super) struct SnapshotQuery {
     chat_id: String,
     before: Option<i64>,
+    #[serde(default)]
+    full: bool,
 }
 pub(super) async fn agent_snapshot(
     State(state): State<Arc<AppState>>,
@@ -131,7 +133,13 @@ pub(super) async fn agent_snapshot(
     Ok(Json(
         state
             .agents
-            .snapshot(auth.user.id, &project, &query.chat_id, query.before)
+            .snapshot(
+                auth.user.id,
+                &project,
+                &query.chat_id,
+                query.before,
+                query.full,
+            )
             .await?,
     ))
 }

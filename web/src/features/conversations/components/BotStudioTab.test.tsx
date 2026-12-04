@@ -10,7 +10,7 @@ import type { Project } from "../../../shared/api";
 
 const native = vi.hoisted(() => ({
   messages: [] as unknown[], drafts: [], runs: [], approvals: [], questions: [] as unknown[], hasMore: false, cursor: null,
-  error: "", setError: vi.fn(), loading: false, older: vi.fn(), refresh: vi.fn(), compacting: false, busy: false,
+  error: "", setError: vi.fn(), refresh: vi.fn(), compacting: false, busy: false,
   usage: { inputTokens: 100, outputTokens: 20, cachedTokens: 40, calls: 1, byAgent: [] },
 }));
 vi.mock("../../agents/useAgentChat", () => ({ useAgentChat: () => native }));

@@ -24,6 +24,9 @@ use crate::model::Project;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct RoomMessagesQuery {
+    #[serde(default)]
+    full: bool,
+    revision: Option<String>,
     before: Option<i64>,
     limit: Option<i64>,
 }
@@ -240,6 +243,21 @@ async fn list_messages_impl(
         && !room.members.iter().any(|member| member.id == me.id)
     {
         return Err(AppError::Forbidden);
+    }
+    if query.full {
+        let (count, last, author_update): (i64, i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(MAX(m.seq),0), COALESCE(MAX(p.updated_at),0)
+             FROM room_messages m JOIN principals p ON p.id=m.author_id WHERE m.room_id=$1",
+        )
+        .bind(&room.id)
+        .fetch_one(state.store.pool())
+        .await?;
+        let revision = format!("{count}-{last}-{author_update}");
+        if query.revision.as_ref() == Some(&revision) {
+            return Ok(Json(json!({"revision": revision})));
+        }
+        let messages = state.store.read_room_messages(&room.id, None, -1).await?;
+        return Ok(Json(json!({"revision": revision, "messages": messages})));
     }
     let messages = state
         .store

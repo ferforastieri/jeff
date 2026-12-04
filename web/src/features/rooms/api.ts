@@ -239,9 +239,9 @@ export const tagsApi = {
 export const channelsApi = {
   list: () => request<{ rooms: Room[] }>(channels),
   create: (body: CreateRoomBody) => request<Room>(channels, json(body)),
-  messages: (roomId: string, before?: number) =>
-    request<{ messages: RoomMessage[] }>(
-      `${channels}/${encodeURIComponent(roomId)}/messages${before ? `?before=${before}` : ""}`,
+  messages: (roomId: string, revision?: string) =>
+    request<{ messages?: RoomMessage[]; revision: string }>(
+      `${channels}/${encodeURIComponent(roomId)}/messages?full=true${revision ? `&revision=${encodeURIComponent(revision)}` : ""}`,
     ),
   files: (roomId: string) =>
     request<{ files: Array<{ path: string; source: string; createdAt: number }> }>(

@@ -1,4 +1,5 @@
 use super::*;
+use futures_util::TryStreamExt;
 use sqlx::Row;
 use std::collections::BTreeSet;
 use std::path::{Path as StdPath, PathBuf};
@@ -86,8 +87,7 @@ fn collect_agent_paths(
 ) {
     let mut add = |path: &str| push_agent_path(path, project_root, drive_root, paths);
     match name {
-        "read_file" | "read" | "edit_file" | "edit" | "write_file" | "write" | "delete_file"
-        | "delete" => {
+        "read_file" | "read" => {
             if let Some(path) = input
                 .get("path")
                 .or_else(|| input.get("filePath"))
@@ -101,7 +101,11 @@ fn collect_agent_paths(
                 collect_output_paths(output, &mut add);
             }
         }
-        _ => {}
+        _ => {
+            for path in crate::features::rooms::files::paths_from_tool(name, input) {
+                add(&path);
+            }
+        }
     }
 }
 
@@ -123,7 +127,7 @@ pub(super) async fn agent_files(
     }
 
     let mut paths = BTreeSet::new();
-    let calls = sqlx::query(
+    let mut calls = sqlx::query(
         "SELECT t.name, t.arguments, t.result, p.root AS project_root \
          FROM agent_tool_calls t \
          JOIN agent_runs r ON r.id = t.run_id \
@@ -131,9 +135,8 @@ pub(super) async fn agent_files(
          WHERE r.user_id = $1 AND t.state = 'completed'",
     )
     .bind(auth.user.id)
-    .fetch_all(state.store.pool())
-    .await?;
-    for row in calls {
+    .fetch(state.store.pool());
+    while let Some(row) = calls.try_next().await? {
         let name: String = row.try_get("name")?;
         let arguments: String = row.try_get("arguments")?;
         let result: Option<String> = row.try_get("result").ok().flatten();
@@ -150,7 +153,9 @@ pub(super) async fn agent_files(
         );
     }
 
-    let messages = sqlx::query(
+    drop(calls);
+
+    let mut messages = sqlx::query(
         "SELECT m.display, p.root AS project_root \
          FROM agent_messages m \
          JOIN agent_runs r ON r.id = m.run_id \
@@ -158,9 +163,8 @@ pub(super) async fn agent_files(
          WHERE r.user_id = $1 AND m.role = 'tool'",
     )
     .bind(auth.user.id)
-    .fetch_all(state.store.pool())
-    .await?;
-    for row in messages {
+    .fetch(state.store.pool());
+    while let Some(row) = messages.try_next().await? {
         let display: String = row.try_get("display")?;
         let project_root: String = row.try_get("project_root")?;
         let display = parse_json(&display);
@@ -187,7 +191,7 @@ pub(super) async fn agent_files(
     }
 
     Ok(Json(json!({
-        "paths": paths.into_iter().collect::<Vec<_>>(),
+        "paths": paths,
     })))
 }
 

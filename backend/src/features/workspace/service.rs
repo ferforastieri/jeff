@@ -1,9 +1,10 @@
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
 use tokio::process::Command;
 use walkdir::WalkDir;
 
@@ -192,10 +193,13 @@ impl WorkspaceService {
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
+        let hash = crate::crypto::sha256_hex(&data);
+        let content = String::from_utf8(data)
+            .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
         Ok(FileContent {
             path: relative_path,
-            content: String::from_utf8_lossy(&data).to_string(),
-            hash: crate::crypto::sha256_hex(&data),
+            content,
+            hash,
             mod_time: modified(&metadata),
             size: metadata.len() as i64,
         })
@@ -251,8 +255,10 @@ impl WorkspaceService {
                 )));
             }
             if !base_hash.is_empty() {
-                let current = fs::read(&path)?;
-                if crate::crypto::sha256_hex(&current) != base_hash {
+                let mut current = fs::File::open(&path)?;
+                let mut digest = Sha256::new();
+                std::io::copy(&mut current, &mut digest)?;
+                if hex::encode(digest.finalize()) != base_hash {
                     return Err(AppError::FileConflict);
                 }
             }
@@ -655,7 +661,7 @@ fn modified(metadata: &fs::Metadata) -> String {
 }
 
 fn search_blocking(root: &Path, query: &str, max_results: usize) -> AppResult<Vec<SearchMatch>> {
-    if let Ok(output) = std::process::Command::new("rg")
+    if let Ok(mut child) = std::process::Command::new("rg")
         .args([
             "-n",
             "--no-heading",
@@ -688,14 +694,22 @@ fn search_blocking(root: &Path, query: &str, max_results: usize) -> AppResult<Ve
             query,
         ])
         .current_dir(root)
-        .output()
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
     {
-        if output.status.success() {
-            let mut matches = Vec::new();
-            for line in String::from_utf8_lossy(&output.stdout).lines() {
-                if matches.len() >= max_results {
-                    break;
+        let mut matches = Vec::new();
+        if let Some(stdout) = child.stdout.take() {
+            let mut reader = BufReader::new(stdout);
+            let mut bytes = Vec::new();
+            while matches.len() < max_results {
+                bytes.clear();
+                match reader.read_until(b'\n', &mut bytes) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
                 }
+                let line = String::from_utf8_lossy(&bytes);
                 let mut parts = line.splitn(3, ':');
                 let Some(path) = parts.next() else { continue };
                 let Some(line_no) = parts.next() else {
@@ -711,6 +725,12 @@ fn search_blocking(root: &Path, query: &str, max_results: usize) -> AppResult<Ve
                     preview: preview.trim().to_string(),
                 });
             }
+        }
+        if matches.len() == max_results {
+            let _ = child.kill();
+        }
+        let status = child.wait()?;
+        if matches.len() == max_results || status.success() {
             return Ok(matches);
         }
     }

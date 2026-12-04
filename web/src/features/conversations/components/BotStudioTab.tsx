@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, Bot, Timer, X } from "@jeff/icons";
 import { PixelSpinner } from "@jeff/ui";
 import type { Project } from "../../../shared/api";
@@ -13,7 +13,6 @@ import ChatMessages from "./ChatMessages";
 import ApprovalCard from "./ApprovalCard";
 import BotAvatar from "../../agents/components/BotAvatar";
 import { unlockBotSound } from "../sound";
-import { Button } from "@jeff/ui/app";
 import { Dialog, DialogBody } from "faang-ui";
 import { cx } from "@jeff/ui";
 import ConversationToolBar from "./ConversationToolBar";
@@ -60,7 +59,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
   const programmaticScroll = useRef(false);
   const settleTimer = useRef(0);
   const touchStartTop = useRef(0);
-  const pendingScroll = useRef<{ height: number; top: number } | null>(null);
   const pendingRequest = useRef<{ text: string; id: string } | null>(null);
   const lastRun = native.runs.find((run) => !run.parentId);
   // Stopping is not a failure: never keep "Execution cancelled" pinned below
@@ -92,7 +90,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
     follow.current = true;
     setAtBottom(true);
     setQueued([]);
-    pendingScroll.current = null;
     lastTop.current = 0;
     programmaticScroll.current = false;
     window.clearTimeout(settleTimer.current);
@@ -134,13 +131,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
       if (frame) cancelAnimationFrame(frame);
     };
   }, [chat?.id]);
-  useLayoutEffect(() => {
-    if (pendingScroll.current && scroller.current) {
-      scroller.current.scrollTop = pendingScroll.current.top + scroller.current.scrollHeight - pendingScroll.current.height;
-      pendingScroll.current = null;
-    }
-  }, [native.messages.length]);
-
   const sendNowRef = useRef<(value: string, attachments: AgentAttachment[]) => Promise<void>>(async () => undefined);
   const [optimistic, setOptimistic] = useState<NativeMessage | null>(null);
 
@@ -243,13 +233,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
       native.setError(e instanceof Error ? e.message : "Falha ao cancelar");
     }
   }
-  function older() {
-    if (native.loading || !native.hasMore) return;
-    follow.current = false;
-    if (scroller.current) pendingScroll.current = { height: scroller.current.scrollHeight, top: scroller.current.scrollTop };
-    void native.older();
-  }
-
   if (!chat) {
     return (
       <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center p-6">
@@ -310,7 +293,6 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
           }}
         >
           <div key={chat.id} ref={contentRef} className={cx("jeff-view-in mx-auto flex min-h-full w-full min-w-0 max-w-[860px] flex-col gap-2 overflow-x-hidden [&_img]:max-w-full [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto", mobile ? "px-3 pt-4 pb-3" : compact ? (embedded ? "px-4 pt-10 pb-2" : "px-4 pt-4 pb-2") : "px-7 pt-6 pb-3")}>
-            {native.hasMore && <Button variant="ghost" size="small" disabled={native.loading} onClick={older}>{native.loading ? <><PixelSpinner size={14} /> Carregando mensagens antigas…</> : "Carregar mensagens anteriores"}</Button>}
             {!stored?.hydrated ? <div className="my-auto flex items-center justify-center gap-2 py-8 text-caption-1-regular text-text-tertiary"><PixelSpinner size={16} /> Carregando conversas…</div>
               : !jeffs.length ? <div className="my-auto flex flex-col items-center gap-3 px-6 py-10 text-center"><span className="flex size-12 items-center justify-center rounded-2xl bg-accent-500/10 text-accent-500"><Bot size={22} /></span><strong className="text-title-3-medium">Esta conversa ficou sem Jeffs.</strong><p className="max-w-sm text-caption-1-regular text-text-secondary">Adicione um Jeff nas configurações da conversa.</p></div>
               : !native.messages.length && !busy ? (

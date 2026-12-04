@@ -295,15 +295,18 @@ impl Store {
         Ok(())
     }
 
-    pub async fn due_routines(&self, now: i64) -> AppResult<Vec<Routine>> {
-        let rows = sqlx::query(&format!(
-            "{ROUTINE_SELECT} WHERE r.active = 1 AND t.next_run_at IS NOT NULL AND t.next_run_at <= $1
-             ORDER BY t.next_run_at LIMIT 50"
-        ))
+    pub(super) async fn due_routines(
+        &self,
+        now: i64,
+    ) -> AppResult<Vec<(String, String, String, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT r.project_id, r.id, t.id, t.next_run_at
+             FROM routines r JOIN routine_triggers t ON t.routine_id = r.id
+             WHERE r.active = 1 AND t.next_run_at <= $1 ORDER BY t.next_run_at LIMIT 50",
+        )
         .bind(now)
         .fetch_all(&self.pool)
-        .await?;
-        rows.iter().map(routine_from_row).collect()
+        .await?)
     }
 
     pub async fn advance_routine_trigger(
@@ -486,7 +489,7 @@ impl Store {
     /// everything it missed or keeps the latest one to run once.
     pub async fn recover_missed_routines(&self, now: i64) -> AppResult<usize> {
         let rows = sqlx::query(&format!(
-            "{ROUTINE_SELECT} WHERE r.active = 1 AND t.next_run_at IS NOT NULL AND t.next_run_at <= $1"
+            "{ROUTINE_SELECT} WHERE r.active = 1 AND r.missed_policy != 'run-once' AND t.next_run_at <= $1"
         ))
         .bind(now)
         .fetch_all(&self.pool)
@@ -494,8 +497,13 @@ impl Store {
         let mut adjusted = 0;
         for row in rows {
             let routine = routine_from_row(&row)?;
-            if routine.missed_policy == "run-once" {
-                continue;
+            if let Some(missed_at) = routine.trigger.next_run_at {
+                self.record_skipped_routine_run(
+                    &routine,
+                    missed_at,
+                    "O servidor estava desligado no horário agendado.",
+                )
+                .await?;
             }
             match routine
                 .trigger
