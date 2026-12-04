@@ -251,14 +251,24 @@ pub async fn set_principal_tags(
     tag_ids: &[String],
 ) -> AppResult<()> {
     let mut tx = store.pool().begin().await?;
+    replace_principal_tags(&mut tx, principal_id, tag_ids).await?;
+    tx.commit().await?;
+    sync_principal(store, principal_id).await
+}
+
+pub(super) async fn replace_principal_tags(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    principal_id: &str,
+    tag_ids: &[String],
+) -> AppResult<()> {
     sqlx::query("DELETE FROM principal_tags WHERE principal_id = $1")
         .bind(principal_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     for tag_id in tag_ids {
         let exists: i64 = sqlx::query_scalar("SELECT count(*) FROM tags WHERE id = $1")
             .bind(tag_id)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?;
         if exists == 0 {
             return Err(bad_request("Tag inválida."));
@@ -266,11 +276,10 @@ pub async fn set_principal_tags(
         sqlx::query("INSERT OR IGNORE INTO principal_tags(principal_id,tag_id) VALUES($1,$2)")
             .bind(principal_id)
             .bind(tag_id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
     }
-    tx.commit().await?;
-    sync_principal(store, principal_id).await
+    Ok(())
 }
 
 pub async fn sync_tag(store: &Store, tag_id: &str) -> AppResult<()> {

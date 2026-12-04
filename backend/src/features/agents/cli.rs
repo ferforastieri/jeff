@@ -618,6 +618,17 @@ where
     Ok((output, exceeded))
 }
 
+async fn stop_cli(child: &mut tokio::process::Child) {
+    // Both launch paths give the CLI its own process group on Unix.
+    #[cfg(unix)]
+    if let Some(pid) = child.id() {
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGKILL);
+        }
+    }
+    let _ = child.kill().await;
+}
+
 async fn run_capture<S: AsRef<str>>(
     binary: &Path,
     args: &[String],
@@ -651,7 +662,13 @@ async fn run_capture<S: AsRef<str>>(
     })?;
     if let Some(mut stdin) = child.stdin.take() {
         use tokio::io::AsyncWriteExt;
-        stdin.write_all(prompt.as_bytes()).await?;
+        tokio::select! {
+            _ = cancel.cancelled() => {
+                stop_cli(&mut child).await;
+                return Err(bad_request("Execution cancelled"));
+            }
+            result = stdin.write_all(prompt.as_bytes()) => result?,
+        }
     }
     let stdout = child
         .stdout
@@ -665,7 +682,7 @@ async fn run_capture<S: AsRef<str>>(
     let err = tokio::spawn(read_capped(BufReader::new(stderr)));
     let status = tokio::select! {
         _ = cancel.cancelled() => {
-            let _ = child.kill().await;
+            stop_cli(&mut child).await;
             return Err(bad_request("Execution cancelled"));
         }
         status = child.wait() => status?,
@@ -1460,7 +1477,7 @@ where
     loop {
         tokio::select! {
             _=cancel.cancelled()=>{
-                let _=child.kill().await;
+                stop_cli(&mut child).await;
                 return Err(bad_request("Execution cancelled"));
             }
             line=lines.next_line()=>{
@@ -1568,7 +1585,13 @@ where
             }
         }
     }
-    let status = child.wait().await?;
+    let status = tokio::select! {
+        _ = cancel.cancelled() => {
+            stop_cli(&mut child).await;
+            return Err(bad_request("Execution cancelled"));
+        }
+        status = child.wait() => status?,
+    };
     if !completed && !status.success() {
         return Err(bad_request(error.unwrap_or_else(|| {
             format!("OpenCode saiu com código {}", status.code().unwrap_or(-1))
@@ -1585,6 +1608,36 @@ where
 #[cfg(test)]
 mod tests {
     use super::{native_mcp, opencode_config, opencode_session_id, server_secret, session_uuid};
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn cancellation_stops_a_cli_that_is_not_reading_the_prompt() {
+        use std::time::Duration;
+        use tokio::time::{sleep, timeout};
+        let dir = tempfile::tempdir().unwrap();
+        let ready = dir.path().join("ready");
+        let args = vec!["-c".into(), "touch ready; sleep 60 & wait".into()];
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let prompt = "x".repeat(4 * 1024 * 1024);
+        let run = super::run_capture::<String>(
+            std::path::Path::new("/bin/sh"),
+            &args,
+            &[],
+            dir.path(),
+            &prompt,
+            &cancel,
+        );
+        let stop = async {
+            while !ready.exists() {
+                sleep(Duration::from_millis(10)).await;
+            }
+            cancel.cancel();
+        };
+        let (result, ()) = timeout(Duration::from_secs(10), async { tokio::join!(run, stop) })
+            .await
+            .unwrap();
+        assert!(result.unwrap_err().to_string().contains("cancelled"));
+    }
+
     use crate::features::integrations::mcp::Server;
 
     #[test]

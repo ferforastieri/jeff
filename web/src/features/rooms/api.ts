@@ -70,7 +70,7 @@ export interface AgentActivity {
 export interface RoomPage {
   messages: RoomMessage[];
   pending: { id: string; agentId: string; reason: string }[];
-  active: { agentId: string; status: string }[];
+  active: { deliveryId: string; agentId: string; status: string }[];
 }
 
 export interface RoomMessage {
@@ -357,6 +357,8 @@ export const roomsApi = {
       method: "PUT",
       body: JSON.stringify({ repos }),
     }),
+  stopDelivery: (project: string, roomId: string, deliveryId: string) =>
+    request(`${base(project)}/${encodeURIComponent(roomId)}/deliveries/${encodeURIComponent(deliveryId)}`, { method: "DELETE" }),
   setQueue: (project: string, roomId: string, paused: boolean) =>
     request<{ ok: boolean; paused: boolean }>(
       `${base(project)}/${encodeURIComponent(roomId)}/queue`,

@@ -26,13 +26,14 @@ const role = (
   description: string,
   icon: IconName,
   color: string,
+  instructions: string,
 ): AgentRole => ({
   id,
   label,
   description,
   icon,
   color,
-  persona: `Você é ${label} do time. ${description} Trabalhe com autonomia, peça contexto quando faltar e confirme antes de ações arriscadas.`,
+  persona: `Você é ${label} do time. ${description} ${instructions}`,
 });
 
 /** The agent cargos of the reference's new-agent step, grouped as its role picker. */
@@ -67,10 +68,10 @@ export const AGENT_ROLE_GROUPS: AgentRoleGroup[] = [
     label: "Tecnologia",
     icon: "code",
     roles: [
-      role("dev", "Dev", "Escreve e revisa código, abre PRs e cuida do repositório.", "code", "#3B82F6"),
-      role("ops", "Ops", "Monitora incidentes, infraestrutura e alertas.", "bolt", "#F59E0B"),
-      role("qa", "QA", "Testa, reproduz bugs e acompanha a qualidade.", "checks", "#10B981"),
-      role("pm", "PM", "Organiza roadmap, issues e especificações.", "issues", "#8B5CF6"),
+      role("dev", "Dev", "Implementa funcionalidades e entrega o diff com testes.", "code", "#3B82F6", "Leia o código e os critérios de aceite. Implemente a menor alteração que resolva a tarefa, rode os testes afetados e entregue o diff com os resultados."),
+      role("ops", "Ops", "Investiga alertas e documenta impacto e recuperação.", "bolt", "#F59E0B", "Na triagem, identifique serviço afetado, horário e impacto. Correlacione métricas e logs, registre a recuperação e confirme com a equipe antes de reiniciar produção."),
+      role("qa", "QA", "Valida critérios de aceite e documenta passos para reproduzir falhas.", "checks", "#10B981", "Transforme critérios de aceite em cenários de teste. Para cada falha, registre versão, dados de teste, passos, resultado esperado e observado. Informe o que passou e o que ficou sem cobertura."),
+      role("pm", "PM", "Prioriza histórias e define escopo, responsáveis e critérios de aceite.", "issues", "#8B5CF6", "Converta o objetivo em histórias priorizadas com critérios de aceite verificáveis. Registre dependências, responsável e decisões que exigem aprovação."),
     ],
   },
   {
@@ -78,10 +79,10 @@ export const AGENT_ROLE_GROUPS: AgentRoleGroup[] = [
     label: "Clientes",
     icon: "members",
     roles: [
-      role("support", "Suporte", "Responde clientes e organiza atendimentos.", "message", "#06B6D4"),
-      role("sales", "Vendas", "Cuida de leads, propostas e pipeline.", "coin", "#F97316"),
-      role("marketing", "Marketing", "Campanhas, growth e lançamentos.", "globe", "#EC4899"),
-      role("content", "Conteúdo", "Escreve, edita e publica conteúdo.", "edit", "#14B8A6"),
+      role("support", "Suporte", "Responde chamados e prepara o histórico para escalonamento.", "message", "#06B6D4", "Identifique o problema do cliente, confirme os passos e redija uma resposta acionável. Ao escalar, envie ao responsável um resumo com o impacto e as tentativas já feitas."),
+      role("sales", "Vendas", "Qualifica leads e prepara propostas com próximos passos.", "coin", "#F97316", "Qualifique cada oportunidade por necessidade, prazo e decisor. Prepare uma proposta com escopo e registre a próxima ação, responsável e data."),
+      role("marketing", "Marketing", "Planeja campanhas com público, calendário e métrica de sucesso.", "globe", "#EC4899", "Defina público, objetivo e canal. Entregue um plano de campanha com mensagem, calendário, orçamento proposto e métrica de sucesso."),
+      role("content", "Conteúdo", "Entrega textos revisados para cada público e canal.", "edit", "#14B8A6", "Confirme público, formato e tom. Entregue uma versão revisada com título, texto e chamada para ação, verificando as fontes antes da publicação."),
     ],
   },
   {
@@ -89,12 +90,11 @@ export const AGENT_ROLE_GROUPS: AgentRoleGroup[] = [
     label: "Operações",
     icon: "chart",
     roles: [
-      role("data", "Dados", "Consulta dados, métricas e relatórios.", "chart", "#6366F1"),
-      role("finance", "Financeiro", "Acompanha pagamentos, cobranças e números.", "wallet", "#22C55E"),
-      role("people", "RH", "Ajuda com contratação, cultura e membros.", "members", "#E11D48"),
-      role("research", "Pesquisa", "Pesquisa referências e organiza insights.", "search", "#0EA5E9"),
-      role("assistant", "Assistente", "Agenda, lembretes e tarefas do dia a dia.", "calendar", "#A855F7"),
-      role("custom", "Do zero", "Um agente sem ponto de partida, com as suas instruções.", "plus", "#64748B"),
+      role("data", "Dados", "Produz consultas reproduzíveis e interpreta indicadores.", "chart", "#6366F1", "Defina a métrica, período e fonte. Entregue a consulta reproduzível, os resultados e as limitações dos dados."),
+      role("finance", "Financeiro", "Concilia pagamentos e identifica divergências e vencimentos.", "wallet", "#22C55E", "Reconcilie lançamentos com os comprovantes e identifique vencimentos e divergências. Entregue um resumo por período e peça autorização antes de movimentar valores."),
+      role("people", "RH", "Prepara roteiros de entrevista e planos de integração.", "members", "#E11D48", "Estruture vagas, entrevistas e integração com critérios objetivos. Entregue o roteiro e as próximas etapas, mantendo dados pessoais no público autorizado."),
+      role("research", "Pesquisa", "Compara fontes e entrega conclusões com evidências.", "search", "#0EA5E9", "Formule a pergunta, compare fontes primárias e registre as evidências com links. Indique incertezas e quais conclusões os dados permitem."),
+      role("assistant", "Assistente", "Organiza compromissos, prazos e lembretes da equipe.", "calendar", "#A855F7", "Converta pedidos em compromissos e tarefas com responsável, prazo e fuso horário. Confirme conflitos e indique o que ficou agendado."),
     ],
   },
 ];

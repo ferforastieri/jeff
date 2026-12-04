@@ -877,6 +877,7 @@ else
   PROMPT_COMMAND="__jeff_prompt"
 fi
 __jeff_exec() {
+  local -x GIT_PAGER=cat PAGER=cat SYSTEMD_PAGER=cat GH_PAGER=cat
   local __jeff_dir="$JEFF_TERMINAL_DIR"
   local __jeff_cmd __jeff_token __jeff_mode __jeff_status
   [[ -f "$__jeff_dir/cmd" ]] || return 0
@@ -913,6 +914,7 @@ const ZSH_SETUP: &str = r#"__jeff_prompt() {
 }
 precmd_functions+=(__jeff_prompt)
 __jeff_exec() {
+  local -x GIT_PAGER=cat PAGER=cat SYSTEMD_PAGER=cat GH_PAGER=cat
   local __jeff_dir="$JEFF_TERMINAL_DIR"
   local __jeff_cmd __jeff_token __jeff_mode __jeff_status
   [[ -f "$__jeff_dir/cmd" ]] || return 0
@@ -1061,7 +1063,7 @@ mod tests {
             .agent_run(
                 "project",
                 dir.path(),
-                "echo terminal-sync-ok; sh -c 'exit 3'",
+                "test \"$GIT_PAGER\" = cat && echo terminal-sync-ok; sh -c 'exit 3'",
                 false,
                 Some(15_000),
             )

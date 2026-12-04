@@ -19,7 +19,14 @@ export default function RoomHistoryView({ messages, older, children, className }
   return <div className={className} ref={host} style={{overflowAnchor: "none"}} onScroll={({ currentTarget: el }) => {
     follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
     const top = el.getBoundingClientRect().top;
-    const row = [...el.querySelectorAll<HTMLElement>("[data-seq]")].find(item => item.getBoundingClientRect().bottom > top);
+    const rows = el.querySelector(".discord-transcript")?.getElementsByClassName("discord-row");
+    let low = 0, high = rows?.length ?? 0;
+    while (rows && low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (rows[middle].getBoundingClientRect().bottom > top) high = middle;
+      else low = middle + 1;
+    }
+    const row = rows?.item(low) as HTMLElement | null;
     anchor.current = row ? { seq: row.dataset.seq!, offset: row.getBoundingClientRect().top - top } : null;
     if (el.scrollTop < 100 && !follow.current) older();
   }}>{children}</div>;

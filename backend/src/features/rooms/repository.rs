@@ -17,6 +17,39 @@ fn session_id_from_row(stored_engine: &str, stored: &str, wanted_engine: &str) -
     None
 }
 
+async fn replace_channel_bots(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    room: &str,
+    agents: &[String],
+) -> AppResult<()> {
+    let ids = serde_json::to_string(agents)?;
+    let invalid: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM json_each($1) a
+        WHERE NOT EXISTS (SELECT 1 FROM principals p WHERE p.id=a.value AND p.kind='bot'))",
+    )
+    .bind(&ids)
+    .fetch_one(&mut **tx)
+    .await?;
+    if invalid {
+        return Err(bad_request("Agente desconhecido."));
+    }
+    sqlx::query("DELETE FROM room_members WHERE room_id=$1 AND principal_id IN
+        (SELECT id FROM principals WHERE kind='bot') AND principal_id NOT IN (SELECT value FROM json_each($2))")
+        .bind(room).bind(&ids).execute(&mut **tx).await?;
+    // Saving an unrelated channel setting must not turn an inherited grant into a permanent one.
+    sqlx::query(
+        "INSERT OR IGNORE INTO room_members(room_id,principal_id,joined_at)
+        SELECT $1,value,$3 FROM json_each($2) a WHERE NOT EXISTS
+        (SELECT 1 FROM tag_bot_members t WHERE t.room_id=$1 AND t.principal_id=a.value)",
+    )
+    .bind(room)
+    .bind(ids)
+    .bind(now_ms())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 fn principal_from_row(row: &sqlx::sqlite::SqliteRow) -> AppResult<Principal> {
     let avatar: String = row.try_get("avatar")?;
     let bot: Option<String> = row.try_get("bot")?;
@@ -192,6 +225,7 @@ impl Store {
         };
         let id = crate::crypto::new_id();
         let now = now_ms();
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO principals(id,kind,user_id,name,handle,avatar,bot,created_at,updated_at)
              VALUES($1, 'bot', NULL, $2, $3, $4, $5, $6, $7)",
@@ -203,11 +237,12 @@ impl Store {
         .bind(serde_json::to_string(&config)?)
         .bind(now)
         .bind(now)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if let Some(tag_ids) = input.tag_ids.as_ref() {
-            crate::features::rooms::tags::set_principal_tags(self, &id, tag_ids).await?;
+            crate::features::rooms::tags::replace_principal_tags(&mut tx, &id, tag_ids).await?;
         }
+        tx.commit().await?;
         self.principal(&id).await
     }
 
@@ -266,6 +301,7 @@ impl Store {
             config.proxy = input.proxy;
         }
         let now = now_ms();
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "UPDATE principals SET name = $1, handle = $2, avatar = $3, bot = $4, updated_at = $5 WHERE id = $6",
         )
@@ -275,11 +311,12 @@ impl Store {
         .bind(serde_json::to_string(&config)?)
         .bind(now)
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if let Some(tag_ids) = input.tag_ids.as_ref() {
-            crate::features::rooms::tags::set_principal_tags(self, id, tag_ids).await?;
+            crate::features::rooms::tags::replace_principal_tags(&mut tx, id, tag_ids).await?;
         }
+        tx.commit().await?;
         self.principal(id).await
     }
 
@@ -386,7 +423,7 @@ impl Store {
             "INSERT OR IGNORE INTO room_members(room_id,principal_id,joined_at)
              SELECT $1, pt.principal_id, $2
              FROM principal_tags pt JOIN tags t ON t.id = pt.tag_id
-             WHERE t.all_channels = 1",
+             WHERE t.all_channels = 1 AND pt.principal_id IN (SELECT id FROM principals WHERE kind='human')",
         )
         .bind(&id)
         .bind(now)
@@ -580,29 +617,7 @@ impl Store {
         }
         // People join channels through their tags; editing a channel only
         // changes its agents. Human memberships stay untouched.
-        sqlx::query(
-            "DELETE FROM room_members WHERE room_id = $1
-             AND principal_id IN (SELECT id FROM principals WHERE kind = 'bot')",
-        )
-        .bind(room_id)
-        .execute(&mut *tx)
-        .await?;
-        for id in agent_ids {
-            let inserted = sqlx::query(
-                "INSERT INTO room_members(room_id,principal_id,joined_at)
-                 SELECT $1, id, $2 FROM principals WHERE id = $3 AND kind = 'bot'
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(room_id)
-            .bind(now)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            if inserted == 0 {
-                return Err(bad_request("Agente desconhecido."));
-            }
-        }
+        replace_channel_bots(&mut tx, room_id, agent_ids).await?;
         tx.commit().await?;
         self.room(project_id, room_id).await
     }
@@ -670,8 +685,7 @@ impl Store {
     pub async fn room_members(&self, room_id: &str) -> AppResult<Vec<Principal>> {
         let rows = sqlx::query(&format!(
             "SELECT p.id,p.kind,p.user_id,p.name,p.handle,p.avatar,p.bot,p.created_at
-             FROM room_members m JOIN principals p ON p.id = m.principal_id
-             WHERE m.room_id = $1 ORDER BY p.kind DESC, p.name"
+             FROM principals p WHERE p.id IN (SELECT principal_id FROM room_members WHERE room_id=$1 UNION ALL SELECT principal_id FROM tag_bot_members WHERE room_id=$1) ORDER BY p.kind DESC, p.name"
         ))
         .bind(room_id)
         .fetch_all(&self.pool)
@@ -681,7 +695,7 @@ impl Store {
 
     pub async fn is_room_member(&self, room_id: &str, principal_id: &str) -> AppResult<bool> {
         let count: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM room_members WHERE room_id = $1 AND principal_id = $2",
+            "SELECT EXISTS(SELECT 1 FROM room_members WHERE room_id=$1 AND principal_id=$2 UNION ALL SELECT 1 FROM tag_bot_members WHERE room_id=$1 AND principal_id=$2)",
         )
         .bind(room_id)
         .bind(principal_id)
@@ -721,30 +735,10 @@ impl Store {
     ) -> AppResult<Room> {
         self.room(project_id, room_id).await?;
         let mut tx = self.pool.begin().await?;
-        sqlx::query(
-            "DELETE FROM room_members
-             WHERE room_id = $1
-               AND principal_id IN (SELECT id FROM principals WHERE kind = 'bot')",
-        )
-        .bind(room_id)
-        .execute(&mut *tx)
-        .await?;
-        let now = now_ms();
-        for agent_id in agent_ids {
-            sqlx::query(
-                "INSERT INTO room_members(room_id,principal_id,joined_at)
-                 SELECT $1, id, $2 FROM principals WHERE id = $3 AND kind = 'bot'
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(room_id)
-            .bind(now)
-            .bind(agent_id)
-            .execute(&mut *tx)
-            .await?;
-        }
+        replace_channel_bots(&mut tx, room_id, agent_ids).await?;
         sqlx::query(
             "UPDATE rooms SET lead_id=NULL WHERE id=$1 AND NOT EXISTS
-            (SELECT 1 FROM room_members WHERE room_id=$1 AND principal_id=rooms.lead_id)",
+            (SELECT 1 FROM room_members WHERE room_id=$1 AND principal_id=rooms.lead_id UNION ALL SELECT 1 FROM tag_bot_members WHERE room_id=$1 AND principal_id=rooms.lead_id)",
         )
         .bind(room_id)
         .execute(&mut *tx)
@@ -1237,6 +1231,11 @@ impl Store {
         }))
     }
 
+    pub async fn start_queued_delivery(&self, id: &str) -> AppResult<bool> {
+        Ok(sqlx::query("UPDATE room_deliveries SET status='starting', updated_at=$1 WHERE id=$2 AND status='queued'")
+            .bind(now_ms()).bind(id).execute(&self.pool).await?.rows_affected() == 1)
+    }
+
     pub async fn mark_room_delivery(&self, id: &str, status: &str, error: &str) -> AppResult<()> {
         sqlx::query(
             "UPDATE room_deliveries SET status = $1, error = $2, updated_at = $3 WHERE id = $4",
@@ -1719,6 +1718,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bot_tags_follow_channel_grants_without_changing_direct_memberships() {
+        let (_dir, store) = store().await;
+        let me = store.ensure_human_principal(1).await.unwrap();
+        let direct = store.create_bot(bot("dev")).await.unwrap();
+        let input = CreateRoomInput {
+            name: "Build".into(),
+            title: String::new(),
+            instructions: String::new(),
+            lead_id: Some(direct.id.clone()),
+            member_ids: vec![],
+            category_id: None,
+            visibility: "private".into(),
+            icon: String::new(),
+            repos: vec![],
+        };
+        let room = store.create_room("p1", &me, input).await.unwrap();
+        let dm = store
+            .create_dm_room("p1", "dm", &[me.id.clone(), direct.id.clone()])
+            .await
+            .unwrap();
+        let tag =
+            crate::features::rooms::tags::create(&store, "Quality", false, "", &[room.id.clone()])
+                .await
+                .unwrap();
+        let mut qa = bot("qa");
+        qa.tag_ids = Some(vec![tag.id.clone()]);
+        let qa = store.create_bot(qa).await.unwrap();
+        assert!(store.is_room_member(&room.id, &qa.id).await.unwrap());
+        assert!(!store.is_room_member(&dm.id, &qa.id).await.unwrap());
+        store
+            .set_room_agents("p1", &room.id, &[direct.id.clone(), qa.id.clone()])
+            .await
+            .unwrap();
+        crate::features::rooms::tags::delete(&store, &tag.id)
+            .await
+            .unwrap();
+        assert!(!store.is_room_member(&room.id, &qa.id).await.unwrap());
+        assert!(store.is_room_member(&room.id, &direct.id).await.unwrap());
+    }
+
+    #[tokio::test]
     async fn human_principal_is_created_once() {
         let (_dir, store) = store().await;
         let first = store.ensure_human_principal(1).await.unwrap();
@@ -1885,6 +1925,10 @@ mod tests {
             .cancel_room_delivery(&ana.id, &deliveries[0].id)
             .await
             .unwrap();
+        assert!(!store
+            .start_queued_delivery(&deliveries[0].id)
+            .await
+            .unwrap());
         assert!(store.next_room_delivery(&ana.id).await.unwrap().is_none());
     }
 

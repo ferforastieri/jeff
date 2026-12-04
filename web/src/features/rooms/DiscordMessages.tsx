@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Avatar } from "faang-ui";
 import { Check, Copy } from "@jeff/icons";
 import { cx } from "@jeff/ui";
@@ -48,7 +48,7 @@ function CopyButton({ text }: { text: string }) {
 
 /** WhatsApp-like transcript: one neutral balloon for every message, the avatar
     touching its edge, and the time, sent check and copy below the balloon. */
-export default function DiscordMessages({ messages, people, me, projectId, projectRoot }: Props) {
+function DiscordMessages({ messages, people, me, projectId, projectRoot }: Props) {
   const byId = new Map(people.map((person) => [person.id, person]));
   const quoted = new Map(messages.map((message) => [message.id, message]));
 
@@ -119,3 +119,5 @@ export default function DiscordMessages({ messages, people, me, projectId, proje
     </div>
   );
 }
+
+export default memo(DiscordMessages);

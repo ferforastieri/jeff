@@ -283,6 +283,15 @@ impl RoomGateway {
                     .await?;
                 Ok(json!({ "memories": memories }))
             }
+            "list_room_members" => {
+                let room = self.store.room_by_id(&self.room_id).await?;
+                let members = room.members.iter().map(|member| json!({
+                    "name":member.name, "handle":member.handle, "kind":member.kind,
+                    "lead":room.lead_id.as_ref()==Some(&member.id),
+                    "instructions":member.bot.as_ref().and_then(|config| config["persona"].as_str()).unwrap_or("").chars().take(500).collect::<String>()
+                })).collect::<Vec<_>>();
+                Ok(json!({"members":members}))
+            }
             "send_message" => {
                 let to = args["to"]
                     .as_str()
@@ -840,6 +849,7 @@ pub(crate) fn definitions(routine: bool, admin: bool) -> Vec<Value> {
             json!({ "query": { "type": "string" } }),
             vec!["query"],
         ),
+        text_tool("list_room_members","Consulta nomes, handles e funções dos participantes atuais deste canal, incluindo o líder.",json!({}),vec![]),
         text_tool(
             "send_message",
             "Manda uma mensagem para outro membro da sala; ela entra na fila dele.",

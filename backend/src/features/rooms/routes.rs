@@ -269,9 +269,9 @@ async fn list_messages_impl(
         .bind(&room.id).fetch_all(state.store.pool()).await?.into_iter().map(|row| json!({
             "id":row.get::<String,_>("id"),"agentId":row.get::<String,_>("author_id"),"reason":row.get::<String,_>("text")
         })).collect::<Vec<_>>();
-    let active = sqlx::query("SELECT DISTINCT recipient_id,status FROM room_deliveries WHERE room_id=$1 AND status IN ('queued','starting','running')")
+    let active = sqlx::query("SELECT id,recipient_id,status FROM room_deliveries WHERE room_id=$1 AND status IN ('queued','starting','running') ORDER BY position,created_at,id")
         .bind(&room.id).fetch_all(state.store.pool()).await?.into_iter().map(|row| json!({
-            "agentId":row.get::<String,_>("recipient_id"),"status":row.get::<String,_>("status")
+            "deliveryId":row.get::<String,_>("id"),"agentId":row.get::<String,_>("recipient_id"),"status":row.get::<String,_>("status")
         })).collect::<Vec<_>>();
     Ok(Json(
         json!({ "messages": messages, "pending":pending, "active":active }),
@@ -474,10 +474,18 @@ pub(super) async fn cancel_delivery(
     if delivery.room_id != room.id {
         return Err(AppError::NotFound);
     }
-    state
+    match state
         .store
         .cancel_room_delivery(&delivery.recipient_id, &delivery.id)
-        .await?;
+        .await
+    {
+        Ok(()) => {}
+        Err(AppError::Conflict)
+            if state
+                .rooms
+                .interrupt_delivery(&delivery.recipient_id, &delivery.id) => {}
+        Err(error) => return Err(error),
+    }
     Ok(Json(json!({ "ok": true })))
 }
 

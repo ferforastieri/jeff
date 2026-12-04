@@ -74,7 +74,7 @@ struct Inner {
     vault: Arc<VaultService>,
     data_dir: PathBuf,
     scheduled: Mutex<HashMap<String, bool>>,
-    cancels: Mutex<HashMap<String, CancellationToken>>,
+    cancels: Mutex<HashMap<String, (String, CancellationToken)>>,
     events: broadcast::Sender<Value>,
     on_complete: Mutex<Option<CompletionHandler>>,
 }
@@ -166,9 +166,20 @@ impl RoomQueue {
     }
 
     pub fn cancel(&self, principal_id: &str) {
-        if let Some(token) = self.inner.cancels.lock().unwrap().get(principal_id) {
+        if let Some((_, token)) = self.inner.cancels.lock().unwrap().get(principal_id) {
             token.cancel();
         }
+    }
+
+    pub fn interrupt_delivery(&self, principal_id: &str, delivery_id: &str) -> bool {
+        let running = self.inner.cancels.lock().unwrap();
+        if let Some((id, token)) = running.get(principal_id) {
+            if id == delivery_id {
+                token.cancel();
+                return true;
+            }
+        }
+        false
     }
 
     /// Marks whatever a crash left behind and resumes the queues that still
@@ -204,18 +215,21 @@ impl RoomQueue {
                 }
             };
             let cancel = CancellationToken::new();
-            self.inner
-                .cancels
-                .lock()
-                .unwrap()
-                .insert(principal_id.to_string(), cancel.clone());
-            if let Err(error) = self
-                .inner
-                .store
-                .mark_room_delivery(&delivery.id, "starting", "")
-                .await
-            {
-                tracing::warn!(%error, "room queue: mark starting");
+            self.inner.cancels.lock().unwrap().insert(
+                principal_id.to_string(),
+                (delivery.id.clone(), cancel.clone()),
+            );
+            match self.inner.store.start_queued_delivery(&delivery.id).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.inner.cancels.lock().unwrap().remove(principal_id);
+                    continue;
+                }
+                Err(error) => {
+                    self.inner.cancels.lock().unwrap().remove(principal_id);
+                    tracing::warn!(%error, "room queue: mark starting");
+                    return;
+                }
             }
             self.emit(&delivery, "starting", "");
             let turn_project = self
@@ -380,14 +394,7 @@ impl RoomQueue {
             .await
             .unwrap_or_default();
 
-        let mut system = system_prompt(
-            &principal,
-            &config,
-            &room,
-            &project.name,
-            &members,
-            &repo_roots,
-        );
+        let mut system = system_prompt(&principal, &config, &room, &project.name, &repo_roots);
         let memories = self
             .inner
             .store
@@ -398,7 +405,24 @@ impl RoomQueue {
             system.push_str("\n\n");
             system.push_str(&block);
         }
-        let mut prompt = user_prompt(&history, &message);
+        let roster = members
+            .iter()
+            .map(|member| {
+                format!(
+                    "{} (@{}, {})",
+                    member.name,
+                    member.handle,
+                    if member.kind == "bot" {
+                        "agente"
+                    } else {
+                        "pessoa"
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut prompt = format!("Participantes atuais do canal ({}): {}. Você é {} (@{}). Para conferir nomes e funções antes de delegar, use list_room_members.\n\n{}",
+            members.len(), roster, principal.name, principal.handle, user_prompt(&history,&message));
         if let Some(parent) = &message.reply_to {
             if let Ok(request) = self.inner.store.room_message(parent).await {
                 if request.room_id == room.id
@@ -667,6 +691,9 @@ impl RoomQueue {
                 }
             }
         }
+        if cancel.is_cancelled() {
+            return Err(AppError::Conflict);
+        }
         let answer = answer.trim();
         if answer.is_empty() {
             return Err(AppError::Upstream("O engine terminou sem resposta.".into()));
@@ -727,7 +754,6 @@ fn system_prompt(
     config: &BotConfig,
     room: &Room,
     _project: &str,
-    members: &[Principal],
     repo_roots: &[PathBuf],
 ) -> String {
     let mut text = String::new();
@@ -752,25 +778,6 @@ fn system_prompt(
     }
     if room.lead_id.as_deref() == Some(principal.id.as_str()) {
         text.push_str("Você lidera este canal. Responda ao membro, peça esclarecimento quando necessário e use send_message para chamar um especialista pelo handle.\n");
-    }
-    let roster = members
-        .iter()
-        .map(|member| {
-            format!(
-                "@{} ({}, {})",
-                member.handle,
-                member.name,
-                if member.kind == "bot" {
-                    "bot"
-                } else {
-                    "membro"
-                }
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
-    if !roster.is_empty() {
-        text.push_str(&format!("Membros: {roster}.\n"));
     }
     if !repo_roots.is_empty() {
         let names = repo_roots

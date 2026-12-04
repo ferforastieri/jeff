@@ -457,6 +457,15 @@ CREATE TABLE IF NOT EXISTS principal_tags (
     PRIMARY KEY(principal_id, tag_id)
 );
 
+-- Bot tags grant channel membership in addition to explicitly assigned rooms.
+CREATE VIEW IF NOT EXISTS tag_bot_members AS
+SELECT r.id AS room_id, pt.principal_id
+FROM rooms r JOIN principal_tags pt JOIN tags t ON t.id=pt.tag_id
+JOIN principals p ON p.id=pt.principal_id
+WHERE r.kind='room' AND p.kind='bot' AND (t.all_channels=1 OR EXISTS (
+  SELECT 1 FROM tag_channels tc WHERE tc.room_id=r.id AND tc.tag_id=t.id
+));
+
 CREATE TABLE IF NOT EXISTS room_messages (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT NOT NULL UNIQUE,

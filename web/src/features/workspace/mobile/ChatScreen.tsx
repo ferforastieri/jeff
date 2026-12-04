@@ -89,6 +89,7 @@ export default function ChatScreen({
   const [detailsOpen, setDetailsOpen] = useState(false);
 
 
+  const chatPeople = useMemo(() => [...people.values()], [people]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return messages
@@ -183,7 +184,7 @@ export default function ChatScreen({
         <div className="m-chatlist">
           <DiscordMessages
             messages={visible}
-            people={people.size ? [...people.values()] : []}
+            people={chatPeople}
             me={me}
             projectId={projectId}
             projectRoot={projectRoot}

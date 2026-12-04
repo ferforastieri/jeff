@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PixelSpinner } from "@jeff/ui";
 import type { Principal } from "../rooms/api";
 import { faceOf } from "./face";
@@ -6,6 +7,8 @@ import ChatMarkdown from "../conversations/components/ChatMarkdown";
 
 interface Props {
   agent: Principal | null;
+  onStop?: () => Promise<void>;
+  queued?: boolean;
   thinking: string;
   tool: string;
   text: string;
@@ -35,7 +38,15 @@ function toolLabel(tool: string): string {
 
 /** The in-flight assistant message: the same card as the transcript, but with
     the live thought, tool activity and streamed text inside the balloon. */
-export default function LiveAgentCard({ agent, thinking, tool, text, projectId }: Props) {
+export default function LiveAgentCard({ agent, thinking, tool, text, projectId, onStop, queued }: Props) {
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState("");
+  async function stop() {
+    if (!onStop || stopping) return;
+    setStopping(true);
+    setError("");
+    try { await onStop(); } catch (e) { setError(String(e)); setStopping(false); }
+  }
   const model = agent?.bot?.model?.trim() ?? "";
   return (
     <div className="discord-row live-agent-row" role="status" aria-live="polite" aria-busy="true">
@@ -54,9 +65,13 @@ export default function LiveAgentCard({ agent, thinking, tool, text, projectId }
             ) : null}
             <span className="live-agent__status">
               <PixelSpinner size={14} />
-              Trabalhando
+              {queued ? "Na fila" : "Trabalhando"}
             </span>
           </div>
+          {onStop && <button type="button" className="btn" onClick={() => void stop()} disabled={stopping}>
+            {stopping ? "Interrompendo…" : queued ? "Cancelar envio" : "Parar execução"}
+          </button>}
+          {error && <p role="alert">{error}</p>}
           {thinking ? (
             <div className="live-agent__thinking">
               <span className="live-agent__thinking-label">Pensando</span>

@@ -317,7 +317,6 @@ export default function TeamsSettings({ workspaceName, agents, userStatus = "onl
       />
       <EditAgentDialog
         agent={agentEdit}
-        channels={rooms}
         models={models}
         onConnect={() => window.dispatchEvent(new CustomEvent("jeff:open-settings", { detail: { section: "harness" } }))}
         onClose={() => setAgentEdit(null)}

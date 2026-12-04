@@ -36,7 +36,13 @@ export function useRoomHistory(roomId: string) {
             more = count === 50;
           }
           last = result.messages.at(-1)?.seq ?? last;
-          setHistory(current => ({ roomId, page: { ...result, messages: merge(current.page.messages, result.messages) } }));
+          setHistory(current => {
+            const previous = current.page;
+            if (!result.messages.length && previous.active.length === result.active.length && previous.pending.length === result.pending.length &&
+                previous.active.every((item, i) => item.deliveryId === result.active[i].deliveryId && item.agentId === result.active[i].agentId && item.status === result.active[i].status) &&
+                previous.pending.every((item, i) => item.id === result.pending[i].id && item.reason === result.pending[i].reason && item.agentId === result.pending[i].agentId)) return current;
+            return { roomId, page: { ...result, messages: merge(previous.messages, result.messages) } };
+          });
           if (result.messages[0]?.seq === first) break;
         } while (count === 50);
         setError("");
@@ -57,8 +63,10 @@ export function useRoomHistory(roomId: string) {
     };
     reload.current = sync;
     void sync();
-    const timer = window.setInterval(sync, 2000);
-    return () => { stopped = true; window.clearInterval(timer); };
+    const whenVisible = () => { if (!document.hidden) void sync(); };
+    document.addEventListener("visibilitychange", whenVisible);
+    const timer = window.setInterval(whenVisible, 2000);
+    return () => { stopped = true; document.removeEventListener("visibilitychange", whenVisible); window.clearInterval(timer); };
   }, [roomId]);
   return { ...(history.roomId === roomId ? history.page : empty), reload, older, error };
 }

@@ -13,7 +13,7 @@ import {
   Textarea,
 } from "faang-ui";
 import { api, type AIModel, type User } from "../../shared/api";
-import { channelsApi, roomsApi, tagsApi, type Principal, type Room, type Tag } from "../rooms/api";
+import { roomsApi, tagsApi, type Principal, type Tag } from "../rooms/api";
 import { TagGlyph } from "./WorkspaceGlyph";
 import AgentAppearancePicker from "./AgentAppearancePicker";
 import { formatDate } from "../../shared/time";
@@ -399,7 +399,6 @@ export function EditPersonDialog({
 /** An agent's name, face words, how it thinks and the channels it works in. */
 export function EditAgentDialog({
   agent,
-  channels,
   models,
   onConnect,
   onClose,
@@ -407,7 +406,6 @@ export function EditAgentDialog({
   onSaved,
 }: {
   agent: Principal | null;
-  channels: Room[];
   models: AIModel[];
   onConnect: () => void;
   onClose: () => void;
@@ -421,7 +419,6 @@ export function EditAgentDialog({
   const [engine, setEngine] = useState("opencode");
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -437,14 +434,9 @@ export function EditAgentDialog({
     setEngine(agent.bot?.engine || "opencode");
     setModel(agent.bot?.model ?? "");
     setEffort(agent.bot?.effort ?? "");
-    setPicked(
-      channels
-        .filter((room) => room.members.some((member) => member.id === agent.id))
-        .map((room) => room.id),
-    );
     setSelectedTags(agent.tagIds ?? []);
     setError("");
-    // The dialog opens with the agent's current channels; a background refresh must not reset the form.
+    // Keep unsaved edits during a background refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent?.id]);
 
@@ -487,14 +479,6 @@ export function EditAgentDialog({
         color,
         tagIds: selectedTags,
       });
-      for (const room of channels) {
-        const was = room.members.some((member) => member.id === agent.id);
-        const now = picked.includes(room.id);
-        if (was === now) continue;
-        const bots = room.members.filter((member) => member.kind === "bot").map((member) => member.id);
-        const next = now ? [...new Set([...bots, agent.id])] : bots.filter((id) => id !== agent.id);
-        await channelsApi.setAgents(room.id, next);
-      }
       onSaved(updated);
       onClose();
     } catch (cause) {
@@ -598,29 +582,6 @@ export function EditAgentDialog({
               </label>
             ))}
             {tags.length === 0 ? <p className="ws-muted">Nenhuma tag criada ainda.</p> : null}
-          </div>
-        </Field>
-        <Field label="Canais">
-          <div className="ws-member-picker">
-            {channels.map((room) => (
-              <label className="ws-picker-row" key={room.id}>
-                <Checkbox
-                  checked={picked.includes(room.id)}
-                  onCheckedChange={() =>
-                    setPicked((current) =>
-                      current.includes(room.id)
-                        ? current.filter((id) => id !== room.id)
-                        : [...current, room.id],
-                    )
-                  }
-                />
-                <Icon name="channel" size={16} />
-                <span className="ws-picker-copy">
-                  <strong>{room.name}</strong>
-                </span>
-              </label>
-            ))}
-            {channels.length === 0 ? <p className="ws-muted">Nenhum canal ainda.</p> : null}
           </div>
         </Field>
         {error ? <p className="ws-error">{error}</p> : null}

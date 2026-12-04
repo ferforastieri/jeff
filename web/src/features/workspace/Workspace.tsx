@@ -33,7 +33,7 @@ import { api, type OnboardingStatus, type Project, type Repository, type User, t
 import { useApp, type AppNotification, type Tab } from "../../app/store";
 import { SettingsView, type Section } from "../settings/components/JeffSettings";
 import {
-  channelsApi,
+  channelsApi, tagsApi, type Tag,
   roomsApi,
   type ChannelCategory,
   type Principal,
@@ -46,7 +46,7 @@ import { avatarFor, type BotAvatar as BotAvatarName } from "../agents/avatars";
 import Board from "../rooms/Board";
 import { AgentComposer } from "../conversations/components/AgentComposer";
 import SidebarHeader from "../../app/components/SidebarHeader";
-import { CategoryGlyph, ChannelGlyph, TagIconMark } from "./WorkspaceGlyph";
+import { CategoryGlyph, ChannelGlyph, TagGlyph, TagIconMark } from "./WorkspaceGlyph";
 import IconUploadField from "./IconUploadField";
 import WorkspaceMenu, { WorkspaceMenuSky } from "./WorkspaceMenu";
 import ChannelFilesPanel from "./ChannelFilesPanel";
@@ -175,7 +175,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [agentEngine, setAgentEngine] = useState("opencode");
   const [agentModel, setAgentModel] = useState("");
   const [agentEffort, setAgentEffort] = useState("");
-  const [agentChannels, setAgentChannels] = useState<string[]>([]);
+  const [agentTags, setAgentTags] = useState<string[]>([]);
   const [agentRoleId, setAgentRoleId] = useState("");
   const [teamUsers, setTeamUsers] = useState<User[]>([]);
   const [teamPrincipals, setTeamPrincipals] = useState<Principal[]>([]);
@@ -822,14 +822,23 @@ export default function Workspace({ status, onStatusChange }: Props) {
     );
   }
 
-  const channelOptions = channels.map((room) => ({ id: room.id, name: room.name }));
-  const visibleMessages = messages.filter((message) => {
+  const [availableAgentTags, setAvailableAgentTags] = useState<Tag[]>([]);
+  useEffect(() => {
+    if (!agentOpen) return;
+    let active = true;
+    tagsApi.list().then(({tags}) => { if (active) setAvailableAgentTags(tags); })
+      .catch(() => { if (active) setError("Não foi possível carregar as tags."); });
+    return () => { active = false; };
+  }, [agentOpen]);
+  const chatPeople = useMemo(() => [...people.values()], [people]);
+  const visibleMessages = useMemo(() => messages.filter((message) => {
+    if (!message.text.trim()) return false;
     if (linkOnly && !/https?:\/\/|!\[[^\]]*\]\(|\[[^\]]+\]\(/.test(message.text)) {
       return false;
     }
     const needle = chatQuery.trim().toLowerCase();
     return !needle || message.text.toLowerCase().includes(needle);
-  });
+  }), [messages, linkOnly, chatQuery]);
 
   // Conversa loads the repo's chats: every chat is a thread of this one surface.
   useEffect(() => {
@@ -1005,9 +1014,16 @@ export default function Workspace({ status, onStatusChange }: Props) {
     {history.error && <p role="alert">{history.error}</p>}
     {history.pending.map(request => <BrowserHelp key={request.id} request={request} room={selectedRoomId}
       project={boardProject.id} name={people.get(request.agentId)?.name ?? "Bot"} admin={status.isAdmin} reload={() => reloadRoom.current()} />)}
-    {[...new Set(history.active.map(item => item.agentId))].map(id =>
-      <LiveAgentCard key={id} agent={people.get(id) ?? agent} thinking={history.active.some(item => item.agentId === id && item.status === "queued") ? "Na fila" : "Preparando a resposta…"}
-        tool={live[id]?.tool ?? ""} text={live[id]?.text ?? ""} projectId={boardProject?.id} />)}
+    {history.active.map(({ agentId, deliveryId, status: deliveryStatus }) => {
+      const queued = deliveryStatus === "queued";
+      return <LiveAgentCard key={deliveryId} agent={people.get(agentId) ?? agent} queued={queued}
+        thinking={queued ? "Aguardando a vez" : "Preparando a resposta…"}
+        tool={queued ? "" : live[agentId]?.tool ?? ""} text={queued ? "" : live[agentId]?.text ?? ""} projectId={boardProject?.id}
+        onStop={selectedRoom ? async () => {
+          try { await roomsApi.stopDelivery(selectedRoom.projectId, selectedRoom.id, deliveryId); }
+          finally { reloadRoom.current(); }
+        } : undefined} />;
+    })}
   </>;
 
   function savePosition(roomId: string, nextView: View) {
@@ -1318,7 +1334,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setAgentEngine("opencode");
     setAgentModel("");
     setAgentEffort("");
-    setAgentChannels([]);
+    setAgentTags([]);
     setAgentOpen(true);
   }
 
@@ -1338,7 +1354,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setBusy(true);
     setError("");
     try {
-      const bot = await roomsApi.createBot({
+      await roomsApi.createBot({
+        tagIds: agentTags,
         name: agentName.trim(),
         persona: agentPersona.trim(),
         engine: agentEngine,
@@ -1347,13 +1364,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
         avatar: agentAvatar,
         color: agentColor,
       });
-      for (const roomId of agentChannels) {
-        try {
-          await channelsApi.addAgent(roomId, bot.id);
-        } catch {
-          /* the agent exists; the channel dialog can add it later */
-        }
-      }
       const principals = await roomsApi.principals();
       setMe(principals.me);
       setBots(principals.bots);
@@ -1364,7 +1374,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
       setAgentPersona("");
       setAgentModel("");
       setAgentEffort("");
-      setAgentChannels([]);
+      setAgentTags([]);
       setAgentRoleId("");
       await refreshChannels();
     } catch (cause) {
@@ -2734,8 +2744,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
             <RoomHistoryView key={selectedRoomId} className="ws-messages" messages={messages} older={() => history.older.current()}>
               <div className="ws-message-list">
                 <DiscordMessages
-                  messages={visibleMessages.filter((message) => message.text.trim())}
-                  people={[...people.values()]}
+                  messages={visibleMessages}
+                  people={chatPeople}
                   me={me}
                   projectId={boardProject?.id}
                 />
@@ -3349,27 +3359,27 @@ export default function Workspace({ status, onStatusChange }: Props) {
               </section>
 
               <section className="ws-agent-sec">
-                <span className="ws-agent-label">Onde trabalha</span>
+                <span className="ws-agent-label">Tags do agente</span>
                 <div className="ws-agent-chips">
-                  {channelOptions.length === 0 ? (
-                    <span className="ws-agent-none">Nenhum canal ainda.</span>
+                  {availableAgentTags.length === 0 ? (
+                    <span className="ws-agent-none">Nenhuma tag cadastrada.</span>
                   ) : (
-                    channelOptions.map((channel) => (
+                    availableAgentTags.map((tag) => (
                       <button
-                        key={channel.id}
+                        key={tag.id}
                         type="button"
-                        aria-pressed={agentChannels.includes(channel.id)}
+                        aria-pressed={agentTags.includes(tag.id)}
                         className="ws-agent-chip"
                         onClick={() =>
-                          setAgentChannels((current) =>
-                            current.includes(channel.id)
-                              ? current.filter((id) => id !== channel.id)
-                              : [...current, channel.id],
+                          setAgentTags((current) =>
+                            current.includes(tag.id)
+                              ? current.filter((id) => id !== tag.id)
+                              : [...current, tag.id],
                           )
                         }
                       >
-                        <Icon name="channel" size={14} />
-                        {channel.name}
+                        <TagGlyph tag={tag} size={14} />
+                        {tag.name}
                       </button>
                     ))
                   )}
@@ -3840,7 +3850,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
       />
       <EditAgentDialog
         agent={agentEdit}
-        channels={channels}
         models={aiModels}
         onConnect={() => {
           setAgentEdit(null);
