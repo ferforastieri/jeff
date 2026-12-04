@@ -48,6 +48,7 @@ export default function ChannelEditDialog({
   const [categoryId, setCategoryId] = useState("");
   const [icon, setIcon] = useState("");
   const [agentIds, setAgentIds] = useState<string[]>([]);
+  const [leadId, setLeadId] = useState("");
   const [repoPaths, setRepoPaths] = useState<string[]>([]);
   const [repoQuery, setRepoQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,6 +61,7 @@ export default function ChannelEditDialog({
     setCategoryId(room.categoryId ?? "");
     setIcon(room.icon ?? "");
     setAgentIds(room.members.filter((member) => member.kind === "bot").map((member) => member.id));
+    setLeadId(room.leadId ?? "");
     setRepoPaths(room.repos);
     setRepoQuery("");
     setError("");
@@ -95,6 +97,7 @@ export default function ChannelEditDialog({
         categoryId: categoryId || null,
         memberIds: [],
         agentIds,
+        leadId: agentIds.includes(leadId) ? leadId : "",
         repos: repoPaths,
       });
       onSaved(updated);
@@ -163,6 +166,10 @@ export default function ChannelEditDialog({
             ))}
             {bots.length === 0 ? <p className="ws-muted">Nenhum agente no workspace.</p> : null}
           </div>
+        </Field>
+        <Field label="Líder do canal">
+          <Select value={agentIds.includes(leadId) ? leadId : ""} onValueChange={setLeadId}
+            options={[{ value: "", label: "Sem líder" }, ...bots.filter(bot => agentIds.includes(bot.id)).map(bot => ({ value: bot.id, label: bot.name }))]} />
         </Field>
         <Field label="Repositórios">
           <SearchField

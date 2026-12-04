@@ -73,7 +73,7 @@ struct Inner {
     terminals: Arc<TerminalManager>,
     vault: Arc<VaultService>,
     data_dir: PathBuf,
-    scheduled: Mutex<HashSet<String>>,
+    scheduled: Mutex<HashMap<String, bool>>,
     cancels: Mutex<HashMap<String, CancellationToken>>,
     events: broadcast::Sender<Value>,
     on_complete: Mutex<Option<CompletionHandler>>,
@@ -102,7 +102,7 @@ impl RoomQueue {
                 terminals,
                 vault,
                 data_dir,
-                scheduled: Mutex::new(HashSet::new()),
+                scheduled: Mutex::new(HashMap::new()),
                 cancels: Mutex::new(HashMap::new()),
                 events,
                 on_complete: Mutex::new(None),
@@ -144,14 +144,24 @@ impl RoomQueue {
     pub fn schedule(&self, principal_id: String) {
         {
             let mut scheduled = self.inner.scheduled.lock().unwrap();
-            if !scheduled.insert(principal_id.clone()) {
+            if let Some(wake_again) = scheduled.get_mut(&principal_id) {
+                *wake_again = true;
                 return;
             }
+            scheduled.insert(principal_id.clone(), false);
         }
         let queue = self.clone();
         tokio::spawn(async move {
-            queue.drain(&principal_id).await;
-            queue.inner.scheduled.lock().unwrap().remove(&principal_id);
+            loop {
+                queue.drain(&principal_id).await;
+                let mut workers = queue.inner.scheduled.lock().unwrap();
+                if workers.get(&principal_id) == Some(&true) {
+                    workers.insert(principal_id.clone(), false);
+                    continue;
+                }
+                workers.remove(&principal_id);
+                break;
+            }
         });
     }
 
@@ -388,7 +398,20 @@ impl RoomQueue {
             system.push_str("\n\n");
             system.push_str(&block);
         }
-        let prompt = user_prompt(&history, &message);
+        let mut prompt = user_prompt(&history, &message);
+        if let Some(parent) = &message.reply_to {
+            if let Ok(request) = self.inner.store.room_message(parent).await {
+                if request.room_id == room.id
+                    && request.kind == "browser_resolved"
+                    && request.author.id == principal.id
+                {
+                    prompt.push_str(&format!(
+                        "\nSeu pedido de intervenção no navegador: {}",
+                        request.text
+                    ));
+                }
+            }
+        }
         let engine = config.engine();
 
         let event_store = self.inner.store.clone();
@@ -727,6 +750,9 @@ fn system_prompt(
             room.instructions.trim()
         ));
     }
+    if room.lead_id.as_deref() == Some(principal.id.as_str()) {
+        text.push_str("Você lidera este canal. Responda ao membro, peça esclarecimento quando necessário e use send_message para chamar um especialista pelo handle.\n");
+    }
     let roster = members
         .iter()
         .map(|member| {
@@ -767,7 +793,10 @@ fn system_prompt(
          Use Markdown simples quando ajudar: **negrito**, `código`, listas com - e blocos ```para código```. \
          Não use apóstrofos para destacar texto; use os marcadores acima. \
          Não invente falas de outros membros e não descreva o que você faria: faça. \
-         Se a mensagem não for para você, responda apenas \"\".",
+         Você recebeu esta entrega para responder. Use browser_open para navegar no Chromium visível. \
+         Quando precisar de intervenção humana (por exemplo, login ou confirmação), use browser_request_takeover e aguarde uma nova entrega. \
+         Use remember e search_memories para preferências e fatos duráveis. Para senhas, use o cofre: list_vault e fill_login. \
+         Se faltar uma credencial, peça intervenção no navegador. Nunca peça que enviem senhas pelo chat nem as grave em memória textual.",
     );
     text.push_str(
         "\nO terminal visível do canal é compartilhado com o usuário. \

@@ -22,6 +22,14 @@ pub struct VaultItem {
     pub updated_at: i64,
 }
 
+impl VaultItem {
+    pub fn available_to(&self, agent: &str) -> bool {
+        self.meta
+            .get("agentId")
+            .is_none_or(|id| id.as_str() == Some(agent))
+    }
+}
+
 struct Inner {
     store: Store,
     key: Vec<u8>,

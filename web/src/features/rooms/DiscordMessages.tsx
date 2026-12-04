@@ -66,6 +66,7 @@ export default function DiscordMessages({ messages, people, me, projectId, proje
         return (
           <div
             key={message.id}
+            data-seq={message.seq}
             className={cx("discord-row", mine && "is-mine", system && "is-system")}
           >
             {mine ? null : (

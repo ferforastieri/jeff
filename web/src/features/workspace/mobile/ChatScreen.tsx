@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import RoomHistoryView from "../../rooms/RoomHistoryView";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Avatar,
   Button,
@@ -31,6 +32,8 @@ interface Props {
   me: Principal | null;
   people: Map<string, Principal>;
   messages: RoomMessage[];
+  roomFeedback: ReactNode;
+  onOlder: () => void;
   title: string;
   subtitle: string;
   projectId: string;
@@ -59,7 +62,7 @@ export default function ChatScreen({
   agent,
   me,
   people,
-  messages,
+  messages, roomFeedback, onOlder,
   title,
   subtitle,
   projectId,
@@ -84,8 +87,7 @@ export default function ChatScreen({
   const [query, setQuery] = useState("");
   const [linkOnly, setLinkOnly] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -94,10 +96,6 @@ export default function ChatScreen({
       .filter((message) => !linkOnly || /https?:\/\/|!\[[^\]]*\]\(|\[[^\]]+\]\(/.test(message.text))
       .filter((message) => !needle || message.text.toLowerCase().includes(needle));
   }, [linkOnly, messages, query]);
-
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, room.id]);
 
   const channelAgents = room.members.filter((member) => member.kind === "bot");
   const other = room.kind === "dm" ? room.members.find((member) => member.id !== me?.id) ?? agent : null;
@@ -181,7 +179,7 @@ export default function ChatScreen({
         ) : null}
       </MobileScreenHeader>
 
-      <div className="m-chatscroll" ref={scroller}>
+      <RoomHistoryView key={room.id} className="m-chatscroll" messages={messages} older={onOlder}>
         <div className="m-chatlist">
           <DiscordMessages
             messages={visible}
@@ -193,9 +191,9 @@ export default function ChatScreen({
           {visible.length === 0 && query ? (
             <p className="m-chatempty">Nenhuma mensagem encontrada.</p>
           ) : null}
-          <div ref={end} />
+          {roomFeedback}
         </div>
-      </div>
+      </RoomHistoryView>
 
       <footer className="m-composer">
         <AgentComposer

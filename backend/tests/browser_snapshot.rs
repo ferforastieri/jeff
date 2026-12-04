@@ -10,6 +10,7 @@ const PAGE: &str = r#"<!doctype html>
   <h1>Loja de teste</h1>
   <button id="buy">Comprar</button>
   <input id="name" placeholder="Nome" />
+  <input type="password" name="senha" />
   <textarea id="note" placeholder="Observação"></textarea>
   <select id="size" aria-label="Tamanho"><option value="p">P</option><option value="m">M</option></select>
   <input type="checkbox" id="ok" aria-label="Aceito" />
@@ -72,6 +73,36 @@ async fn snapshot_exposes_refs_and_actions_reach_the_page() {
         .find(|element| element["name"] == "Aceito")
         .expect("the checkbox must be in the snapshot");
 
+    assert!(session
+        .fill_site_login("https://example.invalid", &input_ref, "dummy", false)
+        .await
+        .is_err());
+    session
+        .fill_site_login(&format!("http://{address}"), &input_ref, "test", false)
+        .await
+        .unwrap();
+    assert!(session
+        .fill_site_login(&format!("http://{address}"), &input_ref, "dummy", true)
+        .await
+        .is_err());
+    let password_ref = elements.iter().find(|el| el["name"] == "senha").unwrap()["ref"]
+        .as_str()
+        .unwrap();
+    session
+        .fill_site_login(
+            &format!("http://{address}"),
+            password_ref,
+            "fake-test-secret",
+            true,
+        )
+        .await
+        .unwrap();
+    assert!(!session
+        .snapshot()
+        .await
+        .unwrap()
+        .to_string()
+        .contains("fake-test-secret"));
     session.click_ref(&button_ref).await.unwrap();
     session.type_ref(&input_ref, "Jeff").await.unwrap();
     session

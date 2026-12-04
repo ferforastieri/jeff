@@ -67,6 +67,12 @@ export interface AgentActivity {
   status: string;
 }
 
+export interface RoomPage {
+  messages: RoomMessage[];
+  pending: { id: string; agentId: string; reason: string }[];
+  active: { agentId: string; status: string }[];
+}
+
 export interface RoomMessage {
   seq: number;
   id: string;
@@ -80,6 +86,7 @@ export interface RoomMessage {
 }
 
 export interface UpdateChannelBody {
+  leadId?: string;
   name: string;
   title: string;
   instructions?: string;
@@ -239,10 +246,14 @@ export const tagsApi = {
 export const channelsApi = {
   list: () => request<{ rooms: Room[] }>(channels),
   create: (body: CreateRoomBody) => request<Room>(channels, json(body)),
-  messages: (roomId: string, revision?: string) =>
-    request<{ messages?: RoomMessage[]; revision: string }>(
-      `${channels}/${encodeURIComponent(roomId)}/messages?full=true${revision ? `&revision=${encodeURIComponent(revision)}` : ""}`,
-    ),
+  messages: (roomId: string, cursor?: { before: number } | { after: number }) => {
+    const query = new URLSearchParams({ limit: "50" });
+    if (cursor && "before" in cursor) query.set("before", String(cursor.before));
+    if (cursor && "after" in cursor) query.set("after", String(cursor.after));
+    return request<RoomPage>(`${channels}/${encodeURIComponent(roomId)}/messages?${query}`);
+  },
+  replyBrowser: (roomId: string, id: string, completed: boolean) =>
+    request(`${channels}/${encodeURIComponent(roomId)}/browser-requests/${encodeURIComponent(id)}`, json({ completed })),
   files: (roomId: string) =>
     request<{ files: Array<{ path: string; source: string; createdAt: number }> }>(
       `${channels}/${encodeURIComponent(roomId)}/files`,

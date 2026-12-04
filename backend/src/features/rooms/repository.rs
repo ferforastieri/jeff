@@ -536,9 +536,15 @@ impl Store {
         repos: &[String],
         _member_ids: &[String],
         agent_ids: &[String],
+        requested_lead: Option<&str>,
     ) -> AppResult<Room> {
         let icon = crate::features::rooms::icons::clean_icon(icon)?;
         let existing = self.room(project_id, room_id).await?;
+        if let Some(id) = requested_lead.filter(|id| !id.is_empty()) {
+            if !agent_ids.iter().any(|candidate| candidate == id) {
+                return Err(bad_request("O líder precisa ser um agente do canal."));
+            }
+        }
         let now = now_ms();
         let mut tx = self.pool.begin().await?;
         let affected = sqlx::query(
@@ -559,10 +565,9 @@ impl Store {
         .bind(category_id)
         .bind(serde_json::to_string(repos)?)
         .bind(
-            existing
-                .lead_id
-                .as_ref()
-                .filter(|lead| agent_ids.iter().any(|id| id == *lead)),
+            requested_lead
+                .or(existing.lead_id.as_deref())
+                .filter(|lead| agent_ids.iter().any(|id| id == lead)),
         )
         .bind(now)
         .bind(room_id)
@@ -737,6 +742,13 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         }
+        sqlx::query(
+            "UPDATE rooms SET lead_id=NULL WHERE id=$1 AND NOT EXISTS
+            (SELECT 1 FROM room_members WHERE room_id=$1 AND principal_id=rooms.lead_id)",
+        )
+        .bind(room_id)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         self.room(project_id, room_id).await
     }
@@ -954,18 +966,30 @@ impl Store {
         before_seq: Option<i64>,
         limit: i64,
     ) -> AppResult<Vec<Message>> {
+        self.room_message_page(room_id, before_seq, None, limit)
+            .await
+    }
+
+    pub(crate) async fn room_message_page(
+        &self,
+        room_id: &str,
+        before: Option<i64>,
+        after: Option<i64>,
+        limit: i64,
+    ) -> AppResult<Vec<Message>> {
         use futures_util::TryStreamExt;
-        let mut rows = sqlx::query(
-            "SELECT m.seq,m.id,m.room_id,m.author_id,m.text,m.kind,m.reply_to,m.task_id,m.created_at,
+        let order = if after.is_some() { "ASC" } else { "DESC" };
+        let query = format!("SELECT m.seq,m.id,m.room_id,m.author_id,m.text,m.kind,m.reply_to,m.task_id,m.created_at,
                     p.name AS author_name,p.handle AS author_handle,p.kind AS author_kind
              FROM room_messages m JOIN principals p ON p.id = m.author_id
-             WHERE m.room_id = $1 AND m.seq < $2
-             ORDER BY m.seq DESC LIMIT $3",
-        )
-        .bind(room_id)
-        .bind(before_seq.unwrap_or(i64::MAX))
-        .bind(limit)
-        .fetch(&self.pool);
+             WHERE m.room_id = $1 AND m.seq < $2 AND m.seq > $4
+             ORDER BY m.seq {order} LIMIT $3");
+        let mut rows = sqlx::query(&query)
+            .bind(room_id)
+            .bind(before.unwrap_or(i64::MAX))
+            .bind(limit)
+            .bind(after.unwrap_or(0))
+            .fetch(&self.pool);
         let mut messages = Vec::new();
         while let Some(row) = rows.try_next().await? {
             messages.push(Message {
@@ -985,8 +1009,82 @@ impl Store {
                 created_at: row.try_get("created_at")?,
             });
         }
-        messages.reverse();
+        if after.is_none() {
+            messages.reverse();
+        }
         Ok(messages)
+    }
+
+    pub async fn request_browser_help(&self, room: &str, bot: &str, reason: &str) -> AppResult<()> {
+        // One Chromium profile is shared by this bot across its rooms.
+        let inserted = sqlx::query(
+            "INSERT INTO room_messages(id,room_id,author_id,text,kind,created_at)
+            SELECT $1,$2,$3,$4,'browser_request',$5 WHERE NOT EXISTS
+            (SELECT 1 FROM room_messages WHERE author_id=$3 AND kind='browser_request')",
+        )
+        .bind(crate::crypto::new_id())
+        .bind(room)
+        .bind(bot)
+        .bind(reason)
+        .bind(now_ms())
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        if inserted == 0 {
+            return Err(bad_request(
+                "Já há um pedido de controle aguardando resposta.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub async fn browser_help_pending(&self, bot: &str) -> AppResult<bool> {
+        Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM room_messages WHERE author_id=$1 AND kind='browser_request')")
+            .bind(bot).fetch_one(&self.pool).await?)
+    }
+
+    pub async fn resolve_browser_help(
+        &self,
+        room: &str,
+        request: &str,
+        human: &str,
+        completed: bool,
+    ) -> AppResult<String> {
+        let mut tx = self.pool.begin().await?;
+        let bot: String = sqlx::query_scalar(
+            "UPDATE room_messages SET kind='browser_resolved'
+            WHERE id=$1 AND room_id=$2 AND kind='browser_request' RETURNING author_id",
+        )
+        .bind(request)
+        .bind(room)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| bad_request("Este pedido já foi encerrado ou não existe."))?;
+        let id = crate::crypto::new_id();
+        let now = now_ms();
+        let text = if completed {
+            "Concluí a etapa no navegador. Pode continuar."
+        } else {
+            "Cancelei o pedido de controle. Pare esta ação."
+        };
+        sqlx::query(
+            "INSERT INTO room_messages(id,room_id,author_id,text,kind,reply_to,created_at)
+            VALUES($1,$2,$3,$4,'message',$5,$6)",
+        )
+        .bind(&id)
+        .bind(room)
+        .bind(human)
+        .bind(text)
+        .bind(request)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO room_deliveries(id,room_id,message_id,recipient_id,sender_kind,sender_id,reply_to,idempotency_key,status,position,error,created_at,updated_at)
+            SELECT $1,$2,$3,$4,'human',$5,$6,$7,'queued',COALESCE(MAX(position),0)+1,'',$8,$8 FROM room_deliveries WHERE recipient_id=$4 AND status='queued'")
+            .bind(crate::crypto::new_id()).bind(room).bind(&id).bind(&bot).bind(human).bind(request)
+            .bind(format!("message:{id}")).bind(now).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(bot)
     }
 
     pub async fn append_room_message(
@@ -1627,6 +1725,79 @@ mod tests {
         let second = store.ensure_human_principal(1).await.unwrap();
         assert_eq!(first.id, second.id);
         assert_eq!(first.kind, "human");
+    }
+
+    #[tokio::test]
+    async fn browser_reply_is_durable_and_pages_do_not_overlap() {
+        let (_dir, store) = store().await;
+        let me = store.ensure_human_principal(1).await.unwrap();
+        let ana = store.create_bot(bot("ana")).await.unwrap();
+        let room = store
+            .create_room(
+                "p1",
+                &me,
+                CreateRoomInput {
+                    name: "Geral".into(),
+                    title: String::new(),
+                    instructions: String::new(),
+                    lead_id: Some(ana.id.clone()),
+                    member_ids: Vec::new(),
+                    category_id: None,
+                    visibility: "private".into(),
+                    icon: String::new(),
+                    repos: Vec::new(),
+                },
+            )
+            .await
+            .unwrap();
+        store
+            .request_browser_help(&room.id, &ana.id, "Faça login")
+            .await
+            .unwrap();
+        assert!(store
+            .request_browser_help(&room.id, &ana.id, "repita")
+            .await
+            .is_err());
+        let request = store
+            .room_messages(&room.id, None, 1)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        let bot = store
+            .resolve_browser_help(&room.id, &request.id, &me.id, true)
+            .await
+            .unwrap();
+        assert_eq!(bot, ana.id);
+        assert!(!store.browser_help_pending(&ana.id).await.unwrap());
+        assert!(store
+            .resolve_browser_help(&room.id, &request.id, &me.id, false)
+            .await
+            .is_err());
+        let reply = store
+            .room_message_page(&room.id, None, Some(request.seq), 1)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(reply.reply_to.as_deref(), Some(request.id.as_str()));
+        assert_eq!(
+            store
+                .next_room_delivery(&ana.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .message_id,
+            reply.id
+        );
+        assert_eq!(
+            store
+                .room_messages(&room.id, Some(reply.seq), 1)
+                .await
+                .unwrap()[0]
+                .id,
+            request.id
+        );
     }
 
     #[tokio::test]

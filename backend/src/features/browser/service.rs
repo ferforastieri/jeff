@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::errors::{internal, AppError, AppResult};
+use crate::errors::{bad_request, internal, AppError, AppResult};
 
 const VIEWPORT_WIDTH: u32 = 1280;
 const VIEWPORT_HEIGHT: u32 = 800;
@@ -59,6 +59,7 @@ pub struct BrowserSession {
     pub clients: AtomicUsize,
     closed: AtomicBool,
     takeover: AtomicBool,
+    pub(crate) access_changed: watch::Sender<()>,
     recording_on: AtomicBool,
     recording: Mutex<Vec<Value>>,
     child: Mutex<Option<Child>>,
@@ -89,7 +90,14 @@ impl BrowserManager {
         let mut sessions = self.sessions.lock().unwrap();
         sessions.retain(|_, session| {
             let idle = now - session.last_used.load(Ordering::SeqCst);
-            if session.clients.load(Ordering::SeqCst) == 0 && idle > age {
+            if session.clients.load(Ordering::SeqCst) == 0
+                && idle
+                    > if session.is_takeover() {
+                        age.max(30 * 60 * 1000)
+                    } else {
+                        age
+                    }
+            {
                 session.close_now();
                 false
             } else {
@@ -201,13 +209,35 @@ impl BrowserSession {
         let expression = format!(
             "(() => {{ const el = document.querySelector('[data-jeff-ref=\"{reference}\"]'); \
              if (!el) return ''; return (el.getAttribute('aria-label') || el.getAttribute('placeholder') \
-               || el.getAttribute('title') || el.innerText || el.value || el.tagName).trim().slice(0, 90); }})()"
+               || el.getAttribute('title') || el.innerText || (el.type === 'password' ? '' : el.value) || el.tagName).trim().slice(0, 90); }})()"
         );
         self.evaluate(&expression)
             .await
             .ok()
             .and_then(|value| value.as_str().map(str::to_string))
             .unwrap_or_default()
+    }
+
+    pub async fn fill_site_login(
+        &self,
+        origin: &str,
+        reference: &str,
+        value: &str,
+        password: bool,
+    ) -> AppResult<()> {
+        let reference = valid_ref(reference)?;
+        let expression = format!("(() => {{ if (location.origin !== {origin}) return false;
+            const el = document.querySelector('[data-jeff-ref=\"{reference}\"]');
+            if (!(el instanceof HTMLInputElement) || ({password} && el.type !== 'password')) return false;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,{value});
+            el.dispatchEvent(new Event('input',{{bubbles:true}})); el.dispatchEvent(new Event('change',{{bubbles:true}})); return true; }})()",
+            origin=serde_json::to_string(origin)?, value=serde_json::to_string(value)?);
+        if self.evaluate(&expression).await?.as_bool() != Some(true) {
+            return Err(bad_request(
+                "O site ou campo não corresponde ao login guardado.",
+            ));
+        }
+        Ok(())
     }
 
     pub async fn fill_secret(&self, reference: &str, text: &str) -> AppResult<Value> {
@@ -419,7 +449,8 @@ impl BrowserSession {
     textarea: 'textbox', select: 'combobox',
     h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading'
   }[el.tagName.toLowerCase()] || '');
-  const nameOf = (el) => (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('title') || el.innerText || el.value || el.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 160);
+  const visibleValue = (el) => el.type === 'password' ? '' : (el.value || '');
+  const nameOf = (el) => (el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('title') || el.innerText || visibleValue(el) || el.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 160);
   const out = [];
   let n = 0;
   for (const el of document.querySelectorAll('a,button,input,textarea,select,[role],[contenteditable="true"],h1,h2,h3,h4')) {
@@ -427,7 +458,7 @@ impl BrowserSession {
     if (!visible(el)) continue;
     const ref = 'r' + (++n);
     el.setAttribute('data-jeff-ref', ref);
-    out.push({ ref, tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el), value: (el.value || '').slice(0, 160), disabled: !!el.disabled, href: el.href || null });
+    out.push({ ref, tag: el.tagName.toLowerCase(), role: roleOf(el), name: nameOf(el), value: visibleValue(el).slice(0, 160), disabled: !!el.disabled, href: el.href || null });
   }
   return JSON.stringify({
     url: location.href,
@@ -979,6 +1010,7 @@ async fn launch(
         clients: AtomicUsize::new(0),
         closed: AtomicBool::new(false),
         takeover: AtomicBool::new(false),
+        access_changed: watch::channel(()).0,
         recording_on: AtomicBool::new(false),
         recording: Mutex::new(Vec::new()),
         child: Mutex::new(Some(child)),

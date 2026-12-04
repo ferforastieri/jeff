@@ -470,6 +470,9 @@ CREATE TABLE IF NOT EXISTS room_messages (
 );
 CREATE INDEX IF NOT EXISTS room_message_page ON room_messages(room_id, seq);
 
+CREATE UNIQUE INDEX IF NOT EXISTS room_browser_pending ON room_messages(author_id) WHERE kind='browser_request';
+CREATE INDEX IF NOT EXISTS room_browser_requests ON room_messages(room_id) WHERE kind='browser_request';
+
 CREATE VIRTUAL TABLE IF NOT EXISTS room_message_fts USING fts5(
     text,
     content='room_messages',
@@ -512,6 +515,8 @@ CREATE TABLE IF NOT EXISTS room_deliveries (
 );
 CREATE INDEX IF NOT EXISTS room_delivery_queue
     ON room_deliveries(recipient_id, status, position, created_at);
+
+CREATE INDEX IF NOT EXISTS room_active_deliveries ON room_deliveries(room_id) WHERE status IN ('queued','starting','running');
 
 CREATE TABLE IF NOT EXISTS room_queue_state (
     principal_id TEXT PRIMARY KEY REFERENCES principals(id) ON DELETE CASCADE,

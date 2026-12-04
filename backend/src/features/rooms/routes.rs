@@ -27,6 +27,7 @@ pub(super) struct RoomMessagesQuery {
     #[serde(default)]
     full: bool,
     revision: Option<String>,
+    after: Option<i64>,
     before: Option<i64>,
     limit: Option<i64>,
 }
@@ -259,11 +260,22 @@ async fn list_messages_impl(
         let messages = state.store.read_room_messages(&room.id, None, -1).await?;
         return Ok(Json(json!({"revision": revision, "messages": messages})));
     }
+    let limit = query.limit.unwrap_or(80).clamp(1, 200);
     let messages = state
         .store
-        .room_messages(&room.id, query.before, query.limit.unwrap_or(80))
+        .room_message_page(&room.id, query.before, query.after, limit)
         .await?;
-    Ok(Json(json!({ "messages": messages })))
+    let pending = sqlx::query("SELECT id,author_id,text FROM room_messages WHERE room_id=$1 AND kind='browser_request'")
+        .bind(&room.id).fetch_all(state.store.pool()).await?.into_iter().map(|row| json!({
+            "id":row.get::<String,_>("id"),"agentId":row.get::<String,_>("author_id"),"reason":row.get::<String,_>("text")
+        })).collect::<Vec<_>>();
+    let active = sqlx::query("SELECT DISTINCT recipient_id,status FROM room_deliveries WHERE room_id=$1 AND status IN ('queued','starting','running')")
+        .bind(&room.id).fetch_all(state.store.pool()).await?.into_iter().map(|row| json!({
+            "agentId":row.get::<String,_>("recipient_id"),"status":row.get::<String,_>("status")
+        })).collect::<Vec<_>>();
+    Ok(Json(
+        json!({ "messages": messages, "pending":pending, "active":active }),
+    ))
 }
 
 pub(super) async fn send_message(
@@ -316,9 +328,13 @@ async fn send_message_impl(
         .filter(|bot| {
             lowered.contains(&format!("@{}", bot.name.to_lowercase()))
                 || lowered.split_whitespace().any(|word| {
-                    word.trim_start_matches('@')
-                        .trim_end_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
-                        .eq_ignore_ascii_case(&bot.handle)
+                    word.starts_with('@')
+                        && word
+                            .trim_start_matches('@')
+                            .trim_end_matches(|c: char| {
+                                !c.is_alphanumeric() && c != '-' && c != '_'
+                            })
+                            .eq_ignore_ascii_case(&bot.handle)
                 })
         })
         .map(|bot| bot.id.clone())
@@ -346,11 +362,11 @@ async fn send_message_impl(
         match crate::features::rooms::routing::route(&state.ai, &room, &bots, &message, &history)
             .await
         {
-            Some(decision) => {
+            Some(decision) if !decision.recipients.is_empty() => {
                 tracing::debug!(reason = %decision.reason, room = %room.id, "room routing");
                 decision.recipients
             }
-            None => vec![lead.clone()],
+            _ => vec![lead.clone()],
         }
     } else {
         bots.iter().map(|bot| bot.id.clone()).collect()
@@ -674,6 +690,38 @@ pub(super) async fn list_channel_messages(
     list_messages_impl(&state, &project.id, &room_id, &auth, query).await
 }
 
+#[derive(Deserialize)]
+pub(super) struct BrowserReply {
+    completed: bool,
+}
+
+pub(super) async fn reply_browser_request(
+    State(state): State<Arc<AppState>>,
+    Path((room_id, request)): Path<(String, String)>,
+    Extension(auth): Extension<AuthContext>,
+    Json(input): Json<BrowserReply>,
+) -> AppResult<Json<Value>> {
+    let project = state.store.workspace_project().await?;
+    let room = state.store.room(&project.id, &room_id).await?;
+    let me = state.store.ensure_human_principal(auth.user.id).await?;
+    if !can_see_room(&room, &me.id) {
+        return Err(AppError::Forbidden);
+    }
+    let message = state.store.room_message(&request).await?;
+    if message.room_id != room_id || message.kind != "browser_request" {
+        return Err(bad_request("Pedido encerrado."));
+    }
+    let bot = state
+        .store
+        .resolve_browser_help(&room_id, &request, &me.id, input.completed)
+        .await?;
+    if let Some(session) = state.browser.get(&format!("bot-{bot}")) {
+        session.set_takeover(false);
+    }
+    state.rooms.schedule(bot);
+    Ok(Json(json!({"ok":true})))
+}
+
 pub(super) async fn send_channel_message(
     State(state): State<Arc<AppState>>,
     Path(room_id): Path<String>,
@@ -731,6 +779,7 @@ pub(super) async fn list_channel_files(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct UpdateChannelInput {
+    lead_id: Option<String>,
     name: String,
     #[serde(default)]
     title: String,
@@ -800,6 +849,7 @@ pub(super) async fn update_channel(
             &input.repos,
             &input.member_ids,
             &input.agent_ids,
+            input.lead_id.as_deref(),
         )
         .await?;
     Ok(Json(json!(room)))

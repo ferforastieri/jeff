@@ -19,7 +19,8 @@ interface BrowserAgent {
 }
 
 interface Props {
-  project: Project;
+  project: Pick<Project, "id">;
+  requested?: boolean;
   bots: BrowserAgent[];
   initialAgentId?: string;
 }
@@ -32,7 +33,7 @@ interface Frame {
 }
 
 /** The agent's visible Chromium, watched and controlled from the app. */
-export default function BotBrowserPanel({ project, bots, initialAgentId }: Props) {
+export default function BotBrowserPanel({ project, bots, initialAgentId, requested }: Props) {
   const [agentId, setAgentId] = useState(initialAgentId ?? bots[0]?.id ?? "");
   const [takeover, setTakeover] = useState(false);
   const [frame, setFrame] = useState<Frame | null>(null);
@@ -257,7 +258,7 @@ export default function BotBrowserPanel({ project, bots, initialAgentId }: Props
           title="Abrir no navegador"
           onClick={() => pageUrl && window.open(pageUrl, "_blank", "noopener,noreferrer")}
         />
-        <Button
+        {!requested && <Button
           variant={takeover ? "primary" : "secondary"}
           size="small"
           leadingIcon={UserRound}
@@ -265,8 +266,18 @@ export default function BotBrowserPanel({ project, bots, initialAgentId }: Props
           title="Quando você assume, as ferramentas do agente param de agir"
         >
           {takeover ? "Devolver" : "Assumir"}
-        </Button>
+        </Button>}
       </header>
+      {requested && <form className="agent-browser__bar" onSubmit={event => {
+        event.preventDefault();
+        const field = event.currentTarget.elements.namedItem("entry") as HTMLInputElement;
+        if (field.value && socketRef.current?.readyState === WebSocket.OPEN) {
+          send({ type: "text", text: field.value }); field.value = "";
+        }
+      }}>
+        <input type="password" name="entry" autoComplete="off" aria-label="Texto para o campo selecionado no Chromium" placeholder="Toque no campo da página e digite aqui" />
+        <button type="submit" disabled={!connected}>Inserir na página</button>
+      </form>}
       {error ? (
         <div className="agent-browser__error" role="alert">
           <span>{error}</span>

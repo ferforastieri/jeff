@@ -64,6 +64,8 @@ interface Props {
   selectedRoom: Room | null;
   agent: Principal | null;
   messages: RoomMessage[];
+  roomFeedback: ReactNode;
+  onOlder: () => void;
   people: Map<string, Principal>;
   roomTitle: string;
   roomSubtitle: string;
@@ -115,7 +117,7 @@ export default function WorkspaceMobile(props: Props) {
     selectedRoomId,
     selectedRoom,
     agent,
-    messages,
+    messages, roomFeedback, onOlder,
     people,
     roomTitle,
     roomSubtitle,
@@ -839,6 +841,7 @@ export default function WorkspaceMobile(props: Props) {
       }
       return (
         <ChatScreen
+          roomFeedback={roomFeedback} onOlder={onOlder}
           room={selectedRoom}
           agent={agent}
           me={me}

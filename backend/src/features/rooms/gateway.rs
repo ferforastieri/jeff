@@ -140,6 +140,11 @@ impl RoomGateway {
         if admin_tool && !self.admin {
             return Err(bad_request("Ferramenta exclusiva do agente configurador."));
         }
+        if (name.starts_with("browser_") || matches!(name, "fill_login" | "fill_card"))
+            && self.store.browser_help_pending(&self.principal.id).await?
+        {
+            return Err(bad_request("Aguardando intervenção humana no navegador."));
+        }
         if matches!(
             name,
             "browser_open"
@@ -309,6 +314,19 @@ impl RoomGateway {
                 }
                 Ok(json!({ "sent": true, "deliveries": deliveries.len() }))
             }
+            "browser_request_takeover" => {
+                let reason = args["reason"].as_str().unwrap_or("").trim();
+                if reason.is_empty() || reason.chars().count() > 1000 {
+                    return Err(bad_request("Descreva a etapa em até 1000 caracteres."));
+                }
+                let session = self.session().await?;
+                self.store
+                    .request_browser_help(&self.room_id, &self.principal.id, reason)
+                    .await?;
+                session.access_changed.send_replace(());
+                session.set_takeover(true);
+                Ok(json!({"status":"waiting_for_user"}))
+            }
             "browser_open" => {
                 let url = args["url"].as_str().unwrap_or("").trim();
                 let session = self.session().await?;
@@ -473,7 +491,7 @@ impl RoomGateway {
                 Ok(json!({ "routine": routine }))
             }
             "list_vault" => Ok(json!({
-                "items": self.vault.list(&self.project_id).await?,
+                "items": self.vault.list(&self.project_id).await?.into_iter().filter(|item| item.available_to(&self.principal.id)).collect::<Vec<_>>(),
             })),
             "fill_login" => {
                 let (item, secret) = self
@@ -481,6 +499,26 @@ impl RoomGateway {
                     .secret(&self.project_id, args["vaultId"].as_str().unwrap_or(""))
                     .await?;
                 let session = self.session().await?;
+                if item.kind != "login" || !item.available_to(&self.principal.id) {
+                    return Err(bad_request("Selecione um login."));
+                }
+                if let Some(origin) = item.meta["origin"].as_str() {
+                    if let Some(reference) = args["refUsername"].as_str().filter(|v| !v.is_empty())
+                    {
+                        session
+                            .fill_site_login(origin, reference, &item.username, false)
+                            .await?;
+                    }
+                    session
+                        .fill_site_login(
+                            origin,
+                            args["refPassword"].as_str().unwrap_or(""),
+                            &secret,
+                            true,
+                        )
+                        .await?;
+                    return Ok(json!({"filled":true}));
+                }
                 if let Some(reference) = args["refUsername"]
                     .as_str()
                     .filter(|value| !value.is_empty())
@@ -498,6 +536,9 @@ impl RoomGateway {
                     .secret(&self.project_id, args["vaultId"].as_str().unwrap_or(""))
                     .await?;
                 let session = self.session().await?;
+                if item.kind != "card" || !item.available_to(&self.principal.id) {
+                    return Err(bad_request("Selecione um cartão."));
+                }
                 session
                     .fill_secret(args["refNumber"].as_str().unwrap_or(""), &number)
                     .await?;
@@ -807,6 +848,11 @@ pub(crate) fn definitions(routine: bool, admin: bool) -> Vec<Value> {
                 "text": { "type": "string" }
             }),
             vec!["to", "text"],
+        ),
+        text_tool(
+            "browser_request_takeover",
+            "Pede intervenção humana no Chromium e publica os controles no chat. Encerre o turno e aguarde a resposta.",
+            json!({"reason":{"type":"string"}}), vec!["reason"],
         ),
         text_tool(
             "browser_open",
@@ -1298,6 +1344,26 @@ mod tests {
         assert!(names.contains(&"create_card"));
         assert!(names.contains(&"remember"));
         assert!(names.contains(&"browser_snapshot"));
+        assert!(names.contains(&"browser_request_takeover"));
+        let request = rpc(&url,json!({"jsonrpc":"2.0","id":18,"method":"tools/call","params":{
+            "name":"browser_request_takeover","arguments":{"reason":"Confirme no navegador de teste."}
+        }})).await;
+        assert_eq!(request["result"]["isError"], false, "{request}");
+        let pending = store
+            .room_messages(&room.id, None, 1)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(pending.kind, "browser_request");
+        let blocked = rpc(
+            &url,
+            json!({"jsonrpc":"2.0","id":19,"method":"tools/call","params":{
+                "name":"browser_snapshot","arguments":{}
+            }}),
+        )
+        .await;
+        assert_eq!(blocked["result"]["isError"], true, "{blocked}");
         assert!(names.contains(&"terminal_run"));
         assert!(names.contains(&"terminal_output"));
         assert!(names.contains(&"terminal_interrupt"));

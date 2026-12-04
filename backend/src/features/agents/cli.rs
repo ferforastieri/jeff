@@ -504,6 +504,50 @@ fn tail(text: &str) -> String {
     chars[chars.len().saturating_sub(2_000)..].iter().collect()
 }
 
+// Harness errors can arrive as JSON on stdout even when stderr is empty.
+// Only classify error events. Tool output and prompts may contain credentials.
+fn harness_failure(stdout: &str) -> Option<&'static str> {
+    for line in stdout.lines().rev() {
+        let Ok(event) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if !matches!(event["type"].as_str(), Some("error" | "turn.failed")) {
+            continue;
+        }
+        let message = event
+            .pointer("/error/message")
+            .or_else(|| event.get("message"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ["usage limit", "rate limit", "rate_limit", "quota", "429"]
+            .iter()
+            .any(|term| message.contains(term))
+        {
+            return Some("O provedor informou que o limite de uso foi atingido.");
+        }
+        if ["unauthorized", "authentication", "401"]
+            .iter()
+            .any(|term| message.contains(term))
+        {
+            return Some("O provedor recusou a autenticação do bot.");
+        }
+        if ["context length", "context window", "context_length"]
+            .iter()
+            .any(|term| message.contains(term))
+        {
+            return Some("A conversa excedeu a janela de contexto do modelo.");
+        }
+        if ["timed out", "stream disconnected", "connection reset"]
+            .iter()
+            .any(|term| message.contains(term))
+        {
+            return Some("A conexão com o provedor foi interrompida.");
+        }
+    }
+    None
+}
+
 fn provider_model(model: &str, accepted: &[&str]) -> Option<String> {
     if model.trim().is_empty() {
         return None;
@@ -644,7 +688,13 @@ async fn run_capture<S: AsRef<str>>(
         return Err(bad_request(format!(
             "A CLI saiu com código {}. {}",
             status.code().unwrap_or(-1),
-            tail(&stderr)
+            harness_failure(&stdout)
+                .map(str::to_owned)
+                .unwrap_or_else(|| if stderr.trim().is_empty() {
+                    "O processo não informou o motivo.".into()
+                } else {
+                    tail(&stderr)
+                })
         )));
     }
     Ok((stdout, stderr))
@@ -1536,6 +1586,20 @@ where
 mod tests {
     use super::{native_mcp, opencode_config, opencode_session_id, server_secret, session_uuid};
     use crate::features::integrations::mcp::Server;
+
+    #[test]
+    fn failure_diagnostic_reads_error_events_only() {
+        assert!(
+            super::harness_failure(r#"{"type":"item.completed","message":"usage limit"}"#)
+                .is_none()
+        );
+        assert_eq!(
+            super::harness_failure(
+                r#"{"type":"turn.failed","error":{"message":"usage limit reached"}}"#
+            ),
+            Some("O provedor informou que o limite de uso foi atingido.")
+        );
+    }
 
     #[test]
     fn opencode_session_id_starts_with_the_required_prefix() {

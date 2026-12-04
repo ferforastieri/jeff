@@ -276,6 +276,7 @@ export default function BotStudioTab({ project, conversationId, channelId, mobil
           onScroll={(event) => {
             const el = event.currentTarget;
             if (programmaticScroll.current) { lastTop.current = el.scrollTop; return; }
+            if (el.scrollTop < 120 && el.scrollTop < lastTop.current) { follow.current = false; void native.older(); }
             lastTop.current = el.scrollTop;
             // Only reaching the end turns following back on. Layout shifts and
             // scroll anchoring must never switch it off; the wheel/touch

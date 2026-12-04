@@ -1,3 +1,6 @@
+import BrowserHelp from "../rooms/BrowserHelp";
+import RoomHistoryView from "../rooms/RoomHistoryView";
+import { useRoomHistory } from "../rooms/useRoomHistory";
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -35,7 +38,6 @@ import {
   type ChannelCategory,
   type Principal,
   type Room,
-  type RoomMessage,
 } from "../rooms/api";
 import { basename, quoteIdentifier, sanitizeBranchName } from "../../shared/lib";
 import { WORKSPACE_FACE, faceOf, personName } from "./face";
@@ -116,8 +118,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
   );
   const [me, setMe] = useState<Principal | null>(null);
   const [bots, setBots] = useState<Principal[]>([]);
-  const reloadRoom = useRef<(() => void) | null>(null);
-  const [messages, setMessages] = useState<RoomMessage[]>([]);
+  const history = useRoomHistory(selectedRoomId);
+  const { messages, reload: reloadRoom } = history;
+  const [sendProblem, setSendProblem] = useState({ room: "", message: "" });
+  const [sendingRoom, setSendingRoom] = useState("");
   const [chatQuery, setChatQuery] = useState("");
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [linkOnly, setLinkOnly] = useState(false);
@@ -149,6 +153,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [channelRepos, setChannelRepos] = useState<string[]>([]);
   const [channelRepoQuery, setChannelRepoQuery] = useState("");
   const [channelCategoryId, setChannelCategoryId] = useState<string | null>(null);
+  const [channelLead, setChannelLead] = useState("");
   const [channelMembers, setChannelMembers] = useState<string[]>([]);
   const [categories, setCategories] = useState<ChannelCategory[]>([]);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -214,11 +219,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const [threadTarget, setThreadTarget] = useState<{ chatId?: string; botId?: string } | null>(null);
   const [activeAgents, setActiveAgents] = useState<import("../rooms/api").AgentActivity[]>([]);
   const [toolActivity, setToolActivity] = useState({ browser: false, terminal: false, files: false });
-  const [liveText, setLiveText] = useState("");
-  const [liveThinking, setLiveThinking] = useState("");
-  const [liveTool, setLiveTool] = useState("");
-  const [liveActorId, setLiveActorId] = useState("");
-  const [liveRun, setLiveRun] = useState(false);
+  const [live, setLive] = useState<Record<string, { text: string; tool: string }>>({});
   const [browserOpen, setBrowserOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalActivity, setTerminalActivity] = useState(0);
@@ -241,7 +242,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
   const workspaceFeatures = useSettings((state) => state.workspaceFeatures);
   const projects = useApp((state) => state.projects);
   const workspaceTabs = useApp((state) => state.tabs);
-  const bottom = useRef<HTMLDivElement>(null);
+
   const workspaceLogo = status.workspaceLogo || WORKSPACE_FACE;
   const user = useApp((state) => state.user);
   const notifications = useApp((state) => state.notifications);
@@ -902,38 +903,6 @@ export default function Workspace({ status, onStatusChange }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!selectedRoomId) {
-      setMessages([]);
-      return;
-    }
-    let cancelled = false;
-    let loading = false;
-    let revision: string | undefined;
-    async function load() {
-      if (cancelled || loading) return;
-      loading = true;
-      try {
-        const result = await channelsApi.messages(selectedRoomId, revision);
-        if (!cancelled && result.messages) {
-          setMessages(result.messages);
-          revision = result.revision;
-        }
-      } catch {
-        /* the next poll tries again */
-      } finally {
-        loading = false;
-      }
-    }
-    reloadRoom.current = load;
-    void load();
-    const timer = window.setInterval(() => void load(), liveRun ? 1200 : 4000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [selectedRoomId, liveRun]);
-
-  useEffect(() => {
     if (!selectedRoomId || !boardProject?.id) return;
     let cancelled = false;
     const botIds = new Set(bots.map((bot) => bot.id));
@@ -973,14 +942,14 @@ export default function Workspace({ status, onStatusChange }: Props) {
   useEffect(() => {
     if (!selectedRoomId || !boardProject?.id) return;
     const botIds = new Set(bots.map((bot) => bot.id));
+    setLive({});
     const close = streamRoomEvents(boardProject.id, selectedRoomId, (event) => {
       if (!botIds.has(event.actorId ?? "")) return;
-      setLiveActorId(event.actorId ?? "");
+      const actor = event.actorId!;
       if (event.kind.startsWith("tool.")) {
         const category = event.kind.slice(5);
         setToolActivity((current) => ({ ...current, [category]: true }));
-        setLiveTool(event.detail.trim());
-        setLiveRun(true);
+        setLive(current => ({ ...current, [actor]: { text: current[actor]?.text ?? "", tool: event.detail.trim() } }));
         if (event.kind === "tool.terminal") {
           // The agent shares the user's terminal: bring the dock forward so
           // every command it runs is visible live.
@@ -996,21 +965,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
           setToolActivity((current) => ({ ...current, [category]: false }));
         }, 5000);
       } else if (event.kind === "turn.started") {
-        setLiveText("");
-        setLiveThinking("");
-        setLiveTool("");
-        setLiveRun(true);
+        setLive(current => ({ ...current, [actor]: { text: "", tool: "" } }));
+        reloadRoom.current();
       } else if (event.kind === "assistant.delta") {
-        setLiveText((current) => (current + event.detail).slice(-400));
-        setLiveRun(true);
-      } else if (event.kind === "assistant.reasoning") {
-        setLiveThinking(event.detail.trim().slice(-240));
-        setLiveRun(true);
-      } else if (event.kind === "turn.completed" || event.kind === "turn.failed") {
-        setLiveText("");
-        setLiveThinking("");
-        setLiveTool("");
-        setLiveRun(false);
+        setLive(current => ({ ...current, [actor]: { tool: current[actor]?.tool ?? "", text: ((current[actor]?.text ?? "") + event.detail).slice(-400) } }));
+      } else if (event.kind === "turn.completed" || event.kind === "turn.failed" || event.kind === "turn.interrupted") {
+        setLive(current => { const next = { ...current }; delete next[actor]; return next; });
+        reloadRoom.current();
       }
     });
     return () => {
@@ -1038,9 +999,16 @@ export default function Workspace({ status, onStatusChange }: Props) {
     };
   }, []);
 
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, selectedRoomId, liveText, liveThinking, liveTool, liveRun]);
+  const roomFeedback = <>
+    {sendingRoom === selectedRoomId && sendingRoom && <p role="status">Enviando mensagem…</p>}
+    {sendProblem.room === selectedRoomId && sendProblem.message && <p role="alert">{sendProblem.message}</p>}
+    {history.error && <p role="alert">{history.error}</p>}
+    {history.pending.map(request => <BrowserHelp key={request.id} request={request} room={selectedRoomId}
+      project={boardProject.id} name={people.get(request.agentId)?.name ?? "Bot"} admin={status.isAdmin} reload={() => reloadRoom.current()} />)}
+    {[...new Set(history.active.map(item => item.agentId))].map(id =>
+      <LiveAgentCard key={id} agent={people.get(id) ?? agent} thinking={history.active.some(item => item.agentId === id && item.status === "queued") ? "Na fila" : "Preparando a resposta…"}
+        tool={live[id]?.tool ?? ""} text={live[id]?.text ?? ""} projectId={boardProject?.id} />)}
+  </>;
 
   function savePosition(roomId: string, nextView: View) {
     void api
@@ -1110,6 +1078,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
     const value = text.trim();
     if ((!value && attachments.length === 0) || !selectedRoomId) return;
     clearDraft(draftKey);
+    setSendingRoom(selectedRoomId);
+    setSendProblem({ room: selectedRoomId, message: "" });
     try {
       const links: string[] = [];
       for (const file of attachments) {
@@ -1122,12 +1092,13 @@ export default function Workspace({ status, onStatusChange }: Props) {
       const body = links.length > 0
         ? `${value || "Arquivos anexados"}\n\n${links.join("\n")}`
         : value;
-      await channelsApi.send(selectedRoomId, { text: body });
+      const result = await channelsApi.send(selectedRoomId, { text: body });
+      if (!result.deliveries) setSendProblem({ room: selectedRoomId, message: "Mensagem enviada. Nenhum bot recebeu esta mensagem." });
       reloadRoom.current?.();
     } catch (cause) {
       setDraft(draftKey, value);
-      setError(cause instanceof Error ? cause.message : "Não foi possível enviar.");
-    }
+      setSendProblem({ room: selectedRoomId, message: cause instanceof Error ? cause.message : "Não foi possível enviar." });
+    } finally { setSendingRoom(current => current === selectedRoomId ? "" : current); }
   }
 
   function openChannel(categoryId: string | null = null) {
@@ -1135,6 +1106,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
     setChannelTopic("");
     setChannelIcon("");
     setChannelCategoryId(categoryId);
+    setChannelLead(status.agentId || "");
     setChannelMembers(status.agentId ? [status.agentId] : []);
     setChannelRepos([]);
     setChannelRepoQuery("");
@@ -1178,6 +1150,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
         visibility: "public",
         icon: channelIcon,
         memberIds: channelMembers,
+        leadId: channelMembers.includes(channelLead) ? channelLead : null,
         repos: channelRepos,
       });
       setRooms((current) => [room, ...current]);
@@ -2038,6 +2011,8 @@ export default function Workspace({ status, onStatusChange }: Props) {
     <main className={`jeff-workspace-home${collapsed ? " is-collapsed" : ""}${mobile ? " is-mobile" : ""}`}>
       {mobile ? (
         <WorkspaceMobile
+          roomFeedback={roomFeedback}
+          onOlder={() => history.older.current()}
           status={status}
           teamName={status.teamName || "Seu workspace"}
           workspaceLogo={workspaceLogo}
@@ -2756,7 +2731,7 @@ export default function Workspace({ status, onStatusChange }: Props) {
             )
           ) : (
             <>
-            <div className="ws-messages">
+            <RoomHistoryView key={selectedRoomId} className="ws-messages" messages={messages} older={() => history.older.current()}>
               <div className="ws-message-list">
                 <DiscordMessages
                   messages={visibleMessages.filter((message) => message.text.trim())}
@@ -2764,18 +2739,9 @@ export default function Workspace({ status, onStatusChange }: Props) {
                   me={me}
                   projectId={boardProject?.id}
                 />
-                {liveRun || liveText ? (
-                  <LiveAgentCard
-                    agent={people.get(liveActorId) ?? agent}
-                    thinking={liveThinking}
-                    tool={liveTool}
-                    text={liveText}
-                    projectId={boardProject?.id}
-                  />
-                ) : null}
-                <div ref={bottom} />
+                {roomFeedback}
               </div>
-            </div>
+            </RoomHistoryView>
             <footer className="ws-composer">
               <AgentComposer
                 value={draft}
@@ -3175,6 +3141,10 @@ export default function Workspace({ status, onStatusChange }: Props) {
                 <p className="ws-muted">Nenhum agente no workspace.</p>
               ) : null}
             </div>
+          </Field>
+          <Field label="Líder do canal">
+            <Select value={channelMembers.includes(channelLead) ? channelLead : ""} onValueChange={setChannelLead}
+              options={[{ value: "", label: "Sem líder" }, ...bots.filter(bot => channelMembers.includes(bot.id)).map(bot => ({ value: bot.id, label: bot.name }))]} />
           </Field>
           {error ? <p className="ws-error">{error}</p> : null}
         </DialogBody>

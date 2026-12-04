@@ -45,17 +45,29 @@ export function useAgentChat(project: string, chat: string | undefined) {
   const scope = `${project}:${chat ?? ""}`;
   const scopeRef = useRef(scope); scopeRef.current = scope;
   const busyRef = useRef(false);
+  const paging = useRef("");
+  const newest = useRef(0);
+  const older = async () => {
+    if (!chat || !state.hasMore || state.cursor == null || paging.current === scope) return;
+    paging.current = scope;
+    try {
+      const page = await agentApi.snapshot(project, chat, state.cursor);
+      if (scopeRef.current === scope) setState(current => ({ ...current, hasMore: page.hasMore, cursor: page.cursor,
+        messages: mergeNativeMessages(current.messages, page.messages) }));
+    } catch (e) { if (scopeRef.current === scope) setError(String(e)); }
+    finally { if (paging.current === scope) paging.current = ""; }
+  };
 
   useEffect(() => { busyRef.current = state.runs.some(isActive); }, [state.runs]);
 
   const refresh = useCallback(async (replace = false) => {
     if (!chat) return;
     const start = scopeRef.current;
-    const snapshot = await agentApi.snapshot(project, chat, replace);
+    const snapshot = await agentApi.snapshot(project, chat);
     if (start !== scopeRef.current) return;
     setState((current) => {
       const runs = reconcileNativeRuns(replace ? [] : current.runs, snapshot.runs);
-      return { ...snapshot, runs, messages: mergeNativeMessages(replace ? [] : current.messages, [...snapshot.messages, ...snapshot.drafts]) };
+      return { ...snapshot, runs, ...(!replace && current.cursor != null ? { cursor: current.cursor, hasMore: current.hasMore } : {}), messages: mergeNativeMessages(replace ? [] : current.messages, [...snapshot.messages, ...snapshot.drafts]) };
     });
     const value = await agentApi.usage(project, chat);
     if (start === scopeRef.current) setUsage(value);
@@ -63,6 +75,7 @@ export function useAgentChat(project: string, chat: string | undefined) {
 
   useEffect(() => {
     const epoch = ++generation.current;
+    newest.current = 0;
     setState(empty()); setError(""); setCompacting(false);
     setUsage({ inputTokens: 0, outputTokens: 0, cachedTokens: 0, calls: 0, byAgent: [] });
     if (!chat) return;
@@ -75,11 +88,18 @@ export function useAgentChat(project: string, chat: string | undefined) {
       const full = needsHistory;
       needsHistory = false;
       try {
-        const snapshot = await agentApi.snapshot(project, chat, full);
+        const snapshot = await agentApi.snapshot(project, chat);
+        let page = snapshot;
+        const batch = [...snapshot.messages];
+        while (!stopped && newest.current && page.hasMore && page.cursor != null && page.cursor > newest.current) {
+          page = await agentApi.snapshot(project, chat, page.cursor);
+          batch.push(...page.messages);
+        }
         if (stopped || generation.current !== epoch) return;
+        newest.current = Math.max(newest.current, ...snapshot.messages.map(m => m.seq ?? 0));
         setState((current) => {
           const runs = reconcileNativeRuns(current.runs, snapshot.runs);
-          return { ...snapshot, runs, messages: mergeNativeMessages(current.messages, [...snapshot.messages, ...snapshot.drafts]) };
+          return { ...snapshot, runs, ...(current.cursor != null ? { cursor: current.cursor, hasMore: current.hasMore } : {}), messages: mergeNativeMessages(current.messages, [...batch, ...snapshot.drafts]) };
         });
         setError("");
       } catch (e) {
@@ -149,5 +169,5 @@ export function useAgentChat(project: string, chat: string | undefined) {
     return () => { stopped = true; stream.close(); window.clearInterval(poll); document.removeEventListener("visibilitychange", visible); };
   }, [project, chat]);
 
-  return { ...state, error, setError, usage, refresh, compacting, busy: state.runs.some(isActive) };
+  return { ...state, error, setError, usage, refresh, older, compacting, busy: state.runs.some(isActive) };
 }

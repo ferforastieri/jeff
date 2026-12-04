@@ -1,11 +1,31 @@
 use super::*;
 use crate::browser::BrowserSession;
 
+/// A pending handoff belongs to the channel where the bot requested it.
+async fn check_handoff_access(state: &AppState, bot: &str, user: i64) -> AppResult<()> {
+    let blocked: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+        SELECT 1 FROM room_messages m WHERE m.author_id=$1 AND m.kind='browser_request'
+        AND NOT EXISTS (SELECT 1 FROM room_members rm JOIN principals p ON p.id=rm.principal_id
+                        WHERE rm.room_id=m.room_id AND p.user_id=$2))",
+    )
+    .bind(bot)
+    .bind(user)
+    .fetch_one(state.store.pool())
+    .await?;
+    if blocked {
+        return Err(AppError::Forbidden);
+    }
+    Ok(())
+}
+
 /// The bot's own persistent browser, watched from the room.
 pub(super) async fn bot_browser_info(
     State(state): State<Arc<AppState>>,
     Path((project_id, agent_id)): Path<(String, String)>,
+    Extension(auth): Extension<AuthContext>,
 ) -> AppResult<Json<Value>> {
+    check_handoff_access(&state, &agent_id, auth.user.id).await?;
     let key = format!("bot-{agent_id}");
     let session = browser_session(&state, &project_id, &key).await?;
     Ok(Json(session_info(
@@ -18,6 +38,7 @@ pub(super) async fn bot_browser_info(
 pub(super) async fn bot_browser_ws(
     State(state): State<Arc<AppState>>,
     Path((project_id, agent_id)): Path<(String, String)>,
+    Extension(auth): Extension<AuthContext>,
     ws: WebSocketUpgrade,
 ) -> Response {
     let key = format!("bot-{agent_id}");
@@ -25,10 +46,14 @@ pub(super) async fn bot_browser_ws(
         Ok(session) => session,
         Err(error) => return error.into_response(),
     };
+    let access = session.access_changed.subscribe();
+    if let Err(error) = check_handoff_access(&state, &agent_id, auth.user.id).await {
+        return error.into_response();
+    }
     session
         .clients
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    ws.on_upgrade(move |socket| browser_socket(socket, session))
+    ws.on_upgrade(move |socket| browser_socket(socket, session, access))
 }
 
 async fn browser_session(
@@ -60,15 +85,26 @@ pub(super) struct TakeoverInput {
 pub(super) async fn bot_browser_takeover(
     State(state): State<Arc<AppState>>,
     Path((project_id, agent_id)): Path<(String, String)>,
+    Extension(auth): Extension<AuthContext>,
     Json(input): Json<TakeoverInput>,
 ) -> AppResult<Json<Value>> {
+    check_handoff_access(&state, &agent_id, auth.user.id).await?;
     let key = format!("bot-{agent_id}");
     let session = browser_session(&state, &project_id, &key).await?;
+    if state.store.browser_help_pending(&agent_id).await? {
+        return Err(crate::errors::bad_request(
+            "Responda ao pedido de controle no chat.",
+        ));
+    }
     session.set_takeover(input.active);
     Ok(Json(json!({ "active": input.active })))
 }
 
-async fn browser_socket(mut socket: WebSocket, session: Arc<BrowserSession>) {
+async fn browser_socket(
+    mut socket: WebSocket,
+    session: Arc<BrowserSession>,
+    mut access: tokio::sync::watch::Receiver<()>,
+) {
     if let Err(error) = session.start_streaming().await {
         let message = json!({ "type": "error", "message": error }).to_string();
         let _ = socket.send(Message::Text(message.into())).await;
@@ -79,6 +115,7 @@ async fn browser_socket(mut socket: WebSocket, session: Arc<BrowserSession>) {
     let mut last_client = Instant::now();
     loop {
         tokio::select! {
+            _ = access.changed() => break,
             changed = frames.changed() => {
                 if changed.is_err() {
                     break;

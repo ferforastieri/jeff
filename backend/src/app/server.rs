@@ -963,6 +963,10 @@ fn router(state: Arc<AppState>) -> Router {
             "/api/channels/{room_id}/messages",
             get(list_channel_messages).post(send_channel_message),
         )
+        .route(
+            "/api/channels/{room_id}/browser-requests/{request}",
+            post(reply_browser_request),
+        )
         .route("/api/channels/{room_id}/files", get(list_channel_files))
         .route("/api/channels/{room_id}/repos", put(set_channel_repos))
         .route(
