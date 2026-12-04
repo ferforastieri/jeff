@@ -684,7 +684,10 @@ impl RoomQueue {
                 if config.model.trim().is_empty() {
                     return Err(bad_request("Configure o modelo do bot antes de usá-lo."));
                 }
-                let session = session.unwrap_or_else(|| cli::opencode_session_id(&seed));
+                // A fresh id is required after a repo change: the deterministic
+                // seed would resume the old session (and its old scope/config)
+                // even though the room_sessions row was deleted.
+                let session = session.unwrap_or_else(|| format!("ses_{}", crate::crypto::new_id()));
                 let (text, _) = cli::run_opencode(
                     &config.model,
                     &system,
