@@ -1230,6 +1230,20 @@ impl Store {
         })
     }
 
+    /// Rooms with pending work for this bot. One worker per room lets a bot
+    /// answer two channels at the same time instead of queueing them together.
+    pub async fn queued_room_ids(&self, recipient_id: &str) -> AppResult<Vec<String>> {
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT room_id FROM room_deliveries
+             WHERE recipient_id = $1 AND status = 'queued'
+             GROUP BY room_id ORDER BY MIN(position), MIN(created_at)",
+        )
+        .bind(recipient_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
     pub async fn next_room_delivery(&self, recipient_id: &str) -> AppResult<Option<Delivery>> {
         let row = sqlx::query(
             "SELECT id,room_id,message_id,recipient_id,sender_kind,sender_id,reply_to,status,position,created_at
@@ -1238,6 +1252,38 @@ impl Store {
              ORDER BY position, created_at LIMIT 1",
         )
         .bind(recipient_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else { return Ok(None) };
+        Ok(Some(Delivery {
+            id: row.try_get("id")?,
+            room_id: row.try_get("room_id")?,
+            message_id: row.try_get("message_id")?,
+            recipient_id: row.try_get("recipient_id")?,
+            sender_kind: row.try_get("sender_kind")?,
+            sender_id: row.try_get("sender_id")?,
+            reply_to: row.try_get("reply_to")?,
+            status: row.try_get("status")?,
+            position: row.try_get("position")?,
+            created_at: row.try_get("created_at")?,
+        }))
+    }
+
+    /// Next queued delivery for one bot inside one room. Two rooms can drain
+    /// independently; deliveries in the same room stay ordered.
+    pub async fn next_room_delivery_in(
+        &self,
+        recipient_id: &str,
+        room_id: &str,
+    ) -> AppResult<Option<Delivery>> {
+        let row = sqlx::query(
+            "SELECT id,room_id,message_id,recipient_id,sender_kind,sender_id,reply_to,status,position,created_at
+             FROM room_deliveries
+             WHERE recipient_id = $1 AND room_id = $2 AND status = 'queued'
+             ORDER BY position, created_at LIMIT 1",
+        )
+        .bind(recipient_id)
+        .bind(room_id)
         .fetch_optional(&self.pool)
         .await?;
         let Some(row) = row else { return Ok(None) };
@@ -2052,6 +2098,60 @@ mod tests {
         assert!(cleared.owner.is_none());
         assert_eq!(cleared.priority, "high");
         assert!(store.move_card("p1", &card.id, "nope").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn one_bot_queues_independently_per_channel() {
+        let (_dir, store) = store().await;
+        let me = store.ensure_human_principal(1).await.unwrap();
+        let ana = store.create_bot(bot("ana")).await.unwrap();
+        let mut rooms = Vec::new();
+        for name in ["Canal A", "Canal B"] {
+            rooms.push(
+                store
+                    .create_room(
+                        "p1",
+                        &me,
+                        CreateRoomInput {
+                            name: name.into(),
+                            title: String::new(),
+                            instructions: String::new(),
+                            lead_id: None,
+                            member_ids: vec![ana.id.clone()],
+                            category_id: None,
+                            visibility: "private".into(),
+                            icon: String::new(),
+                            repos: Vec::new(),
+                        },
+                    )
+                    .await
+                    .unwrap(),
+            );
+        }
+        for room in &rooms {
+            let message = store
+                .append_room_message(&room.id, &me.id, "oi", "message", None)
+                .await
+                .unwrap();
+            store
+                .enqueue_room_deliveries(&room.id, &message, &[ana.id.clone()])
+                .await
+                .unwrap();
+        }
+        let queued = store.queued_room_ids(&ana.id).await.unwrap();
+        assert_eq!(queued.len(), 2, "{queued:?}");
+        let first = store
+            .next_room_delivery_in(&ana.id, &rooms[0].id)
+            .await
+            .unwrap()
+            .expect("canal A has its own delivery");
+        let second = store
+            .next_room_delivery_in(&ana.id, &rooms[1].id)
+            .await
+            .unwrap()
+            .expect("canal B has its own delivery");
+        assert_eq!(first.room_id, rooms[0].id);
+        assert_eq!(second.room_id, rooms[1].id);
     }
 
     #[tokio::test]

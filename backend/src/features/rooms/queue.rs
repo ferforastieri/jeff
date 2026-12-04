@@ -79,6 +79,11 @@ struct Inner {
     on_complete: Mutex<Option<CompletionHandler>>,
 }
 
+/// Worker and cancel key: one running turn per bot per channel.
+fn worker_key(principal_id: &str, room_id: &str) -> String {
+    format!("{principal_id}\u{1f}{room_id}")
+}
+
 #[derive(Clone)]
 pub struct RoomQueue {
     inner: Arc<Inner>,
@@ -139,42 +144,64 @@ impl RoomQueue {
         }
     }
 
-    /// Asks for a drain of one bot's queue. Safe to call many times: only the
-    /// first call spawns a worker.
+    /// Asks for a drain of one bot's queue. A bot in two channels gets one
+    /// worker per channel so a slow turn in one room does not block the other.
     pub fn schedule(&self, principal_id: String) {
+        let queue = self.clone();
+        tokio::spawn(async move {
+            let rooms = queue
+                .inner
+                .store
+                .queued_room_ids(&principal_id)
+                .await
+                .unwrap_or_default();
+            for room_id in rooms {
+                queue.schedule_room(principal_id.clone(), room_id);
+            }
+        });
+    }
+
+    fn schedule_room(&self, principal_id: String, room_id: String) {
+        let key = worker_key(&principal_id, &room_id);
         {
             let mut scheduled = self.inner.scheduled.lock().unwrap();
-            if let Some(wake_again) = scheduled.get_mut(&principal_id) {
+            if let Some(wake_again) = scheduled.get_mut(&key) {
                 *wake_again = true;
                 return;
             }
-            scheduled.insert(principal_id.clone(), false);
+            scheduled.insert(key.clone(), false);
         }
         let queue = self.clone();
         tokio::spawn(async move {
             loop {
-                queue.drain(&principal_id).await;
+                queue.drain(&principal_id, &room_id).await;
                 let mut workers = queue.inner.scheduled.lock().unwrap();
-                if workers.get(&principal_id) == Some(&true) {
-                    workers.insert(principal_id.clone(), false);
+                if workers.get(&key) == Some(&true) {
+                    workers.insert(key.clone(), false);
                     continue;
                 }
-                workers.remove(&principal_id);
+                workers.remove(&key);
                 break;
             }
         });
     }
 
+    /// Stops every running turn of this bot, across all channels.
     pub fn cancel(&self, principal_id: &str) {
-        if let Some((_, token)) = self.inner.cancels.lock().unwrap().get(principal_id) {
-            token.cancel();
+        let prefix = format!("{principal_id}\u{1f}");
+        let running = self.inner.cancels.lock().unwrap();
+        for (key, (_, token)) in running.iter() {
+            if key == principal_id || key.starts_with(&prefix) {
+                token.cancel();
+            }
         }
     }
 
     pub fn interrupt_delivery(&self, principal_id: &str, delivery_id: &str) -> bool {
+        let prefix = format!("{principal_id}\u{1f}");
         let running = self.inner.cancels.lock().unwrap();
-        if let Some((id, token)) = running.get(principal_id) {
-            if id == delivery_id {
+        for (key, (id, token)) in running.iter() {
+            if (key == principal_id || key.starts_with(&prefix)) && id == delivery_id {
                 token.cancel();
                 return true;
             }
@@ -195,7 +222,8 @@ impl RoomQueue {
         }
     }
 
-    async fn drain(&self, principal_id: &str) {
+    async fn drain(&self, principal_id: &str, room_id: &str) {
+        let key = worker_key(principal_id, room_id);
         loop {
             if self
                 .inner
@@ -206,7 +234,12 @@ impl RoomQueue {
             {
                 return;
             }
-            let delivery = match self.inner.store.next_room_delivery(principal_id).await {
+            let delivery = match self
+                .inner
+                .store
+                .next_room_delivery_in(principal_id, room_id)
+                .await
+            {
                 Ok(Some(delivery)) => delivery,
                 Ok(None) => return,
                 Err(error) => {
@@ -215,18 +248,19 @@ impl RoomQueue {
                 }
             };
             let cancel = CancellationToken::new();
-            self.inner.cancels.lock().unwrap().insert(
-                principal_id.to_string(),
-                (delivery.id.clone(), cancel.clone()),
-            );
+            self.inner
+                .cancels
+                .lock()
+                .unwrap()
+                .insert(key.clone(), (delivery.id.clone(), cancel.clone()));
             match self.inner.store.start_queued_delivery(&delivery.id).await {
                 Ok(true) => {}
                 Ok(false) => {
-                    self.inner.cancels.lock().unwrap().remove(principal_id);
+                    self.inner.cancels.lock().unwrap().remove(&key);
                     continue;
                 }
                 Err(error) => {
-                    self.inner.cancels.lock().unwrap().remove(principal_id);
+                    self.inner.cancels.lock().unwrap().remove(&key);
                     tracing::warn!(%error, "room queue: mark starting");
                     return;
                 }
@@ -250,7 +284,7 @@ impl RoomQueue {
 
             let result = self.run_delivery(&delivery, &cancel).await;
 
-            self.inner.cancels.lock().unwrap().remove(principal_id);
+            self.inner.cancels.lock().unwrap().remove(&key);
             match result {
                 Ok(()) => {
                     let _ = self
