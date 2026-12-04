@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PixelSpinner } from "@jeff/ui";
+import { Stop } from "@jeff/icons";
 import type { Principal } from "../rooms/api";
 import { faceOf } from "./face";
 import ProviderIcon from "../providers/components/ProviderIcon";
@@ -67,10 +68,20 @@ export default function LiveAgentCard({ agent, thinking, tool, text, projectId, 
               <PixelSpinner size={14} />
               {queued ? "Na fila" : "Trabalhando"}
             </span>
+            {onStop && (
+              <button
+                type="button"
+                className="live-agent__stop"
+                onClick={() => void stop()}
+                disabled={stopping}
+                aria-label={queued ? "Cancelar envio" : "Parar execução"}
+                title={queued ? "Cancelar envio" : "Parar execução"}
+              >
+                <Stop size={11} />
+                {stopping ? "Interrompendo" : queued ? "Cancelar" : "Parar"}
+              </button>
+            )}
           </div>
-          {onStop && <button type="button" className="btn" onClick={() => void stop()} disabled={stopping}>
-            {stopping ? "Interrompendo…" : queued ? "Cancelar envio" : "Parar execução"}
-          </button>}
           {error && <p role="alert">{error}</p>}
           {thinking ? (
             <div className="live-agent__thinking">

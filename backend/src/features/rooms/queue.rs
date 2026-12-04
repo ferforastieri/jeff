@@ -186,14 +186,12 @@ impl RoomQueue {
         });
     }
 
-    /// Stops every running turn of this bot, across all channels.
-    pub fn cancel(&self, principal_id: &str) {
-        let prefix = format!("{principal_id}\u{1f}");
-        let running = self.inner.cancels.lock().unwrap();
-        for (key, (_, token)) in running.iter() {
-            if key == principal_id || key.starts_with(&prefix) {
-                token.cancel();
-            }
+    /// Stops the running turn of this bot in one channel, leaving its other
+    /// channels untouched.
+    pub fn cancel(&self, principal_id: &str, room_id: &str) {
+        let key = worker_key(principal_id, room_id);
+        if let Some((_, token)) = self.inner.cancels.lock().unwrap().get(&key) {
+            token.cancel();
         }
     }
 

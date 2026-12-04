@@ -212,7 +212,7 @@ pub(super) async fn delete_room(
         )
         .await;
     for member in room.members.iter().filter(|member| member.kind == "bot") {
-        state.rooms.cancel(&member.id);
+        state.rooms.cancel(&member.id, &room.id);
     }
     state.store.delete_room(&project, &room_id).await?;
     Ok(Json(json!({ "ok": true })))
@@ -452,7 +452,7 @@ pub(super) async fn set_queue(
             .set_room_queue_paused(&member.id, input.paused)
             .await?;
         if input.paused {
-            state.rooms.cancel(&member.id);
+            state.rooms.cancel(&member.id, &room.id);
         } else {
             state.rooms.schedule(member.id.clone());
         }
@@ -594,7 +594,7 @@ pub(super) async fn close_dm(
         return Err(AppError::Forbidden);
     }
     for member in room.members.iter().filter(|member| member.kind == "bot") {
-        state.rooms.cancel(&member.id);
+        state.rooms.cancel(&member.id, &room.id);
     }
     state.store.delete_room(&project.id, &room_id).await?;
     Ok(Json(json!({ "ok": true })))
@@ -682,7 +682,7 @@ pub(super) async fn delete_channel(
         ));
     }
     for member in room.members.iter().filter(|member| member.kind == "bot") {
-        state.rooms.cancel(&member.id);
+        state.rooms.cancel(&member.id, &room.id);
     }
     state.store.delete_room(&project.id, &room_id).await?;
     Ok(Json(json!({ "ok": true })))

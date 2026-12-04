@@ -22294,6 +22294,41 @@ html:not([data-pointer]) .jeff-settings-trigger:focus-visible {
   white-space: nowrap;
 }
 
+.live-agent__stop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  border-radius: 999px;
+  padding: 3px 9px 3px 7px;
+  background: transparent;
+  color: var(--muted, var(--color-text-tertiary));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.live-agent__stop:hover:not(:disabled) {
+  border-color: var(--status-rose-text, #f87171);
+  background: color-mix(in srgb, var(--status-rose-text, #f87171) 12%, transparent);
+  color: var(--status-rose-text, #f87171);
+}
+
+.live-agent__stop:focus-visible {
+  outline: 2px solid var(--agent, #7aa2ff);
+  outline-offset: 2px;
+}
+
+.live-agent__stop:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .live-agent__thinking {
   margin: 4px 12px 6px;
   border-radius: 8px;
