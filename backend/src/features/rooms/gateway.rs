@@ -1196,13 +1196,23 @@ mod tests {
     use std::time::Duration;
 
     async fn rpc(url: &str, body: Value) -> Value {
+        let tool = body
+            .pointer("/params/name")
+            .and_then(Value::as_str)
+            .unwrap_or("tools/list");
+        // A cold Chromium launch can spend 45 seconds waiting for DevTools.
+        let seconds = if tool == "browser_request_takeover" {
+            60
+        } else {
+            5
+        };
         reqwest::Client::new()
             .post(url)
-            .timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(seconds))
             .json(&body)
             .send()
             .await
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{tool}: {}", error.without_url()))
             .json()
             .await
             .unwrap()
